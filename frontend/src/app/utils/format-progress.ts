@@ -197,7 +197,8 @@ export function isProgressIndeterminate(
  *   - ``subtitle``: a plain-English one-liner explaining what the phase actually does.
  *   - ``detail``: the per-item line — ``current/total`` counts (no parentheses)
  *     followed by the item identifier, e.g. ``"012/345 cats/img.png"``. The
- *     leading action verb is stripped because the header already names the phase
+ *     message's trailing ``…`` is dropped, since in an ellipsized slot it reads
+ *     as truncation. The leading action verb is stripped because the header already names the phase
  *     ("· Embedding files"); repeating "Embedding" in the narrow, ellipsized
  *     detail slot would just eat the characters the filename needs. The ETA tail
  *     is omitted here; it is returned separately as ``eta`` so the UI can pin it
@@ -230,6 +231,16 @@ export type ProgressKind = 'dataset' | 'detector' | 'projection' | 'people' | 'a
  */
 function stripActionVerb(msg: string): string {
   return msg.replace(/^(?:re-?)?[a-z]+ing\s+/i, '');
+}
+
+/**
+ * Drop the "still going" ellipsis a progress message ends with
+ * (``"Cleaning media…"``). The detail slot ellipsizes what does not fit, so a
+ * literal one left at the end reads as text cut off, and spends a character
+ * of a narrow column saying what the bar already says (#5725).
+ */
+function stripTrailingEllipsis(msg: string): string {
+  return msg.replace(/\s*(?:…|\.{3})$/, '');
 }
 
 /** What a Find or AutoFind run's count is of in *phase*: labels while they
@@ -345,6 +356,12 @@ export function formatProgressHeader(
   } else if (/converting/i.test(message)) {
     phase = 'converting media';
     subtitle = 'Running the converter on each input file.';
+  } else if (/cleaning media/i.test(message)) {
+    // The import's cleaners (silence, edge and whitespace trims). Unmatched,
+    // the header said only "Loading dataset" while the detail read
+    // "1,234/5,678 media…", cut down to "me…" (#5725).
+    phase = 'cleaning media';
+    subtitle = "Running the cleanup passes on each item, so the analysis isn't spent on content-free regions.";
   } else if (kind === 'detector' && /missing media|re-?ingesting/i.test(message)) {
     phase = 'fetching media';
     subtitle = "Pulling the imported labels' media in from their original sources.";
@@ -387,7 +404,11 @@ export function formatProgressHeader(
   // A run counts the labels its detector resolves, then the items each scoring
   // pass gets through (#5101); its message is already the phase.
   const isRun = kind === 'autofind' || kind === 'find';
-  const item = isRun ? (counts ? runCountUnit(phase, prog['media_type']) : '') : stripActionVerb(message);
+  const item = isRun
+    ? counts
+      ? runCountUnit(phase, prog['media_type'])
+      : ''
+    : stripTrailingEllipsis(stripActionVerb(message));
   const detail = [counts, item].filter(Boolean).join(' ');
   const eta = formatEta(prog.eta_seconds);
   return { header, subtitle, detail, eta };

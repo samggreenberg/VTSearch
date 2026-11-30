@@ -1,7 +1,7 @@
-<div class="jp">
+<div class="jp" [title]="summary()">
   <div class="jp__top">
     <span class="jp__title">
-      <span class="jp__header" [title]="header()">{{ header() }}</span>
+      <span class="jp__header" [title]="summary()">{{ header() }}</span>
       @if (description()) {
         <span
           class="jp__info"
@@ -35,9 +35,13 @@
     }
   </div>
   <!-- Detail is a fixed-width, ellipsized column and the ETA hugs the right
-       edge, so the bar between them keeps both edges still as the text changes. -->
+       edge, so the bar between them keeps both edges still as the text changes.
+       The header and the detail repeat the root's summary title rather than
+       inheriting it: the app's truncated-text tooltip (utils/overflow-title.ts)
+       leaves an element's own title alone but would put its bare text over an
+       inherited one. -->
   <div class="jp__bottom">
-    <span class="jp__detail" [title]="cancelling() ? 'Cancelling…' : detail()">{{ cancelling() ? 'Cancelling…' : detail() }}</span>
+    <span class="jp__detail" [title]="summary()">{{ cancelling() ? 'Cancelling…' : detail() }}</span>
     <vt-progress-bar
       [value]="bar().value"
       [max]="bar().max"

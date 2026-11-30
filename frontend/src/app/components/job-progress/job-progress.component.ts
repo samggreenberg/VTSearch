@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { ProgressBarComponent } from '../progress-bar/progress-bar.component';
 import { ProgressBarState } from '../../utils/format-progress';
 
@@ -11,6 +11,8 @@ import { ProgressBarState } from '../../utils/format-progress';
  * tooltip carries the longer `description`, with a right-justified Cancel.
  * Line 2 — a fixed-width, ellipsized `detail` slot, the bar (which takes the
  * slack), and a right-justified `eta`.
+ * Hovering the header, the detail or the bar shows `summary`: every line of
+ * that at once, untruncated (#5725).
  *
  * Why a dedicated component: the bar used to be shoved around — horizontally
  * and vertically — by the variable-length status text around it. Pinning the
@@ -68,6 +70,26 @@ export class JobProgressComponent {
   readonly cell = input(false);
 
   readonly cancel = output<void>();
+
+  /**
+   * The hover text for the header, the detail and the bar: the whole job in
+   * one tooltip, one line each for what is running, what that step does, how
+   * far it has got and how long is left (#5725). Both text slots are
+   * ellipsized and the explanation hides behind the `(?)`, so on a narrow row
+   * this is the one place it can all be read. It replaces tooltips that only
+   * echoed the header, which told the user what the row already said; so
+   * with nothing to add to a lone line it is empty, and that line gets the
+   * app's truncated-text tooltip instead, shown only when it is cut off.
+   */
+  readonly summary = computed(() => {
+    const lines = [
+      this.header(),
+      this.description(),
+      this.cancelling() ? 'Cancelling…' : this.detail(),
+      this.eta(),
+    ].filter(Boolean);
+    return lines.length > 1 ? lines.join('\n') : '';
+  });
 
   // Cancel lives inside clickable hosts (a selectable dashboard row); stop the
   // click here so cancelling never also toggles row selection.

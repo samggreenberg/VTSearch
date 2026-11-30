@@ -167,6 +167,19 @@ describe('formatProgressHeader detail line', () => {
     expect(detail).toBe('12/345 files');
   });
 
+  // #5725: in the ellipsized detail slot a message's own "…" read as text cut off.
+  it("drops the message's trailing ellipsis", () => {
+    expect(
+      formatProgressHeader(
+        { status: 'loading', message: 'Cleaning media…', current: 1234, total: 5678, step: 3, total_steps: 4 },
+        'dataset',
+      ).detail,
+    ).toBe('1,234/5,678 media');
+    expect(
+      formatProgressHeader({ status: 'loading', message: 'Scanning media files...' }, 'dataset').detail,
+    ).toBe('media files');
+  });
+
   it('keeps a message that has no leading action verb intact', () => {
     const { detail } = formatProgressHeader(
       { status: 'loading', message: 'cats/img.png', current: 3, total: 9 },
@@ -193,6 +206,24 @@ describe('formatProgressHeader step-4 finalize phases', () => {
       'dataset',
     );
     expect(header).toBe(`Loading dataset · Step 4 of 4 · ${capitalizeFirst(expectedPhase)}`);
+    expect(subtitle).not.toBe('');
+  });
+});
+
+describe('formatProgressHeader step-3 chain phases', () => {
+  // #5725: the cleaners' "Cleaning media…" matched no phase, so the row said
+  // only "Loading dataset", with no (?) to say what was going on.
+  it.each([
+    ['Converting media…', 'converting media'],
+    ['Clipping media…', 'slicing clips'],
+    ['Cleaning media…', 'cleaning media'],
+    ['Embedding clips…', 'analyzing clips'],
+  ])('labels %j as "%s"', (message, expectedPhase) => {
+    const { header, subtitle } = formatProgressHeader(
+      { status: 'loading', message, current: 1234, total: 5678, step: 3, total_steps: 4 },
+      'dataset',
+    );
+    expect(header).toBe(`Loading dataset · Step 3 of 4 · ${capitalizeFirst(expectedPhase)}`);
     expect(subtitle).not.toBe('');
   });
 });
@@ -298,6 +329,6 @@ describe('formatProgressHeader for a People fit (#5590)', () => {
     );
     expect(info.header).toBe('Finding people');
     expect(info.subtitle).toContain('Merging the faces');
-    expect(info.detail).toBe('3/10 people among 1200 faces…');
+    expect(info.detail).toBe('3/10 people among 1200 faces');
   });
 });
