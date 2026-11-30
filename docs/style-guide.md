@@ -596,6 +596,14 @@ This covers anything that looks clickable and isn't: a `.disabled` context-menu 
 
 **Finding the ones that don't.** `.claude/scripts/style-check.py` lists every `<button>` in a template whose `[disabled]` is bound but whose `title` is missing or static (§5 item 18). It cannot tell a reason from a description, so read each hit; the in-progress-label exemption above is the usual false positive.
 
+### 3.7 Truncated text shows the rest on hover
+
+Text cut off with an ellipsis (`text-overflow: ellipsis`, or a `-webkit-line-clamp` block) shows its full text as a tooltip when the pointer rests on it (#5725). **You do not write that tooltip**: `provideOverflowTitles()` (`frontend/src/app/utils/overflow-title.ts`) does it app-wide, for whatever is actually cut off at the moment of hovering, and leaves text that fits without one.
+
+- **Don't add a `title` that only repeats the visible text.** It shows even when nothing is cut off, telling the user what they just read, and it takes the place of the automatic one. Give an ellipsized element a `title` of its own only when it says *more* than its text: `vt-job-progress` puts a summary of the whole job there (what is running, what the step does, the full count, the time left).
+- **A `title` the template sets wins**, so an element that needs the automatic tooltip must not carry an echo. An empty `title=""` (§3.5) does not count as one: a truncated element with it still gets its full text.
+- **A `title` on an ancestor does not protect an ellipsized child.** The automatic tooltip goes on the element that ellipsizes, so it shows over an inherited one. To keep an ancestor's richer text, repeat it on the ellipsized element, as `vt-job-progress` does on its header and detail.
+
 ---
 
 ## 4. Copy style (voice, casing, vocabulary)

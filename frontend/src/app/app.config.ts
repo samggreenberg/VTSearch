@@ -9,6 +9,7 @@ import { errorInterceptor } from './interceptors/error.interceptor';
 import { metricsInterceptor } from './interceptors/metrics.interceptor';
 import { timezoneInterceptor } from './interceptors/timezone.interceptor';
 import { provideIdleRoutePreload } from './utils/idle-route-preload';
+import { provideOverflowTitles } from './utils/overflow-title';
 import { provideRouteChunkPrefetch } from './utils/route-chunk-prefetch';
 
 export const appConfig: ApplicationConfig = {
@@ -20,6 +21,8 @@ export const appConfig: ApplicationConfig = {
     // Fetch the other views' chunks while the app is idle, so opening one
     // from here does not wait on them (#5663).
     provideIdleRoutePreload(),
+    // Text cut off with an ellipsis shows the rest of itself on hover (#5725).
+    provideOverflowTitles(),
     provideHttpClient(
       withInterceptors([
         timezoneInterceptor,

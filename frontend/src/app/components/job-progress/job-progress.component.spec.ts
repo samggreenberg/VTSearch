@@ -33,6 +33,45 @@ describe('JobProgressComponent', () => {
     expect(text).toContain('About 10 min left');
   });
 
+  // #5725: hovering a loading row said only "Loading dataset", the words the
+  // row already showed, while its detail was cut down to "1,234/5,678 me…".
+  it('shows the whole job in one tooltip over the header, the detail and the bar', async () => {
+    fixture.componentRef.setInput('header', 'Loading dataset · Step 3 of 4 · Cleaning media');
+    fixture.componentRef.setInput('description', 'Running the cleanup passes on each item.');
+    fixture.componentRef.setInput('detail', '1,234/5,678 media');
+    fixture.componentRef.setInput('eta', 'About 10 min left');
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const summary = [
+      'Loading dataset · Step 3 of 4 · Cleaning media',
+      'Running the cleanup passes on each item.',
+      '1,234/5,678 media',
+      'About 10 min left',
+    ].join('\n');
+    expect(el.querySelector('.jp__header')?.getAttribute('title')).toBe(summary);
+    expect(el.querySelector('.jp__detail')?.getAttribute('title')).toBe(summary);
+    // The bar has no title of its own, so it shows the root's.
+    expect(el.querySelector('.jp')?.getAttribute('title')).toBe(summary);
+    expect(el.querySelector('vt-progress-bar')?.hasAttribute('title')).toBe(false);
+  });
+
+  it('puts no tooltip on a lone header that would only repeat it', async () => {
+    fixture.componentRef.setInput('header', 'Loading dataset');
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    // Empty: the app's truncated-text tooltip covers it when it is cut off.
+    expect(el.querySelector('.jp__header')?.getAttribute('title')).toBe('');
+  });
+
+  it('says it is cancelling in the summary as well', async () => {
+    fixture.componentRef.setInput('header', 'Loading dataset');
+    fixture.componentRef.setInput('detail', '012/345 FileABC.img');
+    fixture.componentRef.setInput('cancelling', true);
+    await settleZoneless(fixture);
+    const title = (fixture.nativeElement as HTMLElement).querySelector('.jp__detail')?.getAttribute('title');
+    expect(title).toBe('Loading dataset\nCancelling…');
+  });
+
   it('labels the eta chip as a whole-job estimate on hover', async () => {
     const el = fixture.nativeElement as HTMLElement;
     // No eta -> no tooltip (an empty chip should not invite hovering).
