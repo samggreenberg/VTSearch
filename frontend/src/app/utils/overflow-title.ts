@@ -87,7 +87,9 @@ function ellipsizedBlock(target: Element): Element | null {
   for (let el: Element | null = target; el; el = el.parentElement) {
     const style = view.getComputedStyle(el);
     if (style.textOverflow === 'ellipsis' || clampsLines(style)) return el;
-    if (style.display !== 'inline' && style.display !== 'contents') return null;
+    // An unset display is the initial value, inline (jsdom reports it empty).
+    const display = style.display || 'inline';
+    if (display !== 'inline' && display !== 'contents') return null;
   }
   return null;
 }

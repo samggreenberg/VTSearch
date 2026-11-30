@@ -728,6 +728,7 @@ detector-stats table (standard ML terminology in that context).
 16. **Hand-writing modal markup instead of using `<vt-modal>`.** Copying `.modal-backdrop` / `.modal-content` / `.modal-header` into a component drops the modal `<dialog>` (focus handling, the inert page behind, the top layer), the Escape stack, and backdrop dismissal. See §2.4.
 17. **A (?) beside text with no tooltip of its own.** The label or heading takes a short `title`; the (?) keeps the long version. See §3.5.
 18. **A disabled button that doesn't say why.** Its tooltip, while disabled, names the next step that enables it. See §3.6.
+19. **A `title` that only repeats its own text.** Truncated text gets its full text on hover without one, and text that fits needs none. See §3.7.
 
 > A static scan for items 1-3, 6-7, 10, 13-15 and 18 lives at
 > `.claude/scripts/style-check.py` (invoked via the `/style-check`

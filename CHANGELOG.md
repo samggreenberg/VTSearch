@@ -31,6 +31,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Text cut off with "…" shows the rest on hover** (issue #5725). Anywhere in the app, pointing at a label
+  ellipsized for lack of room now shows its full text as a tooltip, and a label that fits shows none, instead of a
+  tooltip that repeated it. A dataset or detector loading row's tooltip now holds the whole job: what is running,
+  what that step does, the full count and the time left. The import's cleanup passes (silence, edge and whitespace
+  trims) now name themselves there as "Cleaning media", with a (?) explaining them, where the row said only "Loading
+  dataset" over a count cut down to "1,234/5,678 me…"; and the count no longer ends in a "…" of its own, which read
+  as text cut off.
 - **Train is off for a received detector** (issue #5721). With a detector someone shared with you selected, Train
   opened a view where nothing could be done, since its labels are its owner's. It is now disabled on the Dashboard,
   with "Read-only: fork to edit" under it; Fork in the detector's ⋯ menu makes a copy you can train. Tune stays on,

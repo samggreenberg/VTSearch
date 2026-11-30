@@ -81,6 +81,17 @@ describe('syncOverflowTitle', () => {
     expect(el.hasAttribute('title')).toBe(false);
   });
 
+  it('gives a line-clamped block its full text when it has more lines than it shows', () => {
+    const el = document.createElement('div');
+    el.style.setProperty('-webkit-line-clamp', '2');
+    el.textContent = 'A description long enough to need more than two lines';
+    document.body.appendChild(el);
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 60 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 30 });
+    syncOverflowTitle(el);
+    expect(el.getAttribute('title')).toBe('A description long enough to need more than two lines');
+  });
+
   it('follows the text as it changes', () => {
     const el = ellipsized('12/345 media');
     setWidths(el, 200, 100);
