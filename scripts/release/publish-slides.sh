@@ -43,10 +43,19 @@ done
 # Publishing every deck is what lets the script also retire assets for decks
 # that no longer exist; a named subset must not, because it cannot tell a
 # deleted deck from one it simply wasn't asked about.
+#
+# "Every deck" means every deck whose manifest does not say `publish: false`: a
+# talk cut from the master deck repeats pages the master already publishes, so
+# it opts out. Naming such a deck on the command line still publishes it.
 publishing_all=
 if [[ ${#decks[@]} -eq 0 ]]; then
     publishing_all=1
     for manifest in slides/decks/*.deck; do
+        # The key sits in the manifest's front matter, above its `slides:` line.
+        if awk '/^[[:space:]]*slides:/ { exit } { sub(/#.*/, "") } /^[[:space:]]*publish:[[:space:]]*false[[:space:]]*$/ { found = 1 } END { exit !found }' "$manifest"; then
+            echo "skipping $(basename "$manifest" .deck): its manifest says publish: false"
+            continue
+        fi
         decks+=("$(basename "$manifest" .deck)")
     done
 fi

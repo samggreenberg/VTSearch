@@ -79,6 +79,13 @@ tag moves to the commit that triggered the run, so the release always names the
 source of the PDF hanging off it, and a deck deleted from `decks/` has its
 assets swept off the release rather than left to go stale.
 
+**A deck can opt out** with `publish: false` in its manifest's front matter. That
+is for a talk cut from the master deck (`search-and-research`), whose every page
+the master already publishes. The workflow skips it, and if it was published
+before, its assets are swept off like a deleted deck's. Naming it on the script's
+command line still publishes it. `./build.py --list` marks such a deck
+`[not published]`, and Marp never sees the key.
+
 To publish by hand — a deck rendered from a branch that is not going to `dev`
 soon, say — run the same script the workflow runs, from the repository root:
 

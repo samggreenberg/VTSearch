@@ -148,6 +148,12 @@ DIRECTIVE_LINE_RE = re.compile(
 # Front-matter keys we default when a manifest doesn't set them.
 DEFAULT_FRONTMATTER = {"marp": "true", "theme": "vtsearch", "paginate": "false"}
 
+#: Manifest keys that are for the repository's tooling, not for Marp, and so are
+#: kept out of the assembled deck's front matter. `publish: false` keeps a deck
+#: off the rolling `slides-latest` release (scripts/release/publish-slides.sh):
+#: for a talk cut from the master, whose every page is already published there.
+MANIFEST_ONLY_KEYS = {"publish"}
+
 # Extra CSS for the editable-PowerPoint cut, injected as a `style:` front-matter
 # key so the theme itself is untouched.
 #
@@ -1365,7 +1371,7 @@ def speaker_bodies(
 def front_matter(front: dict[str, str], *, speaker: bool, editable: bool) -> str:
     """The assembled deck's front matter: the defaults, the manifest's keys, and what the cut adds."""
     merged = dict(DEFAULT_FRONTMATTER)
-    merged.update(front)
+    merged.update({k: v for k, v in front.items() if k not in MANIFEST_ONLY_KEYS})
     if speaker and merged.get("title"):
         # The two cuts side by side in a PDF viewer should not read alike, and
         # an OS truncates a long title from the end, so the difference leads.
@@ -1386,6 +1392,8 @@ def assemble(deck: str, write: bool, speaker: bool = False, pageno: bool = True,
 
     front, names = parse_manifest(manifest)
     problems: list[str] = []
+    if front.get("publish", "true") not in ("true", "false"):
+        problems.append(f"{deck}.deck: `publish:` is `true` or `false`, got {front['publish']!r}")
     showings, texts, group = lay_out(deck, names, problems)
 
     printed = pages_in_any_deck()
@@ -1468,7 +1476,7 @@ def cmd_list() -> None:
     used: set[str] = set()
     for deck in all_decks():
         try:
-            _, names = parse_manifest(DECKS / f"{deck}.deck")
+            front, names = parse_manifest(DECKS / f"{deck}.deck")
         except DeckError as exc:
             print(f"  {deck:<24} !! {exc}")
             continue
@@ -1478,7 +1486,8 @@ def cmd_list() -> None:
             fragment = SLIDES / f"{name}.md"
             pages += page_count(fragment.read_text().strip("\n")) if fragment.exists() else 1
         builds = f"  ({pages} pages with builds)" if pages != len(names) else ""
-        print(f"  {deck:<24} {len(names):>2} slides{builds}")
+        unpublished = "  [not published]" if front.get("publish") == "false" else ""
+        print(f"  {deck:<24} {len(names):>2} slides{builds}{unpublished}")
 
     orphans = sorted(p.stem for p in SLIDES.glob("*.md") if p.stem not in used)
     if orphans:

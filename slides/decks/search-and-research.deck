@@ -16,6 +16,9 @@ theme: vtsearch
 title: Search & Research
 author: Sam Greenberg
 lang: en
+# Not on the rolling `slides-latest` release: every page here is already
+# published there, in the master (owner, 2026-11-30).
+publish: false
 
 slides:
   title-search-and-research
