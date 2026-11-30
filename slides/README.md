@@ -322,6 +322,12 @@ letters (plus, on the first showing, any note naming none). That is what
 keeps a slide the room sees sixteen times from printing the same four paragraphs
 into the speaker's hand sixteen times.
 
+A talk cut from the master deck may show such a slide fewer times than the
+master does — `vision-find` is shown twice in `hold-the-line` and once in
+`search-and-research`. Its notes stay written for the master's letters: the
+preflight accepts a note letter that *any* deck prints, and the speaker build
+leaves off the notes naming only letters this deck does not print.
+
 The **speaker build shows the whole group at once**: one page per fragment,
 with every earlier page of the group as a lettered contact sheet, in letter
 order, and the final stage large under it, beside the notes. A picture the

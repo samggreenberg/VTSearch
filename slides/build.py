@@ -624,12 +624,17 @@ def notes_for_showing(notes: list[str], letters: set[str], first: bool) -> list[
 
 
 def showing_notes(text: str, pages: list[int], group: list[int]) -> list[str]:
-    """The notes one showing of a fragment narrates."""
-    notes = fragment_notes(text)
-    if pages == group:
-        return notes
+    """The notes one showing of a fragment narrates.
+
+    A fragment shown only once still goes through `notes_for_showing`, with
+    every letter it prints: that keeps all its notes, except those naming only
+    pages a *different* deck prints. A talk cut from the master deck can show a
+    slide fewer times than the master does (`vision-find`, twice there, once in
+    `search-and-research`), and the lines written for the showings it dropped
+    are not this deck's to read.
+    """
     letters = {stage_letter(group.index(page)) for page in pages}
-    return notes_for_showing(notes, letters, first=pages[0] == group[0])
+    return notes_for_showing(fragment_notes(text), letters, first=pages[0] == group[0])
 
 
 def speaker_label(number: int | None, pages: list[int], group: list[int]) -> str:
@@ -727,7 +732,7 @@ def check_build_markers(name: str, text: str, problems: list[str]) -> None:
 NOTE_LETTER_RE = re.compile(r"\*\*([a-z])\*\*")
 
 
-def check_note_letters(name: str, text: str, pages: int, problems: list[str]) -> None:
+def check_note_letters(name: str, text: str, pages: int, problems: list[str], printed: int = 0) -> None:
     """Preflight that a numbering group's notes name every page of it.
 
     The audience deck prints a letter on every page of a group (5a, 5b, 5c) and
@@ -747,7 +752,13 @@ def check_note_letters(name: str, text: str, pages: int, problems: list[str]) ->
 
     The stray-letter half runs on a one-page slide too: notes naming **b**
     onward on a slide with one page are the trace of build markers that went
-    missing, which would otherwise pass as a plain one-page slide.
+    missing, which would otherwise pass as a plain one-page slide. It measures
+    against *printed*, the most pages any deck renders the fragment as
+    (`pages_in_any_deck`), not this deck's *pages*: a talk cut from the master
+    may show a slide fewer times, and the notes for the showings it dropped are
+    still owed to the master (`showing_notes` leaves them off this deck's
+    speaker pages). Missing build markers shrink the slide in every deck, so the
+    half still fires on them.
     """
     named = {m.group(1) for comment in COMMENT_RE.finditer(text) for m in NOTE_LETTER_RE.finditer(comment.group(1))}
     missing = [stage_letter(i) for i in range(pages) if stage_letter(i) not in named] if pages >= 2 else []
@@ -757,7 +768,7 @@ def check_note_letters(name: str, text: str, pages: int, problems: list[str]) ->
             f"never mention page {', '.join(missing)} — write a note per reveal, named by "
             f"the letter the deck prints on it (`**{missing[0]}** — ...`)"
         )
-    stray = sorted(letter for letter in named if letter not in {stage_letter(i) for i in range(pages)})
+    stray = sorted(letter for letter in named if letter not in {stage_letter(i) for i in range(max(pages, printed))})
     if stray:
         problems.append(
             f"fragments/{name}.md: presenter notes name page {', '.join(stray)}, but this "
@@ -957,6 +968,28 @@ def lay_out(
         group.setdefault(name, []).extend(pages)
         showings.append((name, extras, stages, pages))
     return showings, texts, group
+
+
+def pages_in_any_deck() -> dict[str, int]:
+    """Each fragment's most audience pages in any one deck, builds and repeat showings included.
+
+    What `check_note_letters` measures stray note letters against. A manifest
+    that will not parse is skipped here: its own preflight reports it.
+    """
+    most: dict[str, int] = {}
+    for deck in all_decks():
+        try:
+            _, names = parse_manifest(DECKS / f"{deck}.deck")
+        except DeckError:
+            continue
+        here: dict[str, int] = {}
+        for name, _extras in names:
+            fragment = SLIDES / f"{name}.md"
+            if fragment.exists():
+                here[name] = here.get(name, 0) + page_count(fragment.read_text().strip("\n"))
+        for name, pages in here.items():
+            most[name] = max(most.get(name, 0), pages)
+    return most
 
 
 def slide_numbers(showings: list[Showing], texts: dict[str, str]) -> dict[str, int]:
@@ -1355,8 +1388,9 @@ def assemble(deck: str, write: bool, speaker: bool = False, pageno: bool = True,
     problems: list[str] = []
     showings, texts, group = lay_out(deck, names, problems)
 
+    printed = pages_in_any_deck()
     for name, text in texts.items():
-        check_note_letters(name, text, len(group[name]), problems)
+        check_note_letters(name, text, len(group[name]), problems, printed.get(name, 0))
     check_speaker_fit(showings, texts, group, problems)
     check_outline_marks(deck, showings, texts, problems)
     check_bookmarks(deck, showings, texts, problems)

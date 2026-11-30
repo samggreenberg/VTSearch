@@ -1,0 +1,141 @@
+# Search & Research — ongoing problems in VTSearch.
+# A cut of the master deck, `hold-the-line.deck`, for a room that wants the
+# open, mathy problems: twelve of its fourteen sections, each kept whole and in
+# the master's order, and nothing after Conclusion (owner, 2026-11-30). Left
+# out: Vision (Browse, the UMAP map) and Examination (Spot Check and Tune's
+# test), and the master's Achievements and appendix. Why each slide sits where
+# it does, and the figures' provenance, are in the master's comments; this
+# manifest only says what was kept.
+#
+# The deck's own fragments are its title and its outline, which appears
+# fourteen times: bare, then before each of the twelve sections (`+at1` …
+# `+at12`), and last as the closing slide (`+end`). The sections renumber
+# against the master's from VII on: its VIII, Experimentation, is VII here.
+
+theme: vtsearch
+title: Search & Research
+author: Sam Greenberg
+lang: en
+
+slides:
+  title-search-and-research
+  outline-search-and-research
+
+  # I — Mission: the tool, from nothing, and what it is for.
+  outline-search-and-research +at1
+  problem
+  make-detector
+  train-loop
+  find-results
+  vision-find
+
+  # II — Decision: under the hood.
+  outline-search-and-research +at2
+  embed-flow
+  vote-boundary
+  svm-margin
+  svm-speed
+  svm-heads
+
+  # III — Calibration: how to threshold a model without reusing the data that
+  # trained it.
+  outline-search-and-research +at3
+  xcal
+  gmm-idea
+  gmm-em
+  blend
+  anchored-gmm
+  labels-fit
+
+  # IV — Inclination: the user's preference, worked into the line.
+  outline-search-and-research +at4
+  inclusion-rank
+  fbeta-metrics
+  fbeta-maps
+  balance-fbeta
+  labels-line
+  transfer-student
+  out-standing
+  lay-of-the-land
+  inclusion-acq
+
+  # V — Exploration: the Coverage Atlas.
+  outline-search-and-research +at5
+  atlas-blindspot
+  atlas-cells
+  atlas-depth
+  atlas-far
+
+  # VI — Navigation: Autopilot from end to end. Its step chart names Spot
+  # Check, whose section (Examination) this deck leaves out.
+  outline-search-and-research +at6
+  autopilot-smart
+  autopilot-smart-trend
+  autopilot-stable
+  autopilot-span
+  autopilot-steps
+  autopilot-stop
+
+  # VII — Experimentation: the photographs the experiments run on, and how the
+  # app does on them.
+  outline-search-and-research +at7
+  data-set-coco
+  data-coco-better-complement
+  data-coco-problems
+  data-set-coco-better
+  up-and-up
+  sota-photos
+
+  # VIII — Region: the region vote, patches, and the maximum a photo is
+  # scored by.
+  outline-search-and-research +at8
+  voting-modes
+  patches
+  evt-gumbel
+  sota-regions
+  sota-photos-replay
+
+  # IX — Conversion: everything that is not a photo.
+  outline-search-and-research +at9
+  media-types
+  media-convert
+  media-clean
+
+  # X — Document(ation): logos on scanned pages.
+  outline-search-and-research +at10
+  logo-grid
+  logo-keypoints
+  logo-match
+  logo-budget
+  logo-stages
+  logo-tiles
+  logo-votes
+  data-set-fullmarks-sources
+  data-fullmarks-problems
+  data-set-fullmarks
+  data-fullmarks-shape
+  logo-line
+  logo-balance
+  autopilot-done
+  sota-documents
+
+  # XI — Person(ification): faces.
+  outline-search-and-research +at11
+  data-set-fhibe
+  face-find
+  head-start
+  running-start
+  many-words
+  sota-faces
+  face-gap
+
+  # XII — Instruction: the tool as a how-to.
+  outline-search-and-research +at12
+  steps-load-train
+  steps-make-detector
+  steps-train
+  steps-load-test
+  steps-find
+
+  # Conclusion
+  outline-search-and-research +end
