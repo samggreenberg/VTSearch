@@ -20,6 +20,8 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-01
+
 ### Changed
 
 - **Face models nested in a protobuf wrapper load as they are** (issue #5683). Some model stores ship an ONNX model
