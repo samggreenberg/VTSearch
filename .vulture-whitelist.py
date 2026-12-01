@@ -194,6 +194,7 @@ validate_panel_pct_right  # noqa: F821
 # caller to find.
 # ---------------------------------------------------------------------------
 objtype  # noqa: F821 - descriptor protocol: __get__(self, obj, objtype=None)
+producer_name  # noqa: F821 - onnx ModelProto field, written into the bytes by SerializeToString()
 ir_version  # noqa: F821 - onnx ModelProto field, read by onnx.checker / the runtime
 layerdrop  # noqa: F821 - transformers AutoConfig field, read when building the module graph
 log_logit_scale  # noqa: F821 - torch.nn.Parameter; lives in the checkpoint's state_dict
