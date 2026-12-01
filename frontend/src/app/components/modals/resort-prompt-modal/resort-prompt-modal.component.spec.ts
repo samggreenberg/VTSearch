@@ -88,7 +88,10 @@ describe('ResortPromptModalComponent', () => {
     const el = renderPrompt({ currentExampleType: 'media', currentExampleDisplay: 'bark.wav' });
 
     expect(statusFields(el)[2]).toBe('Sort: bark.wav');
-    expect(el.querySelector('.sort-status__field--sort dd')?.getAttribute('title')).toBe('bark.wav');
+    // No title of its own: a long name cut off with an ellipsis shows in full
+    // on hover through the app's truncated-text tooltip, and a short one is
+    // not echoed back (#5725).
+    expect(el.querySelector('.sort-status__field--sort dd')?.hasAttribute('title')).toBe(false);
   });
 
   it('has Toasty explain the prompt below the dialog box, in plain words (#4721, #4807, #5143)', async () => {

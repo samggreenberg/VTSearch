@@ -113,7 +113,7 @@
                         <td class="col-num">{{ demo.num_files | number }}</td>
                       }
                       @case ('description') {
-                        <td class="col-desc" [title]="demo.description">{{ demo.description }}</td>
+                        <td class="col-desc">{{ demo.description }}</td>
                       }
                       @case ('status') {
                         <td class="col-status" [title]="statusBadgeTitle(demo.status)"><span [class]="statusBadgeClass(demo.status)">{{ statusBadgeLabel(demo.status) }}</span></td>

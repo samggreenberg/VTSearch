@@ -20,6 +20,44 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-01
+
+### Changed
+
+- **Face models nested in a protobuf wrapper load as they are** (issue #5683). Some model stores ship an ONNX model
+  inside a message of their own, beside its name and version, and gzip the lot: the `.model` files that fail with
+  `No graph was found in the protobuf`, even once gunzipped. A detector or embedder shipped that way now loads with
+  no unpacking first: the ONNX model nested in the wrapper is found and run, and nothing is written to disk. A
+  wrapper that holds no ONNX model, or more than one, is refused with a message saying so. See "Models in other
+  formats" in `imagekit/README.md`.
+
+### Fixed
+
+- **Text cut off with "…" shows the rest on hover** (issue #5725). Anywhere in the app, pointing at a label
+  ellipsized for lack of room now shows its full text as a tooltip, and a label that fits shows none, instead of a
+  tooltip that repeated it. A dataset or detector loading row's tooltip now holds the whole job: what is running,
+  what that step does, the full count and the time left. The import's cleanup passes (silence, edge and whitespace
+  trims) now name themselves there as "Cleaning media", with a (?) explaining them, where the row said only "Loading
+  dataset" over a count cut down to "1,234/5,678 me…"; and the count no longer ends in a "…" of its own, which read
+  as text cut off.
+- **Train is off for a received detector** (issue #5721). With a detector someone shared with you selected, Train
+  opened a view where nothing could be done, since its labels are its owner's. It is now disabled on the Dashboard,
+  with "Read-only: fork to edit" under it; Fork in the detector's ⋯ menu makes a copy you can train. Tune stays on,
+  for testing its line on your data, but its Add Corrections buttons are off, since they would change its labels.
+- **Labels from documents rendered to images make an image detector** (issue #5718). A dataset importer that reads
+  PDFs as `document` and renders them through a `document2image` step in its clipper chain records the source type
+  beside that step. A new detector made from its exported labels took the source type and was created as a Document
+  detector, so its Browse Positives did not work. The detector now takes the type the chain ends in, `image`, as it
+  already did when the converter was recorded on its own. A CLI `--create-detector` or pipeline `import_labels:` run
+  whose importer converts through its chain picks the converted type too. Detectors made before this fix keep their
+  `document` type; delete one and import its labels again to retype it.
+
+- **A face detector named as the embedder is refused when the face models load** (issue #5683). A face pipeline
+  config whose embedder is a copy of the detector used to load without complaint. Every image then failed with
+  `too many values to unpack (expected 1)`, and the run ended with `Total Faces: 0`. An embedder must have one
+  output, the embedding, and a model with several outputs is now refused before any image is read. The message
+  names the model's outputs and, when they are a face detector's score, box and keypoint maps, says so.
+
 ## 2026-11-17
 
 ### Added
