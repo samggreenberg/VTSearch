@@ -57,6 +57,11 @@ logger = logging.getLogger(__name__)
 #: a single opaque call with no fraction to report (see
 #: :mod:`vtscore.projection.umap_projection`), so phase position is the only
 #: honest "how far along" signal for the longest part of the build.
+#:
+#: The count is the most a build walks: a media type with no signpost text
+#: provider (images since #5741, and every type that never had one) skips
+#: phase 3, so its build reports two steps rather than announcing a step that
+#: does nothing (see :func:`_build_steps`).
 BUILD_STEPS = 3
 
 #: ``(step, message)`` sink for the coarse build phases above.
@@ -87,6 +92,23 @@ def media_type_for(ctx: DatasetContext) -> str:
         return ""
     first = next(iter(ctx.medias.values()))
     return first.get("media_type", "audio")
+
+
+def _names_regions(ctx: DatasetContext) -> bool:
+    """Whether a build over *ctx* has a naming phase to run.
+
+    ``False`` for a media type with no signpost text provider, including one
+    whose signposts are switched off (images, #5741).  The phase would skip at
+    once there, so the build leaves it out instead of announcing it.
+    """
+    from vtscore.projection.signpost_texts import provider_for  # noqa: PLC0415
+
+    return provider_for(media_type_for(ctx)) is not None
+
+
+def _build_steps(ctx: DatasetContext) -> int:
+    """How many of the :data:`BUILD_STEPS` phases a build over *ctx* walks."""
+    return BUILD_STEPS if _names_regions(ctx) else BUILD_STEPS - 1
 
 
 def shape_for(ctx: DatasetContext) -> str:
@@ -266,10 +288,11 @@ def fit_and_install_layout(
     resolves is worse than no pre-build at all, because the first Browse open
     throws it away and the pre-build bought nothing.
 
-    Walks the three :data:`BUILD_STEPS` phases, reporting each through
-    *on_phase* and within-phase counts through *on_progress*.  Signposting is
+    Walks the :data:`BUILD_STEPS` phases, reporting each through *on_phase*
+    and within-phase counts through *on_progress*.  Signposting is
     best-effort and runs before the layout is cached, so the canvas finds the
-    signs together with the map.  Full-dataset layouts are persisted into the
+    signs together with the map; a media type nothing can letter skips that
+    phase entirely (see :func:`_names_regions`).  Full-dataset layouts are persisted into the
     dataset container; subset layouts are ephemeral and never written.
 
     A full-dataset layout also brings the dataset's 1-D similarity order with
@@ -305,8 +328,9 @@ def fit_and_install_layout(
     # keyphrases recompute against the subset's own siblings (better than any
     # filtered dataset-level signs), and the per-media texts were cached at
     # ingest, so this is the cheap half of the pipeline.
-    _phase(3, "naming regions")
-    prep_signposts_best_effort(ctx, proj, subset=subset, on_progress=on_progress)
+    if _names_regions(ctx):
+        _phase(3, "naming regions")
+        prep_signposts_best_effort(ctx, proj, subset=subset, on_progress=on_progress)
 
     install_layout(ctx, proj, pyr, subset=subset)
     if not subset:
@@ -693,13 +717,14 @@ def _build_runner(ctx: DatasetContext, sorted_ids: list[int], matrix, bin_shape:
         from vtscore.state.core import thread_dataset_context  # noqa: PLC0415
 
         with thread_dataset_context(ctx):
+            total_steps = _build_steps(ctx)
             proj, pyr = fit_and_install_layout(
                 ctx,
                 ids_copy,
                 mat_copy,
                 bin_shape,
                 subset=subset,
-                on_phase=lambda step, message: job.set_phase(step, BUILD_STEPS, message),
+                on_phase=lambda step, message: job.set_phase(step, total_steps, message),
                 on_progress=job.update_progress,
             )
             job.update_progress(1, 1, "done")

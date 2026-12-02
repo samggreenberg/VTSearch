@@ -142,13 +142,42 @@ class TestContentTextProvider:
         assert texts == {1: "hello world"}
 
 
+@pytest.fixture
+def image_signposts_on(monkeypatch):
+    """Re-enable image signposts, switched off by default (#5741).
+
+    The image providers stay registered so the switch can be flipped back; the
+    tests that exercise that dormant machinery turn it on for themselves.
+    """
+    monkeypatch.setattr(st, "_SIGNPOSTS_OFF", frozenset())
+
+
 class TestRegistry:
-    def test_defaults_cover_audio_image_text(self):
-        audio, image = st.provider_for("audio"), st.provider_for("image")
+    def test_defaults_cover_audio_and_text(self):
+        audio = st.provider_for("audio")
         assert audio is not None and audio.name == "tags:audioset527"
-        assert image is not None and image.name == "tags:openimages600"
         assert isinstance(st.provider_for("text"), st.ContentTextProvider)
         assert st.provider_for("weird_type") is None
+
+    def test_image_signposts_are_off(self):
+        """No provider answers for images, captioner opt-in or not (#5741)."""
+        assert st.signposts_enabled("image") is False
+        assert st.provider_for("image") is None
+        assert st.texts_signature({1: {"media_type": "image"}}, embedder=None) is None
+        assert st.signposts_enabled("audio") and st.signposts_enabled("text")
+
+    def test_image_off_outranks_the_captioner_and_a_custom_vocab(self, monkeypatch):
+        monkeypatch.setattr(st, "_captioner_enabled", lambda mt: True)
+        monkeypatch.setattr(st, "_custom_vocab", lambda mt: ("cat", "car"))
+        assert st.provider_for("image") is None
+
+    def test_image_off_outranks_a_registered_provider(self, monkeypatch):
+        monkeypatch.setitem(st._PROVIDERS, "image", st.ContentTextProvider())
+        assert st.provider_for("image") is None
+
+    def test_image_providers_stay_registered_for_a_revival(self, image_signposts_on):
+        image = st.provider_for("image")
+        assert image is not None and image.name == "tags:openimages600"
 
     def test_register_replaces(self):
         provider = st.ContentTextProvider(field="caption")
@@ -441,13 +470,13 @@ class TestSignpostMetadataEntry:
 
 
 class TestCaptionerSelection:
-    def test_default_returns_base_provider(self):
+    def test_default_returns_base_provider(self, image_signposts_on):
         # No captioner opt-in (CoreConfig default {}) → the tag/content base.
         image, audio = st.provider_for("image"), st.provider_for("audio")
         assert image is not None and image.name == "tags:openimages600"
         assert audio is not None and audio.name == "tags:audioset527"
 
-    def test_enabled_wraps_captioner_over_base(self, monkeypatch):
+    def test_enabled_wraps_captioner_over_base(self, monkeypatch, image_signposts_on):
         monkeypatch.setattr(st, "_captioner_enabled", lambda mt: mt == "image")
         provider = st.provider_for("image")
         assert isinstance(provider, st.FallbackTextProvider)
@@ -464,7 +493,7 @@ class TestCaptionerSelection:
 
 
 class TestCustomVocabSelection:
-    def test_custom_vocab_replaces_base_tags(self, monkeypatch):
+    def test_custom_vocab_replaces_base_tags(self, monkeypatch, image_signposts_on):
         monkeypatch.setattr(st, "_custom_vocab", lambda mt: ("cat", "car") if mt == "image" else ())
         provider = st.provider_for("image")
         assert isinstance(provider, st.ZeroShotTagProvider)
@@ -474,12 +503,12 @@ class TestCustomVocabSelection:
         audio = st.provider_for("audio")
         assert audio is not None and audio.name == "tags:audioset527"
 
-    def test_no_override_leaves_base_untouched(self, monkeypatch):
+    def test_no_override_leaves_base_untouched(self, monkeypatch, image_signposts_on):
         monkeypatch.setattr(st, "_custom_vocab", lambda mt: ())
         image = st.provider_for("image")
         assert image is not None and image.name == "tags:openimages600"
 
-    def test_custom_vocab_applies_under_captioner_fallback(self, monkeypatch):
+    def test_custom_vocab_applies_under_captioner_fallback(self, monkeypatch, image_signposts_on):
         monkeypatch.setattr(st, "_captioner_enabled", lambda mt: mt == "image")
         monkeypatch.setattr(st, "_custom_vocab", lambda mt: ("cat", "car") if mt == "image" else ())
         provider = st.provider_for("image")
