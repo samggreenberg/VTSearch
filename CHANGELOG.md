@@ -22,6 +22,11 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **The top bar names only what the view on screen uses** (issue #5734). Browsing a dataset from the Dashboard
+  showed the active detector, or "Select a detector" when there was none, though Browse ignores the detector. On
+  Browse and on People the detector now reads **N/A**. A map of a Find run's results names that run's detectors
+  ("Multiple" for several), whichever one is active, and a map of a detector's positives reads "Data: Positives"
+  beside that detector, where both halves used to ask for a pick.
 - **A long name no longer pushes the Dashboard's actions off the grid** (issue #5731). A dataset or detector whose
   name (or readers list, or AutoFind verdict) was wider than the room left could stretch its table past the panel,
   hiding the trash and ⋯ buttons with no scrollbar to reach them, until a column was resized by hand. That text now

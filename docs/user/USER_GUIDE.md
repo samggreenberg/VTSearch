@@ -2656,7 +2656,9 @@ it back on starts every count again from zero.
 
 - **Top-bar dataset/detector pulldowns.** The pulldowns in the top bar
   let you switch the active dataset or detector without going back to the
-  Dashboard, and offer an "Add New" shortcut to create one.
+  Dashboard, and offer an "Add New" shortcut to create one. Where a view uses
+  no detector, as Browse and People do, the detector pulldown reads **N/A**
+  whichever one is active.
 - **Keyboard shortcuts and the in-app guide.** Press **`?`** any time, or
   click the **?** <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-help.dark.webp" /><img src="assets/icon-help.light.webp" alt="The Help (?) button" height="24" /></picture> at the top right, to open the help sheet. It has two tabs: a **Keyboard shortcuts**
   reference and a **User guide** that renders this document inside the
