@@ -24,15 +24,35 @@ import threading
 import app as app_module
 from tests import load_detector_and_wait
 from tests.helpers import setup_trainable_model_in_registry
-from vtscore.state.core import DatasetContext, get_detector_context, get_thread_dataset_context, register_context
+from vtscore.state.core import (
+    DatasetContext,
+    DetectorContext,
+    get_detector_context,
+    get_thread_dataset_context,
+    register_context,
+)
 from vtsearch.state import snapshot_medias
+
+
+def _home_ctx() -> DatasetContext:
+    """The fixture's dataset, which the test thread has active."""
+    ctx = get_thread_dataset_context()
+    assert ctx is not None
+    return ctx
+
+
+def _det(detector_id: str) -> DetectorContext:
+    """The loaded context of *detector_id*."""
+    ctx = get_detector_context(detector_id)
+    assert ctx is not None
+    return ctx
 
 
 def _other_dataset(name: str = "other-photos") -> str:
     """Register and load a second dataset: the fixture's media under new md5s and origins, so no label resolves there."""
     from vtscore.datasets.registry import add_loaded_id, register_dataset
 
-    home = get_thread_dataset_context()
+    home = _home_ctx()
     entry = register_dataset(name=name, media_type="audio", num_items=len(home.medias), pkl_path=f"/tmp/{name}.pkl")
     ctx = DatasetContext(entry["id"])
     for cid, media in home.medias.items():
@@ -49,7 +69,7 @@ def _other_dataset(name: str = "other-photos") -> str:
 
 def _setup(client) -> tuple[str, str, str]:
     """A detector trained on the fixture dataset, and a second dataset: ``(home, other, detector)``."""
-    home = get_thread_dataset_context().dataset_id
+    home = _home_ctx().dataset_id
     detector = setup_trainable_model_in_registry(
         "lost-pass", good_ids=[1, 2, 3, 4, 5, 6], bad_ids=[7, 8, 9, 10, 11, 12], snap=snapshot_medias()
     )
@@ -121,7 +141,7 @@ class TestUsedElsewhereAfterThePass:
         assert _start(client, other, detector).status_code == 409
 
         _score(client, other, detector)
-        assert get_detector_context(detector).find_session_dropped is None
+        assert _det(detector).find_session_dropped is None
         assert _start(client, other, detector).status_code == 200
 
     def test_never_scored_names_no_dataset(self, client):
@@ -162,13 +182,13 @@ class TestUsedElsewhereWhileScoring:
             assert scored.wait(timeout=30)
             # The detector re-derives its votes on the home dataset while the pass scores.
             assert client.get("/api/votes", headers=_on(home, detector)).status_code == 200
-            assert get_detector_context(detector).votes_dataset_id == home
+            assert _det(detector).votes_dataset_id == home
         finally:
             proceed.set()
             worker.join(timeout=30)
         assert outcome["status"] == 200
 
-        ctx = get_detector_context(detector)
+        ctx = _det(detector)
         assert ctx.votes_dataset_id == other and ctx.find_mode and ctx.find_scores
         resp = _start(client, other, detector)
         assert resp.status_code == 200, resp.get_json()
