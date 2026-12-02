@@ -344,4 +344,17 @@ describe('DatasetCardComponent', () => {
     const name = (fixture.nativeElement as HTMLElement).querySelector('.dataset-name') as HTMLElement;
     expect(name.title).toBe('Imported together with:\n• Photos – Image\n• Photos – Document');
   });
+
+  // A `nowrap` cell's narrowest width is its whole text, so a long name or
+  // readers list once pushed the table past its container and cut the Actions
+  // column off (#5731). `.cell-clamp` lets these two give way instead; jsdom
+  // has no layout, so this pins the wiring and the browser check stays manual.
+  it('lets the name and the readers list give way to the other columns (#5731)', async () => {
+    fixture.componentRef.setInput('dataset', { ...mockDataset, readers: ['alice', 'bob'] });
+    fixture.componentRef.setInput('columnOrder', ['media_type', 'readers']);
+    await settleZoneless(fixture);
+
+    const clamped = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.cell-clamp'));
+    expect(clamped.map((el) => el.textContent?.trim())).toEqual(['Test Dataset', 'alice, bob']);
+  });
 });

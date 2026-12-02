@@ -27,6 +27,14 @@ what is on `dev` but not yet on `main`; each release dates that section
   now turns red instead, and pointing at it says "782 items. Some dropped. Check Stats for more detail." The Stats
   window's **Dropped items** row still lists each one.
 
+### Fixed
+
+- **A long name no longer pushes the Dashboard's actions off the grid** (issue #5731). A dataset or detector whose
+  name (or readers list, or AutoFind verdict) was wider than the room left could stretch its table past the panel,
+  hiding the trash and ⋯ buttons with no scrollbar to reach them, until a column was resized by hand. That text now
+  gives way and ends in "…", while every other column keeps its width. A name narrowed by hand now ends in "…" too,
+  where it was cut off mid-letter.
+
 ## 2026-12-01
 
 ### Changed
