@@ -98,6 +98,29 @@ def _rehydrate_reason(det_ctx, ds_ctx) -> str:
     return "detector file mtime changed"
 
 
+def _note_dropped_find_session(det_ctx, dataset_id: str) -> None:
+    """Record, and log, that re-deriving *det_ctx*'s votes on *dataset_id* drops a live Find session (#5730).
+
+    Only a dataset switch drops one: a detector-file change leaves a live
+    session alone (see :func:`ensure_votes_match_active_dataset`).  The note
+    is what lets Tune say why its scores are gone; the app's request hook logs
+    a warning naming the request that took them.  Caller holds
+    ``_state_lock`` and is about to clear the session.
+    """
+    scored = det_ctx.votes_dataset_id
+    if not scored or scored == dataset_id or not (det_ctx.find_mode or det_ctx.find_scores):
+        return
+    det_ctx.find_session_dropped = (scored, dataset_id)
+    import logging  # noqa: PLC0415
+
+    logging.getLogger(__name__).info(
+        "dropping the live Find session of detector %s on dataset %s: a request named dataset %s",
+        det_ctx.detector_id,
+        scored,
+        dataset_id,
+    )
+
+
 def ensure_votes_match_active_dataset() -> None:
     """Rehydrate the active detector's cid-keyed vote state against the active dataset.
 
@@ -205,6 +228,7 @@ def ensure_votes_match_active_dataset() -> None:
         # Detector file missing. Still mark the dataset transition so we
         # don't keep stale cids around.
         with _state_lock:
+            _note_dropped_find_session(det_ctx, ds_ctx.dataset_id)
             det_ctx.good_votes.clear()
             det_ctx.bad_votes.clear()
             det_ctx.label_history.clear()
@@ -250,6 +274,7 @@ def ensure_votes_match_active_dataset() -> None:
                 "rehydrate for detector %s: already fresh (%.0fms)", det_ctx.detector_id, ms
             )
             return
+        _note_dropped_find_session(det_ctx, ds_ctx.dataset_id)
         det_ctx.good_votes.clear()
         det_ctx.bad_votes.clear()
         det_ctx.label_history.clear()

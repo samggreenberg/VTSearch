@@ -321,6 +321,14 @@ dealt), so the test lives exactly as long as the pair.
 
 - **Test replies can land out of order.** Each is stamped with its request's
   sequence, and an older one never overwrites a newer.
+- **A lost pass is scored again, once** (#5730). A request that names the
+  detector with another dataset drops its Find pass server-side, and a test
+  verb then answers 409 `find_pass_missing` (`utils/find-pass.ts`). The
+  session drops the test with it (`lostPass`) and fires `passLost$`; the view
+  re-runs the scoring pass with a toast naming the other dataset, and the test
+  starts again when it lands. A second loss before a test starts stops there,
+  with the stage's **Score again**. The error interceptor raises no toast for
+  this code.
 - **The balance is frozen within a phase** (`LineTestSessionService.locked`).
   Tune runs no spot check, and its Threshold's state line is the host's
   (`lineState`), never Train's check range.

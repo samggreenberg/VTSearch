@@ -35,6 +35,15 @@ what is on `dev` but not yet on `main`; each release dates that section
   gives way and ends in "…", while every other column keeps its width. A name narrowed by hand now ends in "…" too,
   where it was cut off mid-letter.
 
+- **Tune no longer stops at "Nothing to test yet: score the dataset first"** (issue #5730). A detector's Tune scores
+  live in its memory, keyed to the dataset they were drawn on, and a request that named the detector with another
+  dataset (the one it was trained on, say) re-derived it there and dropped them; the test of the line then answered
+  a 409 with nothing to do about it. A request landing while Tune scores no longer costs the pass: it is filed under
+  the dataset it scored. One landing after it still drops it, and Tune now scores again on its own, saying which
+  dataset the detector was used on; if that happens twice running, the centre pane says so and offers **Score
+  again**. The server logs a warning naming the request that dropped a live pass. See "Tune says the scores are
+  gone" in `docs/TROUBLESHOOTING.md`.
+
 ## 2026-12-01
 
 ### Changed

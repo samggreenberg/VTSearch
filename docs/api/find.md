@@ -325,8 +325,14 @@ the phases run to, `kept_at` and `class_model`.
   as it is. So is a [kept verdict](#the-kept-verdict) for this dataset that is
   not stale and was drawn from this very ranking and line: the test resumes
   from its picks (`test.kept_at` is when they were taken, `null` for a test
-  begun afresh), and they are session votes again. **409** with no Find pass
-  to test.
+  begun afresh), and they are session votes again. **409** `find_pass_missing`
+  with no Find pass on this dataset to test (#5730): never scored, or its
+  scores were dropped because a request named the detector with another
+  dataset, which re-derives its votes there. `used_on` names that dataset
+  (`""` for the never-scored case), and the message says so; scoring again is
+  the cure, and the app does it once on its own. The server logs a warning
+  naming the request (method and path) and both datasets whenever a request
+  drops a live pass.
 - **`votes`** takes `{"votes": [{"id": 412, "label": "good"}, ...]}` on the
   round's `picks`. Each vote is a **session vote** with provenance `test`:
   verified in Find mode (it lands in the Review tab's piles) and kept out of
@@ -343,7 +349,8 @@ the phases run to, `kept_at` and `class_model`.
   undone, say) deals the next round and drops the kept verdict until the test
   is done again. **400** for an id that is neither one of the round's picks
   nor a pick already voted; **409** with no test, or for a round's pick once
-  the test is done.
+  the test is done, and `find_pass_missing`, as for `start`, when the pass the
+  test was over is gone.
 
   The vote that leaves one pick of a running test deals the next round
   ahead (#5116): `test.ahead` is `{id, good, bad}`, `id` that last pick and

@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 
 import type { LineTestResponse } from '../generated/api-client/models/line-test-response';
 import type { LineTestState } from '../generated/api-client/models/line-test-state';
@@ -8,6 +8,7 @@ import { MediaMetadataCacheService } from './media-metadata-cache.service';
 import { PairScopeService } from './pair-scope.service';
 import type { NavDirection, VoteDirection } from './keyboard.service';
 import { apiErrorMessage } from '../utils/api-error';
+import { lostPassFrom, type LostPass } from '../utils/find-pass';
 import { lineTestPhase, type LineTestPhase } from '../utils/line-test';
 
 /**
@@ -35,6 +36,12 @@ import { lineTestPhase, type LineTestPhase } from '../utils/line-test';
  * tab shows them, so the view reads them when Review opens (#5099). That read
  * was every item's presumed label then, megabytes on a large dataset; Find
  * reads the verified scope now (#5115).
+ *
+ * A verb refused `find_pass_missing` (#5730) means the server no longer holds
+ * the Find pass the test was over: the detector was used on another dataset,
+ * which re-derives its votes there. The test is gone with it, so this drops it
+ * too ({@link lostPass}) and fires {@link passLost$}, on which the view scores
+ * again.
  */
 @Injectable()
 export class LineTestSessionService {
@@ -58,6 +65,14 @@ export class LineTestSessionService {
   readonly busy = signal(false);
   /** The last request's refusal, for the stage to show; empty when none. */
   readonly error = signal('');
+  /**
+   * The server had no Find pass on this dataset for the last verb (#5730):
+   * its scores were dropped, or never there. The test went with them, so the
+   * stage shows instead, and offers to score again. Null otherwise.
+   */
+  readonly lostPass = signal<LostPass | null>(null);
+  /** Fires with each `find_pass_missing` refusal: the view scores again on it. */
+  readonly passLost$ = new Subject<LostPass>();
 
   readonly test = computed<LineTestState | null>(() => this.response()?.test ?? null);
   readonly phase = computed<LineTestPhase>(() => lineTestPhase(this.response()));
@@ -100,6 +115,7 @@ export class LineTestSessionService {
     this.walk.set(null);
     this.busy.set(false);
     this.error.set('');
+    this.lostPass.set(null);
     this.seq = 0;
     this.applied = 0;
     this.inFlight = 0;
@@ -254,14 +270,39 @@ export class LineTestSessionService {
         settle();
         if (seq < this.applied) return;
         this.applied = seq;
+        this.lostPass.set(null);
         this.apply(resp);
       },
       error: (err) => {
         settle();
+        const lost = lostPassFrom(err);
+        if (lost) {
+          this.drop(lost);
+          return;
+        }
         this.error.set(apiErrorMessage(err, failure));
         refused?.();
       },
     });
+  }
+
+  /**
+   * The pass the test was over is gone server-side, and the test with it
+   * (#5730): forget the test, so the stage takes the centre and says so, and
+   * let the view score again. A reply still in flight is older than this and
+   * is not applied.
+   */
+  private drop(lost: LostPass): void {
+    this.applied = this.seq;
+    this.response.set(null);
+    this.roundPicks.set([]);
+    this.votes.set(new Map());
+    this.trail.set([]);
+    this.index.set(0);
+    this.walk.set(null);
+    this.error.set(lost.message);
+    this.lostPass.set(lost);
+    this.passLost$.next(lost);
   }
 
   /**

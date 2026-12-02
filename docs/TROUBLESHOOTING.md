@@ -113,6 +113,28 @@ request in flight (`busy`), and how much it did not (`gap` — client work,
 browser queueing and think time). A 2 s cycle with 200 ms of `busy` was not
 the server.
 
+### Tune says the scores are gone ("Scoring again", "Nothing to test")
+
+A detector holds one Tune session at a time, in memory, keyed to the media ids
+of the dataset it scored. A request that names the detector with **another**
+dataset makes the server re-derive the detector's votes there, and the Tune
+session on the first dataset goes with them (issue #5730). Tune then scores
+again on its own, with a "Scoring again" toast naming the dataset the detector
+was used on; a second loss in a row stops with **Score again** in the centre
+pane.
+
+The usual cause is the same detector open on another dataset elsewhere: a
+second tab or window on Train, Tune or Browse, whose polls name its own
+dataset every few seconds. Close it, or open that view on the same dataset.
+
+To find the request when there is no such tab, look for the server's
+warning, which names it (method and path) and both datasets, on a default
+deployment too:
+
+```bash
+grep 'dropped its live Find session' server.log
+```
+
 ### Models fail to download
 
 **Symptom**: Error during startup or dataset loading mentioning

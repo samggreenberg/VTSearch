@@ -45,7 +45,7 @@ from __future__ import annotations
 import functools
 import logging
 import threading
-from typing import Any
+from typing import Any, NoReturn
 
 import numpy as np
 from flask_smorest import Blueprint, abort
@@ -118,6 +118,50 @@ def _tested_dataset(det_ctx) -> tuple[str, str]:
     return dataset_id, (entry or {}).get("name", "") or ""
 
 
+def _used_on(det_ctx) -> str | None:
+    """The dataset this detector was used on when it dropped its Find pass here (#5730), else ``None``.
+
+    The name (its id when the registry has none), so the refusal can say why
+    there is nothing to test; ``None`` when no dataset switch dropped a pass
+    over this dataset, which is the never-scored case.
+    """
+    from vtscore.datasets.registry import get_dataset  # noqa: PLC0415
+
+    dropped = det_ctx.find_session_dropped
+    if dropped is None or dropped[0] != _tested_dataset(det_ctx)[0]:
+        return None
+    other = dropped[1]
+    return (get_dataset(other) or {}).get("name", "") or other
+
+
+def _abort_no_find_pass(det_ctx) -> NoReturn:
+    """Answer 409 ``find_pass_missing``: no Find pass on this dataset to test, and why when the server knows."""
+    from vtsearch.errors import FIND_PASS_MISSING  # noqa: PLC0415
+
+    used_on = _used_on(det_ctx)
+    if used_on is None:
+        abort(409, message="Nothing to test yet: score the dataset first.", error_code=FIND_PASS_MISSING, used_on="")
+    abort(
+        409,
+        message=(
+            f'Nothing to test: the detector was used on "{used_on}" after this dataset was scored, '
+            "which dropped its scores here. Score the dataset again."
+        ),
+        error_code=FIND_PASS_MISSING,
+        used_on=used_on,
+    )
+
+
+def _test_to_vote_on(det_ctx):
+    """The test a vote lands on, or 409: ``find_pass_missing`` when the pass it was over is gone (#5730), else no test."""
+    if not det_ctx.find_mode or not det_ctx.find_scores:
+        _abort_no_find_pass(det_ctx)
+    test = det_ctx.line_test
+    if test is None or test.nothing_to_test:
+        abort(409, message="No test is running.")
+    return test
+
+
 def _keep(det_ctx, test) -> None:
     """Keep a finished test's verdict on the detector.  A failed write is logged: the vote that finished it stands."""
     from vtscore.detectors.line_verdicts import keep_verdict  # noqa: PLC0415
@@ -184,7 +228,11 @@ def get_line_test():
 @require_detector_header
 @line_test_bp.response(200, LineTestResponseSchema)
 @line_test_bp.alt_response(400, description=MISSING_DETECTOR_HEADER)
-@line_test_bp.alt_response(409, description="No Find pass to test: score the dataset first.")
+@line_test_bp.alt_response(
+    409,
+    description="No Find pass on this dataset to test (``error_code: find_pass_missing``; ``used_on`` names the "
+    "dataset that dropped it, when one did): score the dataset again.",
+)
 @_one_at_a_time
 def start_line_test():
     """Start a test of the line the Find pass drew.
@@ -209,7 +257,7 @@ def start_line_test():
 
     det_ctx = get_active_detector_context()
     if not det_ctx.find_mode or not det_ctx.find_scores:
-        abort(409, message="Nothing to test yet: score the dataset first.")
+        _abort_no_find_pass(det_ctx)
     ids, scores = _ranking(det_ctx)
     line_count = _line_count(det_ctx, scores)
     beta = get_beta()
@@ -255,7 +303,11 @@ def start_line_test():
 @line_test_bp.alt_response(
     400, description="A vote on an item that is neither one of this round's picks nor a pick already voted."
 )
-@line_test_bp.alt_response(409, description="No test, or a vote on a fresh pick when the test is done.")
+@line_test_bp.alt_response(
+    409,
+    description="No test, or a vote on a fresh pick when the test is done; ``error_code: find_pass_missing`` when "
+    "the Find pass the test was over is gone (see ``POST /api/line-test/start``).",
+)
 @_one_at_a_time
 def vote_line_test(body: dict):
     """Record votes on the test's picks: this round's, or corrections to picks already voted.
@@ -283,9 +335,7 @@ def vote_line_test(body: dict):
     from vtsearch.state import set_vote  # noqa: PLC0415
 
     det_ctx = get_active_detector_context()
-    test = det_ctx.line_test
-    if test is None or test.nothing_to_test:
-        abort(409, message="No test is running.")
+    test = _test_to_vote_on(det_ctx)
     votes = {int(v["id"]): v["label"] == "good" for v in body["votes"]}
     fresh = {cid: right for cid, right in votes.items() if cid in test.pending}
     corrections = {cid: right for cid, right in votes.items() if cid not in test.pending and cid in test.labels}

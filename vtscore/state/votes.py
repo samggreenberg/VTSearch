@@ -77,6 +77,7 @@ def clear_votes() -> None:
         ctx.verified_ids.clear()
         ctx.find_scores.clear()
         ctx.find_eval_stale = False
+        ctx.find_session_dropped = None
         # A spot check was over these votes' ranking; its result goes with them.
         ctx.precision_check = None
         ctx.precision_check_run = None

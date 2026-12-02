@@ -342,40 +342,54 @@ def find_label(body: dict):
         label_pairs = []
         for entry in results:
             label_pairs.append((entry["id"], "good" if entry["score"] >= threshold else "bad"))
-        # Items the human already verified keep their vote: a re-score (the normal
-        # fold-corrections -> retrain -> re-score loop) must not silently invert a
-        # recorded human decision while still counting it as verified (issue #2928).
-        # Everything else adopts this pass's call.
-        apply_labels_bulk_with_click_time(
-            label_pairs, replace_all=True, record_achievement=False, preserve_verified=True
-        )
-
-        # The detector's own call for *every* item, verified ones included: this is
-        # the evaluation baseline Stats crosses the adopted labels against, so a
-        # verified item the retrained detector now disagrees with reads as a
-        # correction rather than vanishing.
-        set_find_initial_labels({mid: lbl for mid, lbl in label_pairs})
-        # Freeze the single-pass scores so the line (the balance's)
-        # re-thresholds without re-scoring, and the Stats precision curve can
-        # read them.
-        set_find_scores({entry["id"]: entry["score"] for entry in results})
 
         from vtscore.detectors.registry import set_find_mode
+        from vtscore.state.core import _state_lock, get_active_context
 
-        set_find_mode(True)
+        # The pass goes in whole, and filed under the dataset it scored (#5730).
+        # Scoring can take minutes, and a request that names this detector with
+        # another dataset meanwhile re-derives its votes there and stamps that
+        # dataset on them.  Installed piecemeal over that, the pass held this
+        # dataset's ids under the other's stamp, and the very next request here
+        # threw it away as a dataset switch: the test of the line, started on
+        # the pass's own response, found nothing to test.  Under the lock no
+        # rehydrate lands half way, and the stamp says whose ids these are.
+        with _state_lock:
+            # Items the human already verified keep their vote: a re-score (the
+            # normal fold-corrections -> retrain -> re-score loop) must not
+            # silently invert a recorded human decision while still counting it
+            # as verified (issue #2928).  Everything else adopts this pass's call.
+            apply_labels_bulk_with_click_time(
+                label_pairs, replace_all=True, record_achievement=False, preserve_verified=True
+            )
 
-        det_ctx = get_active_detector_context()
-        # A fresh scoring pass IS the current evaluation, so any "stale" flag left by
-        # a prior corrections-to-detector fold no longer applies.
-        det_ctx.find_eval_stale = False
-        # A test of the line was over the previous pass's scores (#4524).
-        det_ctx.line_test = None
-        # The counts the client shows are the labels this pass *adopted*, which is
-        # the threshold split everywhere except the verified items that held their
-        # human vote.  ``replace_all`` left exactly this label set behind, so the
-        # vote dicts are the count.
-        good_count = len(det_ctx.good_votes)
-        bad_count = len(det_ctx.bad_votes)
+            # The detector's own call for *every* item, verified ones included: this is
+            # the evaluation baseline Stats crosses the adopted labels against, so a
+            # verified item the retrained detector now disagrees with reads as a
+            # correction rather than vanishing.
+            set_find_initial_labels({mid: lbl for mid, lbl in label_pairs})
+            # Freeze the single-pass scores so the line (the balance's)
+            # re-thresholds without re-scoring, and the Stats precision curve can
+            # read them.
+            set_find_scores({entry["id"]: entry["score"] for entry in results})
+
+            set_find_mode(True)
+
+            det_ctx = get_active_detector_context()
+            det_ctx.votes_dataset_id = get_active_context().dataset_id
+            # A fresh scoring pass IS the current evaluation, so any "stale" flag left by
+            # a prior corrections-to-detector fold no longer applies.
+            det_ctx.find_eval_stale = False
+            # Nor is any earlier pass's loss news any more.
+            det_ctx.find_session_dropped = None
+            # A test of the line was over the previous pass's scores (#4524).
+            det_ctx.line_test = None
+            # The counts the client shows are the labels this pass *adopted*, which is
+            # the threshold split everywhere except the verified items that held their
+            # human vote.  ``replace_all`` left exactly this label set behind, so the
+            # vote dicts are the count.
+            good_count = len(det_ctx.good_votes)
+            bad_count = len(det_ctx.bad_votes)
 
         update_find_progress(
             "idle",
