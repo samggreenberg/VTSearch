@@ -1395,11 +1395,12 @@ describe('BrowseViewComponent (zoneless canary)', () => {
     });
 
     describe("on a detector's positives", () => {
+      // The returned function runs once this block's tests are done.
       beforeAll(() => {
         routeDatasetId = '__detpos__m7';
-      });
-      afterAll(() => {
-        routeDatasetId = 'ds1';
+        return () => {
+          routeDatasetId = 'ds1';
+        };
       });
 
       it('names that detector, and no dataset', async () => {
