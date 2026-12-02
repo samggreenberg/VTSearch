@@ -211,6 +211,57 @@ class TestBuildLayoutFits:
         assert ctx._subset_pyramids["hex"] is pyr
 
 
+class TestNamingPhase:
+    """The build's third phase (naming regions) runs only where something can letter (#5741).
+
+    Images have their signposts switched off, so a build over them walks two
+    phases and reports two steps, instead of announcing a naming step that
+    does nothing.  Driven as a subset fit so nothing is persisted.
+    """
+
+    @staticmethod
+    def _fit(ctx: DatasetContext) -> tuple[list[int], list]:
+        phases: list[int] = []
+        ids = sorted(ctx.medias)
+        matrix = np.stack([ctx.medias[i]["embeddings"]["clap"] for i in ids])
+        with _faked_fit(), patch.object(svc, "prep_signposts_best_effort") as prep:
+            svc.fit_and_install_layout(
+                ctx, ids, matrix, "square", subset=True, on_phase=lambda step, _msg: phases.append(step)
+            )
+        return phases, prep.call_args_list
+
+    def test_an_image_build_skips_naming_regions(self):
+        phases, prep_calls = self._fit(_ctx("svc-phase-image", media_type="image"))
+        assert phases == [1, 2]
+        assert prep_calls == []
+
+    def test_an_audio_build_still_names_its_regions(self):
+        phases, prep_calls = self._fit(_ctx("svc-phase-audio", media_type="audio"))
+        assert phases == [1, 2, 3]
+        assert len(prep_calls) == 1
+
+    def test_the_step_count_matches_the_phases_walked(self):
+        assert svc._build_steps(_ctx("svc-steps-image", media_type="image")) == svc.BUILD_STEPS - 1
+        assert svc._build_steps(_ctx("svc-steps-audio", media_type="audio")) == svc.BUILD_STEPS
+        assert svc._build_steps(_ctx("svc-steps-text", media_type="text")) == svc.BUILD_STEPS
+
+    def test_an_image_build_job_reports_two_steps(self, monkeypatch):
+        seen: list[tuple[int, int]] = []
+        real_set_phase = AsyncJob.set_phase
+
+        def _record(job, step, total_steps, message=""):
+            seen.append((step, total_steps))
+            real_set_phase(job, step, total_steps, message)
+
+        monkeypatch.setattr(AsyncJob, "set_phase", _record)
+        ctx = _ctx("svc-job-image", media_type="image")
+        with _faked_fit():
+            svc.build_layout(ctx)
+            _await_build()
+        assert seen == [(1, 2), (2, 2)]
+        assert ctx._pyramids.get("square") is not None
+
+
 class TestSubsetLayout:
     def test_an_empty_selection_has_nothing_to_project(self):
         with pytest.raises(svc.NothingToProject, match="No items selected"):

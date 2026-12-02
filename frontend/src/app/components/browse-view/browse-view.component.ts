@@ -1236,8 +1236,9 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
     this.marqueeMode = !this.marqueeMode;
   }
 
-  /** Whether the current projection has any signpost labels to show. Gates the
-   *  signpost toggle button: with no labels the toggle would do nothing. */
+  /** Whether the current projection has any signpost labels to show. The
+   *  signpost toggle is only rendered when it does: with no labels it would do
+   *  nothing (#5741). */
   get hasLabels(): boolean {
     return this.labels().length > 0;
   }

@@ -217,7 +217,7 @@ class DemoDataset:
     ``True`` (the default) covers every demo whose media comes from a download,
     a hub, or a folder a downloader fills.  Set ``False`` only for a demo that
     generates its media locally at load time and fetches nothing (the Synthetic
-    World Map demos).  The demo list then reports such a demo as
+    World Map demo).  The demo list then reports such a demo as
     ``needs_embedding`` ("Needs setup") rather than ``needs_download`` before
     its first load, since building the dataset is all that is left."""
 
