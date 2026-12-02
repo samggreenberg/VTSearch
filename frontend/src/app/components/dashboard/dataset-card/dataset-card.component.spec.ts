@@ -93,25 +93,29 @@ describe('DatasetCardComponent', () => {
     expect(el.textContent).toContain('100');
   });
 
-  it('shows no dropped badge for a dataset that dropped nothing', () => {
-    expect(fixture.nativeElement.querySelector('.dropped-badge')).toBeFalsy();
+  it('leaves the Items count plain for a dataset that dropped nothing', () => {
+    expect(fixture.nativeElement.querySelector('.dropped-count')).toBeFalsy();
   });
 
-  // Issue #3798: a dataset that lost items says so on its row, after the toast is gone.
-  it('flags dropped items in the Items cell, and opens Stats without selecting the row', async () => {
-    fixture.componentRef.setInput('dataset', { ...mockDataset, num_dropped: 4 });
+  // Issue #5732: a dataset that lost items says so on its row, after the toast
+  // is gone, without widening the Items column: the count goes red, and its
+  // tooltip points at Stats.
+  it('reddens the Items count of a dataset that dropped items, with a tooltip pointing at Stats', async () => {
+    fixture.componentRef.setInput('dataset', { ...mockDataset, num_items: 1234, num_dropped: 4 });
     await settleZoneless(fixture);
-    const statsSpy = vi.fn();
-    const rowSpy = vi.fn();
-    component.stats.subscribe(statsSpy);
-    component.rowClick.subscribe(rowSpy);
 
-    const badge = fixture.nativeElement.querySelector('.dropped-badge') as HTMLButtonElement;
-    expect(badge.textContent?.trim()).toBe('4 dropped');
-    badge.click();
+    const count = fixture.nativeElement.querySelector('.dropped-count') as HTMLElement;
+    expect(count.textContent?.trim()).toBe('1,234');
+    expect(count.title).toBe('1,234 items. Some dropped. Check Stats for more detail.');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('dropped');
+  });
 
-    expect(statsSpy).toHaveBeenCalledTimes(1);
-    expect(rowSpy).not.toHaveBeenCalled();
+  it('says "item", not "items", in the dropped tooltip of a one-item dataset', async () => {
+    fixture.componentRef.setInput('dataset', { ...mockDataset, num_items: 1, num_dropped: 2 });
+    await settleZoneless(fixture);
+
+    const count = fixture.nativeElement.querySelector('.dropped-count') as HTMLElement;
+    expect(count.title).toBe('1 item. Some dropped. Check Stats for more detail.');
   });
 
   it('should hide the load button when already loaded', () => {
