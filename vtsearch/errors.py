@@ -56,6 +56,12 @@ from vtscore.state.core import (
 #: The frontend keys its "fork it instead" prompt on it.
 DETECTOR_READ_ONLY = "detector_read_only"
 
+#: ``error_code`` of the 409 Tune's test of the line gets when the detector
+#: holds no Find pass on this dataset to test (#5730): never scored here, or
+#: its scores were dropped when a request named the detector with another
+#: dataset (``used_on`` names that one).  The app scores again on it.
+FIND_PASS_MISSING = "find_pass_missing"
+
 #: ``error_code`` of the 409 a manual pull into a shared detector's owner
 #: gets: its labels are pushed to its container, never pulled back.
 DETECTOR_SHARED = "detector_shared"

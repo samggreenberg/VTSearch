@@ -16002,7 +16002,7 @@
             "description": "No ``X-Detector-Id`` header (or ``detector_id`` query param)."
           },
           "409": {
-            "description": "No Find pass to test: score the dataset first."
+            "description": "No Find pass on this dataset to test (``error_code: find_pass_missing``; ``used_on`` names the dataset that dropped it, when one did): score the dataset again."
           },
           "default": {
             "$ref": "#/components/responses/DEFAULT_ERROR"
@@ -16043,7 +16043,7 @@
             "description": "A vote on an item that is neither one of this round's picks nor a pick already voted."
           },
           "409": {
-            "description": "No test, or a vote on a fresh pick when the test is done."
+            "description": "No test, or a vote on a fresh pick when the test is done; ``error_code: find_pass_missing`` when the Find pass the test was over is gone (see ``POST /api/line-test/start``)."
           },
           "422": {
             "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
