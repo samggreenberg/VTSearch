@@ -111,6 +111,14 @@ interface ResizeState {
 
 export class ManagedColumns<TCol extends string = string> {
   static readonly MIN_COL_PCT = 3;
+  /**
+   * The class the table carries while an auto-fit measures its cells. A
+   * `.cell-clamp` (`_data-table.scss`) wraps its text to a single clamped line,
+   * so in a collapsed column it would report one character's width; under this
+   * class it lays its text out on one line again, so `scrollWidth` is the whole
+   * text (#5731).
+   */
+  static readonly MEASURING_CLASS = 'col-measuring';
 
   columnOrder: TCol[];
   colWidths: Record<string, number> = {};
@@ -313,6 +321,7 @@ export class ManagedColumns<TCol extends string = string> {
     // depending on the row's tag.
     const rows = Array.from(tableEl.querySelectorAll<HTMLElement>(this.dom.rows));
     const restore = (this.dom.collapse ?? collapseTableColumn)(ths[colIndex], rows, colIndex);
+    tableEl.classList.add(ManagedColumns.MEASURING_CLASS);
 
     let maxPx = 0;
     for (const row of rows) {
@@ -321,6 +330,7 @@ export class ManagedColumns<TCol extends string = string> {
       maxPx = Math.max(maxPx, cell.scrollWidth);
     }
 
+    tableEl.classList.remove(ManagedColumns.MEASURING_CLASS);
     restore();
     if (maxPx === 0) maxPx = ths[colIndex].offsetWidth;
     maxPx = Math.max(30, maxPx + 2);
