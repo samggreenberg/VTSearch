@@ -22,6 +22,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **A long name no longer pushes the Dashboard's actions off the grid** (issue #5731). A dataset or detector whose
+  name (or readers list, or AutoFind verdict) was wider than the room left could stretch its table past the panel,
+  hiding the trash and ⋯ buttons with no scrollbar to reach them, until a column was resized by hand. That text now
+  gives way and ends in "…", while every other column keeps its width. A name narrowed by hand now ends in "…" too,
+  where it was cut off mid-letter.
+
 - **Tune no longer stops at "Nothing to test yet: score the dataset first"** (issue #5730). A detector's Tune scores
   live in its memory, keyed to the dataset they were drawn on, and a request that named the detector with another
   dataset (the one it was trained on, say) re-derived it there and dropped them; the test of the line then answered

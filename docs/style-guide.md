@@ -436,6 +436,8 @@ Compose them in the template, base first:
 
 **Do not invent a new table class** - start from `.data-table` (plus `--grid` if it's interactive) and add a row state or a padding knob.
 
+**Wrap unbounded body text in `.cell-clamp`.** A `.data-table--grid` stays in auto layout until the user drags a divider, and there a `nowrap` cell's narrowest width is its whole text: one long name holds its column at full length, pushes the table past its container, and the container's `overflow-x: hidden` cuts off the right-hand columns (#5731). Text with no natural bound (a name, a list of readers, a sentence under a name) goes in an element inside the `<td>` with `.cell-clamp` (`_data-table.scss`). That text can break anywhere, so the table takes any shortfall from it alone and every other column keeps its content's width. It still shows as one line ending in an ellipsis. Leave bounded values (dates, counts, a media type) as plain `nowrap` cells. Don't put `white-space`, `display`, `overflow` or `text-overflow` on a `.cell-clamp` element in component SCSS: the encapsulated rule wins and undoes the clamp.
+
 ### 2.8 Badges
 
 Use the shared `.badge-ready` / `.badge-embedding` / `.badge-download` / `.badge-warning` classes (`_picker-shared.scss`) for status badges. They share padding, font-size, and radius. If you need a new badge variant, add it next to those rules and reuse the same dimensions.

@@ -328,6 +328,19 @@ describe('DetectorCardComponent', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.verdict-line')).toBeNull();
   });
 
+  // A `nowrap` cell's narrowest width is its whole text, so a long name,
+  // verdict or readers list once pushed the table past its container and cut
+  // the Actions column off (#5731). `.cell-clamp` lets them give way instead;
+  // jsdom has no layout, so this pins the wiring and the browser check stays manual.
+  it('lets the name, the verdict line and the readers list give way to the other columns (#5731)', async () => {
+    fixture.componentRef.setInput('detector', { ...mockDetector, autofind: true, readers: ['alice', 'bob'] });
+    fixture.componentRef.setInput('columnOrder', ['media_type', 'readers']);
+    await settleZoneless(fixture);
+
+    const clamped = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.cell-clamp'));
+    expect(clamped.map((el) => el.textContent?.trim())).toEqual(['Test Detector', 'Untested', 'alice, bob']);
+  });
+
   it('should format dates', () => {
     expect(component.formatDate(1700000000)).toMatch(/\d/);
     expect(component.formatDate(null)).toBe('-');
