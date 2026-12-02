@@ -103,9 +103,9 @@ def _note_dropped_find_session(det_ctx, dataset_id: str) -> None:
 
     Only a dataset switch drops one: a detector-file change leaves a live
     session alone (see :func:`ensure_votes_match_active_dataset`).  The note
-    is what lets Tune say why its scores are gone; the warning names the
-    request that took them, through the request id every log line carries.
-    Caller holds ``_state_lock`` and is about to clear the session.
+    is what lets Tune say why its scores are gone; the app's request hook logs
+    a warning naming the request that took them.  Caller holds
+    ``_state_lock`` and is about to clear the session.
     """
     scored = det_ctx.votes_dataset_id
     if not scored or scored == dataset_id or not (det_ctx.find_mode or det_ctx.find_scores):
@@ -113,7 +113,7 @@ def _note_dropped_find_session(det_ctx, dataset_id: str) -> None:
     det_ctx.find_session_dropped = (scored, dataset_id)
     import logging  # noqa: PLC0415
 
-    logging.getLogger(__name__).warning(
+    logging.getLogger(__name__).info(
         "dropping the live Find session of detector %s on dataset %s: a request named dataset %s",
         det_ctx.detector_id,
         scored,

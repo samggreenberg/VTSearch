@@ -261,7 +261,9 @@ def _set_request_context():
                 ensure_votes_match_active_dataset,
             )
 
+            dropped = _find_session_dropped()
             ensure_votes_match_active_dataset()
+            _warn_if_find_session_dropped(dropped)
             ensure_detector_model_matches_active_embedder()
         except (DatasetNotLoadedError, DetectorNotLoadedError):
             # The route handler will hit the same error when it touches
@@ -269,6 +271,43 @@ def _set_request_context():
             pass
         except Exception:
             logging.getLogger(__name__).exception("Vote rehydrate failed")
+
+
+def _find_session_dropped():
+    """The active detector's note of a dropped Find session (#5730), or ``None``; never raises."""
+    try:
+        from vtscore.state.core import get_active_detector_context  # noqa: PLC0415
+
+        return getattr(get_active_detector_context(), "find_session_dropped", None)
+    except Exception:  # noqa: BLE001 - a diagnostic must never fail the request
+        return None
+
+
+def _warn_if_find_session_dropped(before) -> None:
+    """Name this request when its vote rehydrate just dropped a live Find session (#5730).
+
+    A request that names a detector with another dataset than the one its
+    Tune session scored throws that session away, and Tune has to score
+    again.  The library notes it on the detector; this says which request
+    did it, at WARNING so it shows on a default deployment, where the
+    per-request trace line (INFO) does not.
+    """
+    from flask import request  # noqa: PLC0415
+
+    after = _find_session_dropped()
+    if after is None or after is before:
+        return
+    from vtscore.state.core import get_active_detector_context  # noqa: PLC0415
+
+    scored, used_on = after
+    logging.getLogger(__name__).warning(
+        "%s %s named detector %s with dataset %s, which dropped its live Find session on dataset %s",
+        request.method,
+        request.path,
+        get_active_detector_context().detector_id,
+        used_on,
+        scored,
+    )
 
 
 def _clear_in_request_handler_marker(exc):  # noqa: ARG001

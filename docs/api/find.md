@@ -331,8 +331,8 @@ the phases run to, `kept_at` and `class_model`.
   dataset, which re-derives its votes there. `used_on` names that dataset
   (`""` for the never-scored case), and the message says so; scoring again is
   the cure, and the app does it once on its own. The server logs a warning
-  naming the two datasets whenever a request drops a live pass, with that
-  request's id.
+  naming the request (method and path) and both datasets whenever a request
+  drops a live pass.
 - **`votes`** takes `{"votes": [{"id": 412, "label": "good"}, ...]}` on the
   round's `picks`. Each vote is a **session vote** with provenance `test`:
   verified in Find mode (it lands in the Review tab's piles) and kept out of

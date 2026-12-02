@@ -82,11 +82,13 @@ class TestUsedElsewhereAfterThePass:
         home, other, detector = _setup(client)
         _score(client, other, detector)
         # Any request naming the detector with its home dataset: a Train poll, say.
-        with caplog.at_level(logging.WARNING, logger="vtscore.detectors.dataset_sync"):
+        with caplog.at_level(logging.WARNING, logger="vtsearch.runtime.request_hooks"):
             assert client.get("/api/votes", headers=_on(home, detector)).status_code == 200
-        assert any(
-            "dropping the live Find session" in r.getMessage() and other in r.getMessage() for r in caplog.records
-        )
+        # The warning names the request that did it, and both datasets.
+        warned = [r.getMessage() for r in caplog.records if "dropped its live Find session" in r.getMessage()]
+        assert len(warned) == 1
+        assert warned[0].startswith("GET /api/votes named detector")
+        assert home in warned[0] and other in warned[0]
 
         resp = _start(client, other, detector)
         assert resp.status_code == 409
