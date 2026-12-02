@@ -349,3 +349,40 @@ describe('errorInterceptor: a read-only detector', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 });
+
+// #5730: Tune's test found its Find pass gone. The view scores again and says
+// why itself, so a generic "Code 409" toast would only be a dead end beside it.
+describe('errorInterceptor: a lost Find pass', () => {
+  let http: HttpClient;
+  let httpMock: HttpTestingController;
+  let toast: { error: ReturnType<typeof vi.fn>; warning: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    toast = { error: vi.fn(), warning: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [...provideHttpTesting(errorInterceptor), { provide: ToastService, useValue: toast }],
+    });
+    http = TestBed.inject(HttpClient);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  it('raises no toast for a 409 find_pass_missing, and the caller still gets the error', () => {
+    let caught: HttpErrorResponse | undefined;
+    http.post('/api/line-test/start', {}).subscribe({ error: (e: HttpErrorResponse) => (caught = e) });
+    httpMock.expectOne('/api/line-test/start').flush(
+      {
+        code: 409,
+        status: 'Conflict',
+        message: 'Nothing to test yet: score the dataset first.',
+        error_code: 'find_pass_missing',
+        used_on: '',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    expect(caught?.status).toBe(409);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+});

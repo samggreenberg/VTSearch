@@ -104,12 +104,19 @@
           </p>
         }
         @default {
-          <span class="empty-state__icon" aria-hidden="true"><vt-icon type="cursor-click" [size]="32"></vt-icon></span>
-          <p class="stage-heading">Drawing picks…</p>
-          <p class="stage-body">The test starts once the line is drawn.</p>
+          @if (session.lostPass(); as lost) {
+            <span class="empty-state__icon" aria-hidden="true"><vt-icon type="warning" [size]="32"></vt-icon></span>
+            <p class="stage-heading">The scores are gone</p>
+            <p class="stage-body" role="alert">{{ lost.message }}</p>
+            <button type="button" class="btn btn--primary" (click)="scoreAgain.emit()">Score again</button>
+          } @else {
+            <span class="empty-state__icon" aria-hidden="true"><vt-icon type="cursor-click" [size]="32"></vt-icon></span>
+            <p class="stage-heading">Drawing picks…</p>
+            <p class="stage-body">The test starts once the line is drawn.</p>
+          }
         }
       }
-      @if (session.error()) {
+      @if (session.error() && !session.lostPass()) {
         <p class="error-text" role="alert">{{ session.error() }}</p>
       }
     </div>

@@ -309,4 +309,61 @@ describe('LineTestSessionService (#4524)', () => {
     service.clear();
     expect(service.response()).toBeNull();
   });
+  describe('a lost Find pass (#5730)', () => {
+    const LOST = {
+      code: 409,
+      status: 'Conflict',
+      message: 'Nothing to test: the detector was used on "photos" after this dataset was scored, which dropped its scores here. Score the dataset again.',
+      error_code: 'find_pass_missing',
+      used_on: 'photos',
+    };
+
+    it('a start refused find_pass_missing says so and fires passLost$', () => {
+      const lost: unknown[] = [];
+      service.passLost$.subscribe((l) => lost.push(l));
+      service.start();
+      httpMock.expectOne('/api/line-test/start').flush(LOST, { status: 409, statusText: 'Conflict' });
+      expect(lost).toEqual([{ usedOn: 'photos', message: LOST.message }]);
+      expect(service.lostPass()?.usedOn).toBe('photos');
+      expect(service.error()).toBe(LOST.message);
+      expect(service.phase()).toBe('score');
+    });
+
+    it('a vote refused find_pass_missing drops the test with the pass', () => {
+      start([1, 2]);
+      service.vote('good');
+      httpMock.expectOne('/api/line-test/votes').flush(LOST, { status: 409, statusText: 'Conflict' });
+      expect(service.test()).toBeNull();
+      expect(service.running()).toBe(false);
+      expect(service.currentId()).toBeNull();
+      expect(service.votes().size).toBe(0);
+      expect(service.lostPass()).not.toBeNull();
+    });
+
+    it('any other refusal is only said, and the next good reply clears a lost pass', () => {
+      service.start();
+      httpMock
+        .expectOne('/api/line-test/start')
+        .flush({ code: 409, message: 'The detector has no balance to test the line at.' }, { status: 409, statusText: 'Conflict' });
+      expect(service.lostPass()).toBeNull();
+      expect(service.error()).toBe('The detector has no balance to test the line at.');
+
+      service.start();
+      httpMock.expectOne('/api/line-test/start').flush(LOST, { status: 409, statusText: 'Conflict' });
+      expect(service.lostPass()).not.toBeNull();
+      start([3]);
+      expect(service.lostPass()).toBeNull();
+      expect(service.error()).toBe('');
+    });
+
+    it('a reply already in flight when the pass is lost is not applied', () => {
+      start([1, 2]);
+      service.vote('good');
+      service.vote('good', 2);
+      const [first, second] = httpMock.match('/api/line-test/votes');
+      second.flush(LOST, { status: 409, statusText: 'Conflict' });
+      first.flush(wireLineTest(wireTest({ picks: [2], labelled: 1, votes: wireVotes([1, 'good']) })));
+      expect(service.test()).toBeNull();
+    });
+  });
 });

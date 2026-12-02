@@ -15,6 +15,7 @@ import { VoteStateService } from '../../services/vote-state.service';
 import { VoteHistoryService } from '../../services/vote-history.service';
 import { KeyboardService } from '../../services/keyboard.service';
 import { AutoFindSetupService } from '../../services/autofind-setup.service';
+import { ToastService } from '../../services/toast.service';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import { settleResource, settleZoneless } from '../../testing/settle-resource';
 import { provideHttpTesting } from '../../testing/test-providers';
@@ -250,7 +251,8 @@ describe('FindViewComponent (pair-switch supersession)', () => {
     // first, then drain; a cancelled request cannot be flushed.
     fixture.destroy();
     httpMock.match(() => true).forEach((req) => {
-      if (!req.cancelled) req.flush([]);
+      // The blur poll reads `{ids}`: a bare `[]` throws in its signature.
+      if (!req.cancelled) req.flush(req.request.url === '/api/medias/blurred' ? { ids: [] } : []);
     });
   });
 
@@ -334,6 +336,78 @@ describe('FindViewComponent (pair-switch supersession)', () => {
     httpMock.expectOne('/api/find-label').flush({ results: [{ id: 1, score: 0.9 }], threshold: 0.5 });
 
     httpMock.expectOne('/api/line-test/start');
+  });
+
+  // #5730: the detector was used on another dataset after the pass, which
+  // drops the pass server-side, and the start answers `find_pass_missing`.
+  // Tune scores again and says why, rather than leaving a dead-end 409; a
+  // second loss stops there, with the stage's Score again as the way out.
+  describe('when the server dropped the pass (#5730)', () => {
+    const LOST = {
+      code: 409,
+      status: 'Conflict',
+      message: 'Nothing to test: the detector was used on "photos" after this dataset was scored, which dropped its scores here. Score the dataset again.',
+      error_code: 'find_pass_missing',
+      used_on: 'photos',
+    };
+    const PASS = { results: [{ id: 1, score: 0.9 }], threshold: 0.5 };
+
+    async function scoreAndLose(): Promise<void> {
+      httpMock.expectOne('/api/find-label').flush(PASS);
+      httpMock.expectOne('/api/line-test/start').flush(LOST, { status: 409, statusText: 'Conflict' });
+      await settleZoneless(fixture);
+    }
+
+    it('scores again, says why, and starts the test on the new pass', async () => {
+      await flushInit();
+      await settleZoneless(fixture);
+      const info = vi.spyOn(TestBed.inject(ToastService), 'info');
+
+      await scoreAndLose();
+
+      expect(info).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Scoring again', detail: expect.stringContaining('used on "photos"') }),
+      );
+      httpMock.expectOne('/api/find-label').flush(PASS);
+      httpMock.expectOne('/api/line-test/start').flush(wireLineTest(wireTest({ picks: [1] })));
+      await settleWithPanel(fixture, httpMock);
+      expect(fixture.componentInstance.lineTest.lostPass()).toBeNull();
+    });
+
+    it('stops at a second loss, and Score again scores once more', async () => {
+      await flushInit();
+      await settleZoneless(fixture);
+
+      await scoreAndLose();
+      await scoreAndLose();
+
+      httpMock.expectNone('/api/find-label');
+      expect(fixture.componentInstance.lineTest.lostPass()?.usedOn).toBe('photos');
+      const button = Array.from(fixture.nativeElement.querySelectorAll('vt-line-test-stage button') as NodeListOf<HTMLButtonElement>)
+        .find((b) => b.textContent?.trim() === 'Score again');
+      expect(button).toBeDefined();
+      expect(fixture.nativeElement.querySelector('vt-line-test-stage')?.textContent).toContain('used on "photos"');
+
+      button!.click();
+      httpMock.expectOne('/api/find-label');
+    });
+
+    it('re-scores again after a test started on the new pass is lost later', async () => {
+      await flushInit();
+      await settleZoneless(fixture);
+
+      await scoreAndLose();
+      httpMock.expectOne('/api/find-label').flush(PASS);
+      httpMock.expectOne('/api/line-test/start').flush(wireLineTest(wireTest({ picks: [1] })));
+      await settleWithPanel(fixture, httpMock);
+
+      // The pass is dropped again mid-test: the vote answers find_pass_missing.
+      fixture.componentInstance.lineTest.vote('good', 1);
+      httpMock.expectOne('/api/line-test/votes').flush(LOST, { status: 409, statusText: 'Conflict' });
+      await settleZoneless(fixture);
+
+      httpMock.expectOne('/api/find-label');
+    });
   });
 
   // #4643: under the label quota the pass is the Goods' centroid, and the left

@@ -30,6 +30,9 @@ export interface VerdictField {
  *   voted, rather than under the numbers in the right pane, which keeps the
  *   result's detail and can be folded away.
  *
+ * - **When the server has dropped the Find pass** (#5730), it says so, in the
+ *   server's words, with a **Score again** button. The view scores again on
+ *   its own the first time; this is what is left when that pass is lost too.
  * - **The picks are not voted here** (#5502). While a round is on the table
  *   the Find view shows the ordinary centre panel instead, as Train's
  *   Autopilot does: the picks are voted as every other vote is.
@@ -67,6 +70,8 @@ export class LineTestStageComponent {
   readonly addCorrections = output<void>();
   /** Test the line as it stands now (after it moved). */
   readonly testAgain = output<void>();
+  /** Score the dataset again: the way out once the server has dropped the Find pass twice running (#5730). */
+  readonly scoreAgain = output<void>();
 
   // --- The verdict, at Done ---
   readonly moved = computed(() => this.session.response()?.moved ?? false);
