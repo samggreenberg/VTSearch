@@ -152,6 +152,16 @@ def _abort_no_find_pass(det_ctx) -> NoReturn:
     )
 
 
+def _test_to_vote_on(det_ctx):
+    """The test a vote lands on, or 409: ``find_pass_missing`` when the pass it was over is gone (#5730), else no test."""
+    if not det_ctx.find_mode or not det_ctx.find_scores:
+        _abort_no_find_pass(det_ctx)
+    test = det_ctx.line_test
+    if test is None or test.nothing_to_test:
+        abort(409, message="No test is running.")
+    return test
+
+
 def _keep(det_ctx, test) -> None:
     """Keep a finished test's verdict on the detector.  A failed write is logged: the vote that finished it stands."""
     from vtscore.detectors.line_verdicts import keep_verdict  # noqa: PLC0415
@@ -325,12 +335,7 @@ def vote_line_test(body: dict):
     from vtsearch.state import set_vote  # noqa: PLC0415
 
     det_ctx = get_active_detector_context()
-    if not det_ctx.find_mode or not det_ctx.find_scores:
-        # The pass the test was over is gone, and the test with it (#5730).
-        _abort_no_find_pass(det_ctx)
-    test = det_ctx.line_test
-    if test is None or test.nothing_to_test:
-        abort(409, message="No test is running.")
+    test = _test_to_vote_on(det_ctx)
     votes = {int(v["id"]): v["label"] == "good" for v in body["votes"]}
     fresh = {cid: right for cid, right in votes.items() if cid in test.pending}
     corrections = {cid: right for cid, right in votes.items() if cid not in test.pending and cid in test.labels}
