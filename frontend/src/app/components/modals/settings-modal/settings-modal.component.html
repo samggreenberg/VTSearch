@@ -218,10 +218,12 @@
               </div>
             }
             <div class="view-tab-content browse-tab-content">
-              <label class="checkbox-row" title="Letter named region signposts over the map when the dataset has them">
-                <input type="checkbox" [ngModel]="getBrowseSignposts(activeBrowseTab())" (ngModelChange)="onBrowseSignpostsChange(activeBrowseTab(), $event)" aria-label="Signposts" />
-                <span>Signposts<vt-field-hint-icon hint="Names the map's regions like street signs: broad names when zoomed out, finer names as you zoom in. Only shows when the dataset's map has computed labels."></vt-field-hint-icon></span>
-              </label>
+              @if (browseTabHasSignposts(activeBrowseTab())) {
+                <label class="checkbox-row" title="Letter named region signposts over the map when the dataset has them">
+                  <input type="checkbox" [ngModel]="getBrowseSignposts(activeBrowseTab())" (ngModelChange)="onBrowseSignpostsChange(activeBrowseTab(), $event)" aria-label="Signposts" />
+                  <span>Signposts<vt-field-hint-icon hint="Names the map's regions like street signs: broad names when zoomed out, finer names as you zoom in. Only shows when the dataset's map has computed labels."></vt-field-hint-icon></span>
+                </label>
+              }
               @if (browseTabHasCaptioner(activeBrowseTab())) {
                 <div class="form-group">
                   <label class="form-label" title="How signpost region names are generated for this media type">Signpost text:<vt-field-hint-icon hint="Tags names regions from a fixed vocabulary (fast, no download). Captions runs a generative model to describe each item (sharper on fine-grained sets, but downloads a multi-GB model and runs at build time)."></vt-field-hint-icon></label>
@@ -465,7 +467,7 @@
             }
           </div>
           <div class="form-group">
-            <label class="form-label" title="Words this server uses to name the map's regions in Tags mode, replacing the built-in tag vocabulary (AudioSet for audio, Open Images for images). Set in the server's settings file; media types not listed use the built-in vocabulary.">Custom signpost tags:<vt-field-hint-icon hint="An instance-wide term list for naming map regions, set by whoever runs this server. Media types not listed here use the built-in vocabulary. Takes effect on the next map rebuild."></vt-field-hint-icon></label>
+            <label class="form-label" title="Words this server uses to name the map's regions in Tags mode, replacing the built-in tag vocabulary (AudioSet for audio). Set in the server's settings file; media types not listed use the built-in vocabulary. Image maps carry no signposts, so an image list goes unused.">Custom signpost tags:<vt-field-hint-icon hint="An instance-wide term list for naming map regions, set by whoever runs this server. Media types not listed here use the built-in vocabulary. Takes effect on the next map rebuild."></vt-field-hint-icon></label>
             @if (signpostVocabDisplay.length > 0) {
               <ul class="server-list">
                 @for (row of signpostVocabDisplay; track row.mediaType) {

@@ -986,6 +986,52 @@ describe('BrowseViewComponent (zoneless canary)', () => {
     });
   });
 
+  // #5741: a map without signposts (every image map) shows no signpost
+  // toggle, rather than a disabled one saying none are available.
+  describe('the signpost toggle (#5741)', () => {
+    const ready = {
+      projection_id: 'p1',
+      bounds: [0, 0, 1, 1],
+      base_radius: 1,
+      tile_span: 1,
+      point_count: 12,
+      levels: [0],
+      status: 'ready',
+      media_type: 'audio',
+    } as unknown as ProjectionMeta;
+    const sign = { level: 0, x: 0.5, y: 0.5, text: 'birdsong', score: 1, source: 'keyphrase' };
+
+    async function openMap(meta: Partial<ProjectionMeta>, signs: unknown[]): Promise<HTMLElement> {
+      TestBed.inject(ProjectionApiService).getLabels = vi.fn(() =>
+        of({ status: 'ready', projection_id: 'p1', labels: signs }),
+      ) as unknown as ProjectionApiService['getLabels'];
+      await settleZoneless(fixture);
+      metaSubject.next({ ...ready, ...meta } as ProjectionMeta);
+      await settleZoneless(fixture);
+      expect(fixture.componentInstance.status()).toBe('ready');
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('is not shown on a map with no signposts', async () => {
+      const el = await openMap({ media_type: 'image', has_labels: false }, []);
+      expect(el.querySelector('.browse-signposts')).toBeNull();
+      expect(el.querySelector('[title="No signposts are available for this map"]')).toBeNull();
+    });
+
+    it('is shown, and toggles the signs, on a map that has them', async () => {
+      const el = await openMap({ has_labels: true }, [sign]);
+      const button = el.querySelector<HTMLButtonElement>('.browse-signposts button');
+      expect(button).not.toBeNull();
+      expect(button!.disabled).toBe(false);
+      expect(button!.title).toBe('Hide region signposts');
+
+      button!.click();
+      await settleZoneless(fixture);
+      expect(fixture.componentInstance.signposts()).toBe(false);
+      expect(button!.title).toBe('Show region signposts');
+    });
+  });
+
   describe('Rebuild Map (#5615)', () => {
     const ready = {
       projection_id: 'p1',
