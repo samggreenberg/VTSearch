@@ -509,7 +509,7 @@ form:
   They're independent; tick any combination.
 - **Build Browse map now** - build the spatial
   [Browse](#browse-exploring-a-dataset-spatially) map (and its region
-  signposts) during import instead of the first time you open Browse.
+  signposts, where it has them) during import instead of the first time you open Browse.
   Costs time up front, opens instantly later.
 - **Merge near-duplicates** - in addition to exact duplicates, fold in
   visually/textually near-identical copies (resizes, recompressions,
@@ -2291,7 +2291,8 @@ A density map tells you *where* the clusters are but not *what* they are.
 **Signposts** letter the map like street signs: a broad name over each big
 region when you're zoomed out, finer names inside it as you zoom in. They
 turn "there's a dense blob at the top-left" into "that blob is dogs
-barking."
+barking." Maps of images carry none: their names read poorly, and working
+them out made an image map slow to open.
 
 Some names come with a visible hedge: `~ Foraging birds`, in italics and
 without the slight shadow the other names carry. That marks the broadest
@@ -2303,13 +2304,14 @@ label. Names at the finer bands, and names lettered from a dataset's own
 category paths, never carry it.
 
 The signpost toggle sits in the control cluster at the top right of the map,
-next to Region select, and is greyed out on a map that has no names to show. Naming
+next to Region select, and appears only on a map that has names to show. Naming
 happens when the map is built, so a freshly built map may letter itself a
 moment after it appears; if the naming settings change, VTSearch re-runs
 the naming in the background the next time you browse rather than making
 you rebuild.
 
-Settings → **Browse Map** controls them per media type:
+Settings → **Browse Map** controls them per media type (the Image tab has
+no signpost controls):
 
 - **Signposts** - show or hide the lettering (the same thing the canvas
   toggle does, but remembered as your default).
@@ -2322,8 +2324,8 @@ Settings → **Browse Map** controls them per media type:
 
 A server operator can replace the tag vocabulary with their own term list;
 when they have, the Settings → **Server** tab shows it read-only under
-**Custom signpost tags**. Datasets whose items carry a hierarchical
-category path (`Europe/France/Paris`) skip the naming pipeline entirely
+**Custom signpost tags**. Datasets other than images whose items carry a
+hierarchical category path (`Europe/France/Paris`) skip the naming pipeline entirely
 and are lettered straight from that taxonomy, so they light up the moment
 you browse them - which also means they're the one case that works on an
 install without the optional naming dependency.
@@ -2338,8 +2340,8 @@ The control cluster at the top right of the canvas gives you:
 - **Thumbnail size** - smaller or bigger tiles.
 - **Region select** - the dashed-rectangle toggle (or `Shift`+drag) lets
   you drag a box to select every item inside it.
-- **Signposts** - the signpost toggle described above, disabled when the
-  map has no names.
+- **Signposts** - the signpost toggle described above, shown only when the
+  map has names.
 
 The tiles are **squares** for media with browsable thumbnails (images,
 video, documents, faces, and audio by its waveform) so the thumbnails pack

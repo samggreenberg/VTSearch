@@ -1,10 +1,10 @@
-"""The Synthetic World Map demos import under every embedder the picker offers (#5508).
+"""The Synthetic World Map demo imports under every embedder the picker offers (#5508).
 
-Both demos ship synthetic vectors filed under the load's embedder name, and the
+The demo ships synthetic vectors filed under the load's embedder name, and the
 load pipeline refuses a named vector whose width differs from the one that
-embedder declares.  They used to be baked at a fixed width (768 for image, 512
-for audio), so picking any other embedder made the import fail once it was
-running.  They are now baked at the chosen embedder's declared width.
+embedder declares.  It used to be baked at a fixed width (512 for audio), so
+picking any other embedder made the import fail once it was running.  It is now
+baked at the chosen embedder's declared width.
 """
 
 from __future__ import annotations
@@ -40,10 +40,10 @@ def _load(media_type: str, embedder) -> dict[int, dict]:
     return clips
 
 
-@pytest.mark.parametrize("media_type", ["image", "audio"])
+@pytest.mark.parametrize("media_type", ["audio"])
 def test_every_embedder_gets_vectors_of_its_declared_width(media_type, one_item_per_city):
     embedders = embedders_for_type(media_type)
-    # The bug needs at least two declared widths to show; both types have them.
+    # The bug needs at least two declared widths to show; audio has them.
     assert len({expected_dim_for_embedder(e.name) for e in embedders}) > 1
     for embedder in embedders:
         clips = _load(media_type, embedder)
@@ -53,13 +53,6 @@ def test_every_embedder_gets_vectors_of_its_declared_width(media_type, one_item_
         expected = expected_dim_for_embedder(embedder.name)
         if expected is not None:
             assert clips[1]["embeddings"][embedder.name].shape == (expected,), embedder.name
-
-
-def test_image_demo_bakes_at_sift_vlad_width(one_item_per_city):
-    # The issue's repro: an 8192-D embedder, against the old fixed 768.
-    sift_vlad = next(e for e in embedders_for_type("image") if e.name == "sift_vlad")
-    clips = _load("image", sift_vlad)
-    assert clips[1]["embeddings"]["sift_vlad"].shape == (8192,)
 
 
 @pytest.mark.parametrize(("name", "fallback"), [("", 768), ("no_such_embedder", 512)])

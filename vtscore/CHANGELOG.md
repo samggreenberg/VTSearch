@@ -12,6 +12,15 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Changed
 
+- **Image signposts are switched off** (issue #5741). `vtscore.projection.signpost_texts.provider_for("image")` now
+  answers `None`, outranking the registered image providers, a `register_signpost_text_provider("image", …)` or
+  `register_signpost_captioner("image", …)` call, the `signpost_captioner` opt-in and a custom `signpost_vocab`
+  list. The new `signposts_enabled(media_type)` says which types may be lettered at all, and
+  `signpost_serve.label_set_for` serves no set over an image layout, whether built earlier, persisted in the
+  container or derived from category paths. A projection build over a media type with no signpost text provider
+  now reports two phases rather than three (`BUILD_STEPS` stays 3, the most a build walks). The `image` media
+  type's `synthetic_world_image` demo is removed; `vtscore.media._toponymy_demo` stays for the audio one.
+
 - **A folder's PDFs become pages through `document2image` only** (issue #5680). The `server_folder` importer and
   the archive loader (`iter_archive_chunks_deferred`, `load_archive_into`) no longer call
   `vtscore.datasets.pdf.load_pdf_images_into` beside their converter rows, which gave every page twice when a

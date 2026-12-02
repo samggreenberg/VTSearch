@@ -23,6 +23,10 @@
 > **`docs/experiments/2026-07-12-toponymy-audio-signposts/`** and
 > **`docs/experiments/2026-07-12-toponymy-image-signposts/`**, with reusable
 > frameworks at `scripts/experiments/toponymy_{audio,image}/`.
+> **Image signposts are switched off** (#5741): `_SIGNPOSTS_OFF` in
+> `signpost_texts.py` vetoes every image sign, tags, captions and ground truth
+> alike, because the tag signs read poorly and slowed every image Browse open.
+> The image providers stay registered for a revival.
 
 ## Phase 2 — real LLM namers + labeler settings
 
@@ -86,7 +90,11 @@ the validation owed before either becomes the default.
   provider (214 s / 1k images, ~8 GB alongside SigLIP) beats the SigLIP tag
   fallback on fine-grained subsets (0–14% breed-sign hit vs 56–78%). Still
   owed before making it the image default: validate the prompt on a real-world
-  uncurated image dump, and measure caption cache size vs pickle bloat.
+  uncurated image dump, and measure caption cache size vs pickle bloat. This is
+  also the way back for image signposts, now switched off (#5741): revive them
+  only with a namer whose signs read well and a build that stays fast, then
+  drop `image` from `_SIGNPOSTS_OFF` and restore the Settings › Browse Map
+  Image-tab controls (`browseTabHasSignposts` / `browseTabHasCaptioner`).
 
 <!-- item-sep -->
 

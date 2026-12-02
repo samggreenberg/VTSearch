@@ -240,6 +240,14 @@ media type** through the `browse_signpost_captioner` setting. A captioner always
 provider as a fallback, so a failed model download or a per-item decode
 failure degrades to tags rather than leaving the map blank.
 
+**Image signposts are switched off.** `signpost_texts.signposts_enabled`
+answers `False` for `image`, so `provider_for("image")` is `None` whatever is
+registered or opted into, and `signpost_serve.label_set_for` serves no set
+over an image layout: not one built by an earlier run, not one persisted in the
+container, not one derived from category paths. A build over a media type with
+no provider walks two phases, not three. The image providers stay registered,
+so reviving them is a matter of emptying `_SIGNPOSTS_OFF`.
+
 Because the text is per media and already paid for, it is also shown:
 `signpost_metadata_entry` hands it to the media type's
 `display_metadata`, titled by kind ("AI Caption" / "AI Tags") so it
@@ -305,7 +313,8 @@ members' points.
 It exists so the sign *display* - zoom-band fading, multi-level
 hand-off, de-cluttering - can be exercised end to end without the heavy
 naming pipeline, and so a demo dataset shipping a path-encoded taxonomy
-lights up the moment it is browsed.
+lights up the moment it is browsed (an image dataset excepted: its signposts
+are off).
 
 ---
 

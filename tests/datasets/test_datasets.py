@@ -762,12 +762,12 @@ class TestDemoDatasetReadiness:
     def test_demo_that_fetches_nothing_shows_needs_embedding(self, client):
         """No pkl, no required_folder, but nothing to fetch → needs_embedding, not needs_download (#5546).
 
-        The Synthetic World Map demos generate their media at load time, so
-        building the pickle is all that is left before their first load.
+        The Synthetic World Map demo generates its media at load time, so
+        building the pickle is all that is left before its first load.
         """
         from vtscore.config import EMBEDDINGS_DIR
 
-        names = ("synthetic_world_image", "synthetic_world_audio")
+        names = ("synthetic_world_audio",)
         if any((EMBEDDINGS_DIR / f"{name}.pkl").exists() for name in names):
             pytest.skip("a synthetic demo pkl exists; cannot test the not-yet-loaded scenario")
 
@@ -834,7 +834,7 @@ class TestDemoBrowsable:
         """Since #5546 the synthetic demos read ``needs_embedding`` unloaded; that is not a folder either."""
         monkeypatch.setattr("vtsearch.routes.datasets.ui.EMBEDDINGS_DIR", tmp_path)
         entries = self._entries(client)
-        for name in ("synthetic_world_image", "synthetic_world_audio"):
+        for name in ("synthetic_world_audio",):
             assert entries[name]["status"] == "needs_embedding"
             assert entries[name]["has_source_folder"] is False
             assert entries[name]["browsable"] is False

@@ -22,6 +22,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Changed
 
+- **Image maps open faster and carry no signposts** (issue #5741). Opening Browse on an image dataset used to sit on
+  "Step 3 of 3 · Preparing signpost vocabulary…" while it named the map's regions, and the names it found read poorly
+  (often there were none to show). Image maps now skip that step, so the build is two steps, and they are never
+  lettered, including from category paths or by the image captioner. The **Synthetic World Map (signposts demo)**
+  image demo is gone with them; its audio twin stays. Settings › **Browse Map** shows no signpost controls on its
+  Image tab, and on any map without signposts the toolbar no longer shows a greyed-out signpost button.
+
 - **A dataset that dropped items says so more quietly on the Dashboard** (issue #5732). Its row's Items count used
   to carry an amber **N dropped** pill, which widened the column and stayed for the life of the dataset. The count
   now turns red instead, and pointing at it says "782 items. Some dropped. Check Stats for more detail." The Stats
