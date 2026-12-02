@@ -28,6 +28,7 @@ import { PanelResizeDirective } from '../../directives/panel-resize.directive';
 import type { ProgressEvent } from '../../models/api.models';
 import { ActiveContextService } from '../../services/active-context.service';
 import { ActiveDatasetService } from '../../services/active-dataset.service';
+import { ContextBarService } from '../../services/context-bar.service';
 import { DatasetStateService } from '../../services/dataset-state.service';
 import { MediaMetadataCacheService } from '../../services/media-metadata-cache.service';
 import { MediaTypeCapabilityService } from '../../services/media-type-capability.service';
@@ -117,6 +118,7 @@ export class PeopleViewComponent implements OnDestroy {
   private readonly settingsState = inject(SettingsStateService);
   private readonly siblingLoad = inject(SiblingLoadService);
   private readonly pairRecovery = inject(PairRecoveryService);
+  private readonly contextBar = inject(ContextBarService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly centre = viewChild<ElementRef<HTMLElement>>('centre');
@@ -222,6 +224,11 @@ export class PeopleViewComponent implements OnDestroy {
 
   constructor() {
     this.mediaTypes.ensureLoaded();
+    // People reads the dataset alone, so the top bar names no detector (#5734).
+    this.contextBar.pin(
+      { detector: { kind: 'none', why: 'People shows the dataset alone: no detector is in use' } },
+      this.destroyRef,
+    );
 
     // A new dataset in the URL (or the first) reads its people from the start.
     effect(() => {

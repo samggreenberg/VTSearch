@@ -33,11 +33,13 @@ import { BrowseSelectionService } from '../../services/browse-selection.service'
 import { AutoFindService } from '../../services/autofind.service';
 import {
   BrowseSubsetService,
+  runBrowseDetectors,
   runBrowseIds,
   runBrowseSidesParam,
   type RunBrowseSides,
 } from '../../services/browse-subset.service';
 import { DetectorsFindApiService } from '../../services/detectors-find-api.service';
+import { ContextBarService, type ContextBarPin } from '../../services/context-bar.service';
 import { notchParam } from '../../utils/results-notch';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { MediasApiService } from '../../services/medias-api.service';
@@ -65,6 +67,24 @@ import { apiErrorMessage } from '../../utils/api-error';
 /** One of the named on-canvas thumbnail sizes (see
  *  {@link BrowseViewComponent.ICON_SIZES}); the form the size is persisted in. */
 type BrowseIconSize = (typeof BrowseViewComponent.ICON_SIZES)[number];
+
+/** The id prefix of a detector-positives map (`/browse/__detpos__<detectorId>`). */
+const POSITIVES_PREFIX = '__detpos__';
+
+/**
+ * The top bar's detector half on a Find run's map: the run's detectors, by
+ * name, "Multiple" for several. "N/A" while they are unknown, which is only
+ * until a rebuilt map's run arrives, or for good if that run is gone and the
+ * map shows nothing.
+ */
+function findRunPin(detectors: string[]): ContextBarPin {
+  if (detectors.length === 0) return { kind: 'none', why: 'No Find results are on this map' };
+  return {
+    kind: 'label',
+    label: detectors.length === 1 ? detectors[0] : 'Multiple',
+    why: `Find results of ${detectors.join(', ')}`,
+  };
+}
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -103,6 +123,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
   private browseSubset = inject(BrowseSubsetService);
   private autofind = inject(AutoFindService);
   private findApi = inject(DetectorsFindApiService);
+  private contextBar = inject(ContextBarService);
   private selection = inject(BrowseSelectionService);
   private mediasApi = inject(MediasApiService);
   private dialog = inject(VtDialogService);
@@ -720,6 +741,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
     this.resultsNotch = notchParam(query.get('notch'));
     if (this.subset) {
       const handoff = this.browseSubset.take();
+      this.pinContextBar(handoff?.detectors ?? []);
       if (handoff && handoff.ids.length > 0) {
         this.subsetIds = handoff.ids;
       } else if (this.resultsRunId) {
@@ -733,8 +755,42 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
         this.errorMessage.set(this.expiredMessage);
         return;
       }
+    } else {
+      this.pinContextBar();
     }
     this.startLoad();
+  }
+
+  /**
+   * Tell the top bar what this map shows, where the active pair would mislead
+   * (#5734). A map of the dataset alone uses no detector, whichever is active;
+   * a detector's positives use no dataset; a Find run's results are its own
+   * detectors' (*detectors*, by name). A Tune map's detector is the active one,
+   * the Tune session's, so it pins nothing.
+   */
+  private pinContextBar(detectors: string[] = []): void {
+    const datasetId = this.routeDatasetId();
+    if (datasetId.startsWith(POSITIVES_PREFIX)) {
+      const detectorId = datasetId.slice(POSITIVES_PREFIX.length);
+      this.contextBar.pin(
+        {
+          dataset: {
+            kind: 'label',
+            label: 'Positives',
+            why: "This detector's positive labels, from whichever datasets they came: no one dataset is in use",
+          },
+          detector: { kind: 'ids', ids: [detectorId], why: 'The detector whose positives this map shows' },
+        },
+        this.destroyRef,
+      );
+    } else if (this.resultsRunId) {
+      this.contextBar.pin({ detector: findRunPin(detectors) }, this.destroyRef);
+    } else if (!this.subset) {
+      this.contextBar.pin(
+        { detector: { kind: 'none', why: 'Browse shows the dataset alone: no detector is in use' } },
+        this.destroyRef,
+      );
+    }
   }
 
   /**
@@ -762,6 +818,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
             return;
           }
           this.subsetIds = ids;
+          this.pinContextBar(runBrowseDetectors(run, this.resultsSides, this.resultsNotch));
           this.startLoad();
         },
         error: (err) => {
@@ -900,9 +957,8 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
    *  leaving the view, so its in-memory vectors + preview bytes aren't leaked. */
   private releaseEphemeralPositivesContext(): void {
     const datasetId = this.route.snapshot.paramMap.get('datasetId') || '';
-    const prefix = '__detpos__';
-    if (!datasetId.startsWith(prefix)) return;
-    const detectorId = datasetId.slice(prefix.length);
+    if (!datasetId.startsWith(POSITIVES_PREFIX)) return;
+    const detectorId = datasetId.slice(POSITIVES_PREFIX.length);
     // Clear the active pair if it still points at this throwaway context, so
     // dashboard requests don't keep tagging a released id (unless the user
     // already switched to another dataset, in which case leave that alone).
@@ -1561,7 +1617,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
    * positives map is no registered dataset to open it on.
    */
   readonly peopleOffered = computed(
-    () => !this.subset && this.mediaType() === PEOPLE_MEDIA_TYPE && !this.routeDatasetId().startsWith('__detpos__'),
+    () => !this.subset && this.mediaType() === PEOPLE_MEDIA_TYPE && !this.routeDatasetId().startsWith(POSITIVES_PREFIX),
   );
 
   /** The dataset id the URL names. */

@@ -18,6 +18,7 @@ import { DetectorsRegistryApiService } from '../../services/detectors-registry-a
 import { SettingsStateService } from '../../services/settings-state.service';
 import { AutoFindService } from '../../services/autofind.service';
 import { BrowseSubsetService } from '../../services/browse-subset.service';
+import { ContextBarService } from '../../services/context-bar.service';
 import { DetectorsFindApiService } from '../../services/detectors-find-api.service';
 import { BrowseSelectionService } from '../../services/browse-selection.service';
 import { MediasApiService } from '../../services/medias-api.service';
@@ -50,6 +51,13 @@ class SourcePhotoModalStub {
 let realSettingsStore = false;
 
 /**
+ * The dataset id the route names. The view reads it as it is constructed, so a
+ * `describe` that needs another sets it in `beforeAll`, as for
+ * {@link realSettingsStore}.
+ */
+let routeDatasetId = 'ds1';
+
+/**
  * Zoneless staleness canary for the VTSBrowse view.
  * Phase 2.6 signalized
  * the 13 template-bound fields browse-view writes from its async subscribes, the
@@ -62,7 +70,7 @@ describe('BrowseViewComponent (zoneless canary)', () => {
   let fixture: ComponentFixture<BrowseViewComponent>;
   let metaSubject: Subject<ProjectionMeta>;
   let query: Record<string, string>;
-  let subsetHandoff: { datasetId: string; ids: number[] } | null;
+  let subsetHandoff: { datasetId: string; ids: number[]; detectors?: string[] } | null;
   let navigate: ReturnType<typeof vi.fn>;
   let openResults: ReturnType<typeof vi.fn>;
   /** What `GET /api/autofind/runs/<id>` answers; reassigned per test. */
@@ -142,7 +150,7 @@ describe('BrowseViewComponent (zoneless canary)', () => {
     const routeStub = {
       snapshot: {
         queryParamMap: { get: (key: string) => query[key] ?? null },
-        paramMap: { get: (key: string) => (key === 'datasetId' ? 'ds1' : null) },
+        paramMap: { get: (key: string) => (key === 'datasetId' ? routeDatasetId : null) },
       },
     } as unknown as ActivatedRoute;
     const routerStub = { navigate } as unknown as Router;
@@ -1325,6 +1333,80 @@ describe('BrowseViewComponent (zoneless canary)', () => {
       expect(component.backTarget).toBe('Tune');
       expect(component.countNoun).toBe('positives');
       expect(component.canVerify).toBe(true);
+    });
+  });
+
+  // The top bar names what the map shows, not the active pair where that
+  // would mislead (#5734).
+  describe('what the top bar names', () => {
+    const pins = () => TestBed.inject(ContextBarService).pins();
+
+    it('names no detector on a map of the dataset alone, whichever is active', async () => {
+      await settleZoneless(fixture);
+      expect(pins()).toEqual({ detector: { kind: 'none', why: expect.any(String) } });
+    });
+
+    it("leaves a Tune map's detector, the Tune session's, to the active pair", async () => {
+      query = { subset: '1' };
+      subsetHandoff = { datasetId: 'ds1', ids: [1, 2] };
+      await settleZoneless(fixture);
+      expect(pins()).toEqual({});
+    });
+
+    it("names a Find run's detectors, which the active one need not be", async () => {
+      query = { subset: '1', from: 'results', run: '_autofind_7' };
+      subsetHandoff = { datasetId: 'ds1', ids: [1, 2], detectors: ['Owl'] };
+      await settleZoneless(fixture);
+      expect(pins().detector).toEqual({ kind: 'label', label: 'Owl', why: 'Find results of Owl' });
+      expect(pins().dataset).toBeUndefined();
+    });
+
+    it('says Multiple for a run of several detectors', async () => {
+      query = { subset: '1', from: 'results', run: '_autofind_7' };
+      subsetHandoff = { datasetId: 'ds1', ids: [1, 2], detectors: ['Owl', 'Wren'] };
+      await settleZoneless(fixture);
+      expect(pins().detector).toEqual({ kind: 'label', label: 'Multiple', why: 'Find results of Owl, Wren' });
+    });
+
+    it("reads a rebuilt map's detectors off its run", async () => {
+      query = { subset: '1', from: 'results', run: '_autofind_7' };
+      getAutofindRun.mockImplementation(() =>
+        of({
+          run_id: '_autofind_7',
+          dataset_id: 'ds1',
+          results: { owl: { detector_name: 'Owl', hits: [{ id: 1 }] }, wren: { hits: [], negative_hits: [{ id: 2 }] } },
+        }),
+      );
+      await settleZoneless(fixture);
+      expect(pins().detector).toEqual({ kind: 'label', label: 'Owl', why: 'Find results of Owl' });
+    });
+
+    it('names no detector once a rebuilt map finds its run gone', async () => {
+      query = { subset: '1', from: 'results', run: '_autofind_7' };
+      getAutofindRun.mockImplementation(() => throwError(() => new HttpErrorResponse({ status: 404 })));
+      await settleZoneless(fixture);
+      expect(pins().detector?.kind).toBe('none');
+    });
+
+    it('unpins when the view goes', async () => {
+      await settleZoneless(fixture);
+      fixture.destroy();
+      expect(pins()).toEqual({});
+    });
+
+    describe("on a detector's positives", () => {
+      beforeAll(() => {
+        routeDatasetId = '__detpos__m7';
+      });
+      afterAll(() => {
+        routeDatasetId = 'ds1';
+      });
+
+      it('names that detector, and no dataset', async () => {
+        await settleZoneless(fixture);
+        expect(pins().detector).toEqual({ kind: 'ids', ids: ['m7'], why: expect.any(String) });
+        expect(pins().dataset).toEqual({ kind: 'label', label: 'Positives', why: expect.any(String) });
+      });
     });
   });
 });

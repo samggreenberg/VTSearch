@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, effect, ElementRef, HostListener, inject, input, OnInit, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, input, OnInit, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TitleCasePipe } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
@@ -14,6 +14,7 @@ import { DashboardSortService } from '../../services/dashboard-sort.service';
 import { DashboardSelectionService } from '../../services/dashboard-selection.service';
 import { RunningJobsService, pairKey } from '../../services/running-jobs.service';
 import { SettingsStateService } from '../../services/settings-state.service';
+import { ContextBarService } from '../../services/context-bar.service';
 import { SortState, sortRowsByColumn } from '../../utils/sort-rows';
 import { clusterImportSiblings } from '../../utils/import-siblings';
 import { DatasetRegistryEntry } from '../../models/api.models';
@@ -82,20 +83,23 @@ export class ContextPulldownComponent implements OnInit {
   private dashSelection = inject(DashboardSelectionService);
   private runningJobs = inject(RunningJobsService);
   private settingsState = inject(SettingsStateService);
+  private contextBar = inject(ContextBarService);
   private cdr = inject(ChangeDetectorRef);
 
   readonly kind = input<PulldownKind>('dataset');
+
+  /** What the view on screen pins this half to, if anything: "N/A" where it
+   *  ignores this half, or what it shows in place of the active pick (#5734). */
+  readonly pin = computed(() => this.contextBar.pins()[this.kind()] ?? null);
 
   readonly menuRef = viewChild<ElementRef<HTMLDivElement>>('menuRef');
 
   open = false;
   /** True on the browse (VTSBrowser) and Tune views, where the
    *  dataset/detector pair is fixed for the duration of the view. The
-   *  pulldown then renders display-only: it still shows the active label
-   *  but the trigger is disabled, so the pair can only be switched from the
-   *  Dashboard. The label/train view is intentionally *not* locked — mid-
-   *  training pair switching is the pulldown's original purpose. */
-  locked = false;
+   *  label/train view is intentionally *not* locked — mid-training pair
+   *  switching is the pulldown's original purpose. */
+  private routeLocked = false;
   focusedIndex = -1;
   rows: PulldownRow[] = [];
   activeName = '';
@@ -125,6 +129,13 @@ export class ContextPulldownComponent implements OnInit {
 
   private readonly destroyRef = inject(DestroyRef);
 
+  /** Display-only: on a view that fixes the pair ({@link routeLocked}), or
+   *  where the view pins this half. The trigger still shows its value but is
+   *  disabled, so the pair can only be switched from the Dashboard. */
+  get locked(): boolean {
+    return this.routeLocked || this.pin() !== null;
+  }
+
   /** Live mirror of the Dashboard's sort for this pulldown's table. Kept
    *  in sync via a subscription in `ngOnInit`. */
   private sortState: SortState = { column: 'name', asc: true };
@@ -146,7 +157,17 @@ export class ContextPulldownComponent implements OnInit {
       this.dashSelection.dashboardVisible();
       this.dashSelection.datasetIds();
       this.dashSelection.detectorIds();
+      this.pin();
       this.rebuildRows();
+    });
+    // A view that pins this half makes it display-only, so a menu left open
+    // across the navigation must close, as on entering a locked route.
+    effect(() => {
+      if (!this.pin()) return;
+      untracked(() => {
+        this.close();
+        this.cdr.markForCheck();
+      });
     });
   }
 
@@ -240,8 +261,8 @@ export class ContextPulldownComponent implements OnInit {
    *  active pair; the dashboard and label views leave the pulldown live. */
   private updateLocked(url: string): void {
     const locked = url.startsWith('/browse') || url.startsWith('/tune');
-    if (locked === this.locked) return;
-    this.locked = locked;
+    if (locked === this.routeLocked) return;
+    this.routeLocked = locked;
     // A menu open when we navigate into a locked view must close.
     if (locked) this.close();
     // Written from the router-events subscribe (async callback), so notify the
@@ -265,7 +286,29 @@ export class ContextPulldownComponent implements OnInit {
     return this.isDataset ? 'Data' : 'Detector';
   }
 
+  /** The trigger's value: what the view pins this half to, the active pick's
+   *  name ("Multiple" for several), or the placeholder asking for a pick. */
+  get triggerValue(): string {
+    const pin = this.pin();
+    if (pin?.kind === 'none') return 'N/A';
+    if (pin?.kind === 'label') return pin.label;
+    if (this.activeRowExists) return this.activeName;
+    // A pinned entry the registry has yet to list (it loads after a reload's
+    // first paint) is pending, not missing: never ask the user to pick one.
+    return pin ? '…' : this.placeholderLabel;
+  }
+
+  /** Whether the value is dimmed: nothing picked, or a half the view ignores. */
+  get triggerDim(): boolean {
+    const pin = this.pin();
+    if (pin?.kind === 'none') return true;
+    if (pin?.kind === 'label') return false;
+    return !this.activeRowExists;
+  }
+
   get fieldTitle(): string {
+    const pin = this.pin();
+    if (pin) return pin.why;
     if (this.locked) {
       return this.isDataset
         ? 'Dataset is fixed here — return to the Dashboard to switch'
@@ -529,7 +572,9 @@ export class ContextPulldownComponent implements OnInit {
     // The row's own selected set (highlight + label) versus the *other*
     // half's single active id (compat/busy). Compatibility dimming needs an
     // unambiguous partner, so a multi-selected other half reads as "none".
-    this.selectedIds = this.isDataset ? dsIds : detIds;
+    // A view that pins this half to registry entries names those instead.
+    const pin = this.pin();
+    this.selectedIds = pin?.kind === 'ids' ? pin.ids : this.isDataset ? dsIds : detIds;
     const selected = new Set(this.selectedIds);
     if (this.isDataset) {
       const activeDetId = singleId(detIds);

@@ -9,6 +9,7 @@ import type { PeopleList } from '../../generated/api-client/models/people-list';
 import type { Person } from '../../generated/api-client/models/person';
 import type { SharedPhotos } from '../../generated/api-client/models/shared-photos';
 import { ActiveContextService } from '../../services/active-context.service';
+import { ContextBarService } from '../../services/context-bar.service';
 import { SourcePhotoService } from '../../services/source-photo.service';
 import { ToastService } from '../../services/toast.service';
 import { configureZoneless } from '../../testing/zoneless-testbed';
@@ -359,5 +360,16 @@ describe('PeopleViewComponent (zoneless)', () => {
     await answer('/api/people/1', PERSON_1);
     await answer('/api/people/1/with/2', SHARED_1_2);
     expect(all('.people-list .people-row').length).toBeGreaterThan(0);
+  });
+
+  // People reads the dataset alone: naming the active detector, or asking for
+  // one, would imply it mattered here (#5734).
+  it('has the top bar name no detector while it is open', async () => {
+    const contextBar = TestBed.inject(ContextBarService);
+    await openReady();
+    expect(contextBar.pins()).toEqual({ detector: { kind: 'none', why: expect.any(String) } });
+
+    fixture.destroy();
+    expect(contextBar.pins()).toEqual({});
   });
 });

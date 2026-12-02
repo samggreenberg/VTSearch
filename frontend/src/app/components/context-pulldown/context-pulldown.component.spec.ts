@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, DestroyRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -14,6 +14,7 @@ import { NewThingFlowsService } from '../../services/new-thing-flows.service';
 import { PulldownControlService } from '../../services/pulldown-control.service';
 import { RunningJobsService, pairKey } from '../../services/running-jobs.service';
 import { SettingsStateService } from '../../services/settings-state.service';
+import { ContextBarService } from '../../services/context-bar.service';
 import { DatasetRegistryEntry } from '../../models/api.models';
 import { DetectorRegistryEntry } from '../../generated/api-client/models/detector-registry-entry';
 import { configureZoneless } from '../../testing/zoneless-testbed';
@@ -537,6 +538,136 @@ describe('ContextPulldownComponent', () => {
       expect(component.locked).toBe(true);
       expect(component.activeName).toBe('My Detector');
       expect(component.activeRowExists).toBe(true);
+    });
+  });
+
+  // A view where the active pick would mislead says what the half shows
+  // instead: "N/A" where it ignores the half, or what it does show (#5734).
+  describe('pinned by the view on screen', () => {
+    let contextBar: ContextBarService;
+    let destroyView: () => void;
+    let viewRef: DestroyRef;
+
+    const trigger = () => (fixture.nativeElement as HTMLElement).querySelector('.pulldown-trigger') as HTMLButtonElement;
+    const value = () => (fixture.nativeElement as HTMLElement).querySelector('.trigger-value')!;
+
+    beforeEach(() => {
+      contextBar = TestBed.inject(ContextBarService);
+      const callbacks: (() => void)[] = [];
+      viewRef = {
+        onDestroy: (callback: () => void) => {
+          callbacks.push(callback);
+          return () => {};
+        },
+      } as unknown as DestroyRef;
+      destroyView = () => callbacks.forEach((callback) => callback());
+    });
+
+    async function detectorPulldownOn(url: string[]): Promise<void> {
+      await createPulldown('detector');
+      activeContext.setIntent('d1', 'm1');
+      setRegistry(
+        [makeDataset('d1', 'DS')],
+        [makeDetector('m1', 'My Detector'), makeDetector('m2', 'Other Detector')],
+      );
+      await router.navigate(url);
+      await settleZoneless(fixture);
+    }
+
+    it('reads N/A, dimmed, on a half the view ignores, rather than the active pick', async () => {
+      await detectorPulldownOn(['/browse', 'd1']);
+      expect(value().textContent!.trim()).toBe('My Detector');
+
+      contextBar.pin({ detector: { kind: 'none', why: 'Browse uses no detector' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('N/A');
+      expect(value().classList).toContain('is-placeholder');
+      expect(trigger().title).toBe('Browse uses no detector');
+    });
+
+    it('never asks for a pick the view has no use for', async () => {
+      await createPulldown('detector');
+      setRegistry([makeDataset('d1', 'DS')], [makeDetector('m1', 'My Detector')]);
+      await router.navigate(['/browse', 'd1']);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('Select a detector');
+
+      contextBar.pin({ detector: { kind: 'none', why: 'Browse uses no detector' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('N/A');
+    });
+
+    it('leaves the other half showing the active pick', async () => {
+      await createPulldown('dataset');
+      activeContext.setIntent('d1', 'm1');
+      setRegistry([makeDataset('d1', 'DS')], [makeDetector('m1', 'My Detector')]);
+      contextBar.pin({ detector: { kind: 'none', why: 'Browse uses no detector' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('DS');
+    });
+
+    it('is display-only, even on a route that leaves the pulldown live', async () => {
+      await detectorPulldownOn(['/label', 'd1', 'm1']);
+      expect(component.locked).toBe(false);
+
+      contextBar.pin({ detector: { kind: 'none', why: 'People uses no detector' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(component.locked).toBe(true);
+      expect(trigger().disabled).toBe(true);
+      component.openMenu();
+      pulldownControl.requestOpen('detector');
+      TestBed.tick();
+      expect(component.open).toBe(false);
+    });
+
+    it('closes a menu left open when the view pins its half', async () => {
+      await detectorPulldownOn(['/label', 'd1', 'm1']);
+      component.openMenu();
+      expect(component.open).toBe(true);
+
+      contextBar.pin({ detector: { kind: 'none', why: 'People uses no detector' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(component.open).toBe(false);
+    });
+
+    it('names the registry entries the view shows, whichever is active', async () => {
+      await detectorPulldownOn(['/browse', '__detpos__m2']);
+      contextBar.pin({ detector: { kind: 'ids', ids: ['m2'], why: 'Its positives' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('Other Detector');
+      expect(value().classList).not.toContain('is-placeholder');
+    });
+
+    it('waits on a pinned entry the registry has yet to list, rather than asking for a pick', async () => {
+      await detectorPulldownOn(['/browse', '__detpos__m9']);
+      contextBar.pin({ detector: { kind: 'ids', ids: ['m9'], why: 'Its positives' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('…');
+
+      setRegistry([makeDataset('d1', 'DS')], [makeDetector('m9', 'New Detector')]);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('New Detector');
+    });
+
+    it("shows a label pin's text as it is", async () => {
+      await detectorPulldownOn(['/browse', 'd1']);
+      contextBar.pin({ detector: { kind: 'label', label: 'Multiple', why: 'Find results of Owl, Wren' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('Multiple');
+      expect(value().classList).not.toContain('is-placeholder');
+      expect(trigger().title).toBe('Find results of Owl, Wren');
+    });
+
+    it('goes back to the active pick once the view goes', async () => {
+      await detectorPulldownOn(['/label', 'd1', 'm1']);
+      contextBar.pin({ detector: { kind: 'none', why: 'People uses no detector' } }, viewRef);
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('N/A');
+
+      destroyView();
+      await settleZoneless(fixture);
+      expect(value().textContent!.trim()).toBe('My Detector');
+      expect(component.locked).toBe(false);
     });
   });
 });

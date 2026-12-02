@@ -32,7 +32,7 @@ import { SKIP_ERROR_TOAST } from '../../../interceptors/error.interceptor';
 import { ActiveContextService } from '../../../services/active-context.service';
 import { adaptivePoll } from '../../../services/adaptive-poll';
 import { BrowseSubsetPrepService } from '../../../services/browse-subset-prep.service';
-import { runBrowseIds } from '../../../services/browse-subset.service';
+import { runBrowseDetectors, runBrowseIds } from '../../../services/browse-subset.service';
 import { ContextSwitchService } from '../../../services/context-switch.service';
 import { DetectorsFindApiService } from '../../../services/detectors-find-api.service';
 import { ExportersApiService } from '../../../services/exporters-api.service';
@@ -1211,7 +1211,13 @@ export class AutoDetectResultsModalComponent implements OnInit {
         this.browsePrep.start(
           datasetId,
           ids,
-          { kind: 'results', runId, sides, ...(notch != null ? { notch } : {}) },
+          {
+            kind: 'results',
+            runId,
+            sides,
+            ...(notch != null ? { notch } : {}),
+            detectors: runBrowseDetectors(this.data(), sides, notch),
+          },
           () => this.closed.emit(),
         ),
       );
