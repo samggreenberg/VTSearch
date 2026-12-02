@@ -521,6 +521,28 @@ describe('ManagedColumns: resize', () => {
     expect(mc.colWidths['size']).toBeCloseTo(50 - 10.2);
   });
 
+  it('auto-fits by the one-line width of clamped text, and drops the measuring class after (#5731)', () => {
+    // A `.cell-clamp` name wraps anywhere, so in a collapsed column it overflows
+    // by about one character; only under the measuring class is it one line.
+    const mc = make();
+    const table = makeTable({ tableWidth: 1000, headerWidths: { name: 250, size: 250, date: 250, kind: 250 } });
+    const nameTd = table.querySelector('tbody td') as HTMLElement;
+    Object.defineProperty(nameTd, 'scrollWidth', {
+      get: () => (table.classList.contains(ManagedColumns.MEASURING_CLASS) ? 100 : 8),
+      configurable: true,
+    });
+    mc.startResize({
+      target: table.querySelector('th[data-col="size"]') as HTMLElement,
+      clientX: 500,
+      stopPropagation() {},
+      preventDefault() {},
+    } as unknown as MouseEvent);
+    mc.onResizeEnd();
+
+    expect(mc.colWidths['name']).toBeCloseTo(10.2);
+    expect(table.classList.contains(ManagedColumns.MEASURING_CLASS)).toBe(false);
+  });
+
   // A grid of divs (Find Results' list, #5584) through `gridDom`: the width is
   // the header cells' together, and the auto-fit narrows the column's cells.
   describe('on a CSS grid', () => {

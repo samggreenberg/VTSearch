@@ -178,6 +178,33 @@
   }
 }
 
+// Body text with no natural bound (a name, a list of readers), which gives way
+// when a row is wider than the table (#5731). Until the user drags a divider a
+// grid is in auto layout, where a `nowrap` cell's narrowest width is its whole
+// text: one long name then held its column at full length and pushed the table
+// past its container, whose `overflow-x: hidden` cut the Actions column off.
+// Text that may break anywhere has one character as its narrowest width, so
+// the table takes the shortfall from it alone and every other column keeps its
+// content's width. The clamp shows it as one line ending in an ellipsis, as
+// `nowrap` and `text-overflow` would. Put it on an element inside the `<td>`.
+.cell-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-all;
+}
+
+// An auto-fit measures a column by what its cells overflow when collapsed
+// (`ManagedColumns.MEASURING_CLASS`): for that moment the text is one line.
+.col-measuring .cell-clamp {
+  display: inline;
+  overflow: visible;
+  white-space: nowrap;
+  word-break: normal;
+}
+
 // A header cell of a grid that is not a `<table>` (Find Results' list, #5584):
 // the same sort, drag and resize chrome as `.data-table--grid th`.
 .grid-col-head {
