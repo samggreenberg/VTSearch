@@ -20,6 +20,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Changed
+
+- **A dataset that dropped items says so more quietly on the Dashboard** (issue #5732). Its row's Items count used
+  to carry an amber **N dropped** pill, which widened the column and stayed for the life of the dataset. The count
+  now turns red instead, and pointing at it says "782 items. Some dropped. Check Stats for more detail." The Stats
+  window's **Dropped items** row still lists each one.
+
 ### Fixed
 
 - **A long name no longer pushes the Dashboard's actions off the grid** (issue #5731). A dataset or detector whose

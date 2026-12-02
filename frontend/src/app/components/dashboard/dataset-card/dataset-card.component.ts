@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, effect, inject, input, output, viewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, LOCALE_ID, computed, effect, inject, input, output, viewChild } from '@angular/core';
+import { CommonModule, formatNumber } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LoadingTask } from '../../../models/api.models';
 import { JobProgressComponent } from '../../job-progress/job-progress.component';
@@ -34,6 +34,7 @@ import { MediaTypeCapabilityService } from '../../../services/media-type-capabil
 export class DatasetCardComponent {
   private readonly loadingTasksSvc = inject(DashboardLoadingTasksService);
   private readonly mediaTypeCaps = inject(MediaTypeCapabilityService);
+  private readonly locale = inject(LOCALE_ID);
 
   readonly dataset = input<any>(undefined);
   readonly currentUser = input('');
@@ -190,11 +191,13 @@ export class DatasetCardComponent {
     this.contextMenuOpen = false;
   }
 
-  /** The Items cell's "N dropped" badge opens the Stats window, which lists them. */
-  onDroppedClick(event: MouseEvent): void {
-    event.stopPropagation();
-    this.stats.emit();
-  }
+  /** Tooltip on the Items count, which goes red once the import dropped some
+   *  (#5732). Which ones, and why, are in the Stats window. */
+  readonly droppedTitle = computed(() => {
+    const n = this.dataset()?.num_items;
+    const count = n == null ? 'Some items dropped.' : `${formatNumber(n, this.locale)} ${n === 1 ? 'item' : 'items'}. Some dropped.`;
+    return `${count} Check Stats for more detail.`;
+  });
 
   confirmRename(): void {
     const trimmed = this.editName.trim();

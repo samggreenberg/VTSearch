@@ -66,13 +66,10 @@ td {
   font-size: var(--font-md);
 }
 
-// The Items cell's "N dropped" badge (#3798): a `.badge-warning` pill that is
-// also a button, so it drops the button chrome and keeps the pill's.
-.dropped-badge {
-  margin-left: var(--space-sm);
-  border: none;
-  font-family: inherit;
-  cursor: pointer;
+// The Items count of a dataset whose import dropped items (#5732): red, with a
+// tooltip pointing at Stats, which lists them.
+.dropped-count {
+  color: var(--color-bad);
 }
 
 .type-cell {
