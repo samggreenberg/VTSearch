@@ -567,7 +567,11 @@ the kind (`holiday – Image`, `holiday – Document`), with its own row on the
 Dashboard while it loads, its own **Cancel**, and its own AutoFind run.
 
 - Rows are pre-ticked from what the folder scan finds; tick or untick as you
-  like. **Document** makes an image dataset of the rendered pages (or, under
+  like. A kind another ticked row already takes in is left unticked: with
+  *Video → Images* in the Image row's *Include media*, the videos become
+  frames of the Image dataset, so **Video** is not ticked as well (tick it to
+  make a video dataset too). A row you tick or untick yourself stays as you
+  left it. **Document** makes an image dataset of the rendered pages (or, under
   its **Details ▾**, extracted text); **Face** makes a dataset of the faces
   cropped out of the images, so it has no files of its own to find. This list
   is the only place Face is offered: the *Dataset media type* dropdown leaves

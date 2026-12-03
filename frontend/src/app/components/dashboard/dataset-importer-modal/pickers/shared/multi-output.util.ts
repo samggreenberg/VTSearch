@@ -47,6 +47,12 @@ export interface OutputDraft {
   clipper: string;
   clipperParams: Record<string, number | string>;
   cleaners: CleanerSelection[];
+  /** Who set {@link checked}: `'user'` once its box is clicked, `'scan'` while
+   *  the folder scan ticked it.  Unset on a row nobody ticked, and on one ticked
+   *  as a choice the user made elsewhere (the single form's type, the saved
+   *  Import Defaults kinds), which counts as theirs.  The scan re-decides only
+   *  the rows it may: see {@link tickDetectedCategories}. */
+  tickedBy?: 'scan' | 'user';
 }
 
 /** One `outputs` entry as `POST /api/dataset/import/<name>` (and the two
@@ -152,13 +158,69 @@ export function buildOutputDrafts(
   }));
 }
 
-/** Tick every category the folder scan found files of.  Additive: a row the
- *  user ticked by hand stays ticked, and a convert-in category (which no scan
- *  can find, having no file extensions) is left as it is. */
-export function tickDetectedCategories(drafts: OutputDraft[], detection: DetectMediaTypeResponse | null): OutputDraft[] {
+/** Whether *draft*'s tick is the user's to keep: clicked, or ticked as a
+ *  choice they made elsewhere (any tick the scan did not make). */
+function userDecided(draft: OutputDraft): boolean {
+  return draft.tickedBy === 'user' || (draft.checked && draft.tickedBy !== 'scan');
+}
+
+/** Whether *draft* takes *category*'s files in through one of its include rows
+ *  (an Image row with a Video → Images row takes the videos in as frames).
+ *  Only a row of an importable category counts: a convert-in row (Face) is
+ *  converter rows by construction, and its crops are something made from the
+ *  images, not the place they go. */
+function takesIn(draft: OutputDraft, category: string, mediaTypes: MediaTypeInfo[]): boolean {
+  if (draft.category === category) return false;
+  if (mediaTypes.find((m) => m.type_id === draft.category)?.importable === false) return false;
+  return draft.sourceSpecs.some((s) => !!s.converter && s.source_type === category);
+}
+
+/** Tick every category the folder scan found files of, unless a row that will
+ *  make a dataset already takes that category's files in through a converter.
+ *
+ *  The exception is #5747: with Video → Images on the Image row the videos
+ *  are frames of the image dataset, and ticking Video as well made a second
+ *  dataset of the same files, one that needs a video model.
+ *
+ *  A row the user decided (see {@link OutputDraft.tickedBy}) is never touched.
+ *  Every other row is re-decided from the scan, so calling this again after a
+ *  row's include rows change unticks a category that is now taken in, and
+ *  ticks one again once nothing takes it in.  A convert-in category (which no
+ *  scan can find, having no file extensions) is never ticked by the scan. */
+export function tickDetectedCategories(
+  drafts: OutputDraft[],
+  detection: DetectMediaTypeResponse | null,
+  mediaTypes: MediaTypeInfo[],
+): OutputDraft[] {
   if (!detection) return drafts;
   const counts = detection.counts_by_type || {};
-  return drafts.map((d) => ((counts[d.category] ?? 0) > 0 ? { ...d, checked: true } : d));
+  const decided = new Map<string, boolean>();
+  const deciding = new Set<string>();
+  // Whether *draft* ends up ticked.  A taker counts only if it is itself
+  // ticked; on a cycle (two rows taking each other in) the scan alone decides,
+  // so the first row reached keeps its tick and takes the other in.
+  const ticks = (draft: OutputDraft): boolean => {
+    if (userDecided(draft)) return draft.checked;
+    const found = (counts[draft.category] ?? 0) > 0;
+    if (deciding.has(draft.category)) return found;
+    const known = decided.get(draft.category);
+    if (known !== undefined) return known;
+    deciding.add(draft.category);
+    const result = found && !drafts.some((other) => takesIn(other, draft.category, mediaTypes) && ticks(other));
+    deciding.delete(draft.category);
+    decided.set(draft.category, result);
+    return result;
+  };
+  let changed = false;
+  const next = drafts.map((d) => {
+    if (userDecided(d)) return d;
+    const checked = ticks(d);
+    const tickedBy = checked ? ('scan' as const) : undefined;
+    if (checked === d.checked && tickedBy === d.tickedBy) return d;
+    changed = true;
+    return { ...d, checked, tickedBy };
+  });
+  return changed ? next : drafts;
 }
 
 /** Files of a category the last scan found, for the row's count hint. */

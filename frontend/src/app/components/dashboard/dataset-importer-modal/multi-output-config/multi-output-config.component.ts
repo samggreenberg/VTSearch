@@ -15,7 +15,7 @@ import { IconComponent } from '../../../icon/icon.component';
 import { ImportAdvancedComponent } from '../import-advanced/import-advanced.component';
 import { ImportDefaultsService } from '../pickers/shared/import-defaults.service';
 import { mediaTypeLabels } from '../pickers/shared/media-type.util';
-import { OutputDraft, categoryLabel, detectedCount, sourceRowsFor } from '../pickers/shared/multi-output.util';
+import { OutputDraft, categoryLabel, detectedCount, sourceRowsFor, tickDetectedCategories } from '../pickers/shared/multi-output.util';
 
 /** What the per-row Advanced block needs to know about one dataset type:
  *  the embedders, clippers and cleanup gates registered for it. */
@@ -174,7 +174,7 @@ export class MultiOutputConfigComponent {
   }
 
   toggle(draft: OutputDraft, checked: boolean): void {
-    this.patch(draft.category, { checked });
+    this.patch(draft.category, { checked, tickedBy: 'user' });
     if (checked) this.ensureLoaded(draft.mediaType);
   }
 
@@ -226,7 +226,14 @@ export class MultiOutputConfigComponent {
   }
 
   private patch(category: string, changes: Partial<OutputDraft>): void {
-    this.draftsChange.emit(this.drafts().map((d) => (d.category === category ? { ...d, ...changes } : d)));
+    this.emit(this.drafts().map((d) => (d.category === category ? { ...d, ...changes } : d)));
+  }
+
+  /** Emit *drafts*, the scan's ticks re-decided first: a change to a row (its
+   *  include rows, its tick) can change which categories the rows that make a
+   *  dataset already take in, and the scan does not also tick those (#5747). */
+  private emit(drafts: OutputDraft[]): void {
+    this.draftsChange.emit(tickDetectedCategories(drafts, this.detection(), this.mediaTypes()));
   }
 
   /** Fetch *mediaType*'s embedders / clippers / cleaners once, then seed the
@@ -295,7 +302,7 @@ export class MultiOutputConfigComponent {
         sourceSpecs,
       };
     });
-    if (next.some((d, i) => d !== this.drafts()[i])) this.draftsChange.emit(next);
+    if (next.some((d, i) => d !== this.drafts()[i])) this.emit(next);
   }
 
   private defaultClipperParams(clippers: ClipperInfo[], name: string): Record<string, number | string> {
