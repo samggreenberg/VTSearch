@@ -16,6 +16,6 @@
 <!-- **b** — Zoom in and the tiles split, each holding fewer photos, like a
      road atlas going from states to towns. -->
 
-<!-- **c** — Closer still, to where the books are, and every tile is one
-     photo. Not many close-ups of a book: in this pile a book is mostly a
-     shelf in a living room. -->
+<!-- **c** — Closer still, to where the books are, and the tiles are down to
+     a few photos each. Living rooms, nearly all of them: in this pile a book
+     is mostly a shelf in somebody's living room. -->

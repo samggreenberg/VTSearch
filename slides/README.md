@@ -548,8 +548,9 @@ come after the session and use its detector, on a third pile:
 photographs, `coco_fixture.WHOLE`), because a map of `photos-prod`'s 240 is a
 dozen tiles. Find runs over it from the Dashboard; its results dialog and the
 map its Browse button opens are the first slide, and the pile's own map at its
-fit and two zooms in on the books the second, centred on the thickest knot of
-book photos that `figs/src/where-books.py` finds in the layout the app saved.
+fit and two zooms in on the books the second, centred where the closest frame
+holds the most book photos, which `figs/src/where-books.py` works out from the
+layout the app saved.
 The maps are unlettered, since image maps carry no signposts (#5741), and the
 photos are drawn at the XL thumbnail size (`BROWSE_ICON_SIZE`). The group
 always puts its own fixed, named votes on the detector through the API

@@ -44,7 +44,7 @@
      the three lights that say it's OK to stop. -->
 
 <!-- **h** — Section seven: Vision. The whole pile, laid out as a map you can
-     look around, and zoom into until every tile is one photo. -->
+     look around and zoom into, closer and closer. -->
 
 <!-- **i** — Section eight: the data we test all this on, and how the app does
      on it today. -->

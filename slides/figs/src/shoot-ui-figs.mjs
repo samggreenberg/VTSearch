@@ -1084,12 +1084,12 @@ const BROWSE_STAGED_VOTES = {
 /**
  * How far the two zoomed frames of the whole-pile map are from its fit, in
  * wheel notches. A notch is a factor of √2 at the app's default two notches
- * per level, so 4 notches is two levels and 10 five. A sign is drawn from a
- * level and a half before its own to two and a half past it (`sign-layout.ts`),
- * and the pile's four layers of signs sit 1.8 levels apart, so the fit (about
- * level 1.2) letters the two hedged layers, 4 notches the second and third,
- * and 10 the finest alone. Fewer than 10 and the books' sign is hidden under
- * its parent's, which names nearly the same photos from nearly the same spot.
+ * per level, so 4 notches is two levels and 10 five. At `BROWSE_ICON_SIZE` the
+ * fit draws the pile's coarsest layer, a couple of dozen tiles of a hundred
+ * photos or more; 4 notches in, the region the books sit in fills the frame;
+ * and 10 in, the tiles are down to a handful of photos each, and the frame is
+ * the living rooms the books landed among. The second count also sets how far
+ * around the books `where-books.py` looks: the closest frame's own reach.
  */
 const BROWSE_ZOOM_NOTCHES = [4, 10];
 
@@ -1121,10 +1121,10 @@ const BROWSE_ICON_SCALE = { XS: 0.5, S: 0.75, M: 1, L: 1.6, XL: 2.5, '2XL': 4 }[
 
 /**
  * How many steps of Browse's "Bigger thumbnails" button the map of Find's
- * results is shot at: none, so the map is at its fit. That map has one bin
- * level, so the saved size cannot coarsen it the way it does the whole pile's;
- * the button draws the same bins bigger instead, by zooming in, and one step
- * put the photos at the map's edges out of the frame. The fit
+ * results is shot at: none, so the map is at its fit. The saved size already
+ * draws its two dozen photos big, a photo or two a tile; the button draws the
+ * same bins bigger still, by zooming in, and one step put the photos at the
+ * map's edges out of the frame. The fit
  * (`computeFitZoom` in `browse-canvas/view-transform.ts`) is as far out as the
  * canvas goes, and it holds every tile whole, the edge ones included, with 5%
  * to spare, so it is the one framing that shows all of Find's results, a
