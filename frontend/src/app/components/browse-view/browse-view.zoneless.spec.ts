@@ -8,6 +8,7 @@ import { By } from '@angular/platform-browser';
 
 import { BrowseViewComponent } from './browse-view.component';
 import { BrowseMinimapComponent } from '../browse-minimap/browse-minimap.component';
+import { BrowseCanvasComponent } from '../browse-canvas/browse-canvas.component';
 import { ProjectionApiService } from '../../services/projection-api.service';
 import { TileCacheService } from '../../services/tile-cache.service';
 import { ActiveContextService } from '../../services/active-context.service';
@@ -844,6 +845,18 @@ describe('BrowseViewComponent (zoneless canary)', () => {
       expect(BrowseViewComponent.ICON_SIZES[component.hexScaleIndex()]).toBe('XL');
       // The meta already in hand was applied; it was not asked for again.
       expect(metas.length).toBe(1);
+    });
+
+    it('hands the saved size to the canvas itself, not only to the view (#5742)', async () => {
+      await settleZoneless(fixture);
+      answer(0, ready);
+      await settleZoneless(fixture);
+      settingsValue.set({ browse_icon_size: { audio: 'XL' } } as unknown as AppSettings);
+      await settleZoneless(fixture);
+      const canvas = fixture.debugElement.query(By.directive(BrowseCanvasComponent))
+        .componentInstance as unknown as { targetRadius: number };
+      // XL is 2.5x the default M radius (`HEX_SCALES`).
+      expect(canvas.targetRadius).toBe(BrowseCanvasComponent.DEFAULT_TARGET_RADIUS * 2.5);
     });
 
     it('opens as soon as the meta lands when the settings came first', async () => {

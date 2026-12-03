@@ -1173,15 +1173,19 @@ async function openedMap(page) {
 }
 
 /**
- * Where a projection-space point is on screen with the map at its fit.
+ * The map at its fit: the canvas's box and its zoom (CSS px per projection
+ * unit), and where a projection-space point lands on screen.
  *
  * The canvas draws no DOM for its tiles, so the harness works the
  * framing out the way the canvas does (`computeFitZoom` and `fitToData` in
  * `browse-canvas/view-transform.ts`): centred on the layout's bounds, at the
  * zoom that just holds them plus a margin of one tile and 5%, with the tile
- * layer picked for the run's thumbnail size (`BROWSE_ICON_SIZE`).
+ * layer picked for the run's thumbnail size (`BROWSE_ICON_SIZE`). Any error
+ * here grows with every notch the frames zoom in by, so the canvas has to be
+ * framed at that size too: until #5742 it opened at M whatever was saved, and
+ * the closest frame landed a third of the window off the books.
  */
-async function fitScreenPoint(page, meta, [px, py]) {
+async function fitView(page, meta) {
   const box = await page.locator('vt-browse-canvas .canvas-container').first().boundingBox();
   if (!box) throw new Error('no Browse canvas');
   const [xmin, ymin, xmax, ymax] = meta.bounds;
@@ -1197,23 +1201,30 @@ async function fitScreenPoint(page, meta, [px, py]) {
     const r = meta.base_radius / 2 ** level;
     zoom = Math.min(box.width / (dataW + 2 * (r + dataW * pad)), box.height / (dataH + 2 * (r + dataH * pad)));
   }
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   return {
-    x: box.x + box.width / 2 + (px - (xmin + xmax) / 2) * zoom,
-    y: box.y + box.height / 2 + (py - (ymin + ymax) / 2) * zoom,
-    centre: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    box,
+    zoom,
+    centre,
+    at: ([px, py]) => ({
+      x: centre.x + (px - (xmin + xmax) / 2) * zoom,
+      y: centre.y + (py - (ymin + ymax) / 2) * zoom,
+    }),
   };
 }
 
 /**
- * Where the zoomed frames close in on: the thickest knot of book photos.
+ * Where the zoomed frames close in on: the most book photos the closest frame
+ * can hold.
  *
  * Books are the deck's running example, so the zooms go where the books
  * landed. The canvas draws no DOM for its tiles and the API serves no photo's
  * place on the map, so `where-books.py` reads the layout the app saved into
- * the pile's container and works out the spot.
+ * the pile's container and works out the spot, counting books within
+ * *radius* (projection units) of it.
  */
-function booksSpot(pklPath) {
-  const out = execFileSync('python', [join(FIGS, 'src', 'where-books.py'), pklPath], {
+function booksSpot(pklPath, radius) {
+  const out = execFileSync('python', [join(FIGS, 'src', 'where-books.py'), pklPath, String(radius)], {
     cwd: REPO,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -1315,9 +1326,12 @@ async function shootBrowse(page) {
   // the books' spot where it was at the fit; a drag then brings it to the
   // centre, about which the second zoom's notches close in.
   const meta = await app.api('/api/projection/meta', { dataset: pile.id });
-  const spot = booksSpot(app.named(await app.datasets(), BROWSE_DATASET).pkl_path);
+  const fit = await fitView(page, meta);
+  // Half the closest frame's shorter side, in projection units: a notch is √2.
+  const reach = Math.min(fit.box.width, fit.box.height) / 2 / (fit.zoom * Math.SQRT2 ** BROWSE_ZOOM_NOTCHES[1]);
+  const spot = booksSpot(app.named(await app.datasets(), BROWSE_DATASET).pkl_path, reach);
   log(`browse: closing in on ${spot.books} book photos at (${spot.x.toFixed(2)}, ${spot.y.toFixed(2)})`);
-  const at = await fitScreenPoint(page, meta, [spot.x, spot.y]);
+  const at = { ...fit.at([spot.x, spot.y]), centre: fit.centre };
   await page.mouse.move(at.x, at.y);
   for (let i = 0; i < BROWSE_ZOOM_NOTCHES[0]; i++) {
     await page.mouse.wheel(0, -100);

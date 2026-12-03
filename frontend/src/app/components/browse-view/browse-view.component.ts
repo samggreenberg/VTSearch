@@ -642,6 +642,16 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
       }
       if (settings || settingsErrored) this.maybeStartInitialLoad();
     });
+    // The canvas mounts only once the settings are in (the `ready` gate), so the
+    // seeding call in `applyBrowsePrefsForMediaType` has always run before it
+    // and found no canvas: the saved size never reached the map, which opened
+    // at the default M whatever was saved (#5742). Seed each canvas as it
+    // mounts. Only the query is tracked; a size change on a mounted canvas
+    // still goes through those two calls.
+    effect(() => {
+      const canvas = this.canvas();
+      if (canvas) untracked(() => canvas.setThumbnailRadius(this.thumbnailRadius, false));
+    });
     effect(() => {
       const loading = this.thumbsLoading();
       untracked(() => this.syncThumbBar(loading));

@@ -36,6 +36,10 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
+  Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the
+  default M. It now opens at the saved size.
+
 - **A long name no longer pushes the Dashboard's actions off the grid** (issue #5731). A dataset or detector whose
   name (or readers list, or AutoFind verdict) was wider than the room left could stretch its table past the panel,
   hiding the trash and ⋯ buttons with no scrollbar to reach them, until a column was resized by hand. That text now
