@@ -20,9 +20,9 @@ import { Injectable, OnDestroy } from '@angular/core';
  * flight. A cacheable route makes all of that the browser's job.
  *
  * **What it is scoped to.** A warm is keyed by the exact URL string, which
- * `ActiveContextService.mediaUrl()` builds with `dataset_id` / `detector_id` /
- * `variant` in the query, so the cache entry it fills is the one the viewer
- * reads for that item of that dataset, and no other.
+ * `ActiveContextService.mediaUrl()` builds with `dataset_id` / `variant` in the
+ * query, so the cache entry it fills is the one the viewer reads for that item
+ * of that dataset, and no other.
  *
  * **What is left here** is choosing what to fetch and when: the review flows
  * hand over their prediction of the next items, this fetches them one at a
