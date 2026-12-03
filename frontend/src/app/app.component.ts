@@ -122,8 +122,12 @@ export class AppComponent {
   achievementsClosing = false;
   helpClosing = false;
   // Written from the router-events subscribe (async); template-bound.
-  readonly isOnLabelView = signal(false);
-  private readonly isOnBrowseView = signal(false);
+  /** True off the Dashboard: on Train (`/label`), Tune, Browse or People, the
+   *  views the top bar's Dashboard button (and the logo) lead back from. */
+  readonly isOffDashboard = signal(false);
+  /** True on a view that shows a dataset alone (Browse, People), with no use
+   *  for the active detector. */
+  private readonly isOnDatasetView = signal(false);
   readonly settingsViewTab = signal('');
   /** The rail tab, and whether the importer is up, that a
    *  `SettingsPanelService` request opens Settings with (#5344). */
@@ -139,7 +143,7 @@ export class AppComponent {
    *  the registry lands (the case that matters on a cold deep-link, where
    *  the ids resolve to entries only after the fetch returns). */
   readonly showIncompatibleExplainer = computed(() => {
-    if (!this.isOnLabelView() || this.isOnBrowseView()) return false;
+    if (!this.isOffDashboard() || this.isOnDatasetView()) return false;
     return !isPairCompatible(this.activeDataset.dataset(), this.activeDetector.detector());
   });
 
@@ -203,14 +207,11 @@ export class AppComponent {
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe((e) => {
-        const onBrowse = e.urlAfterRedirects.startsWith('/browse');
-        this.isOnBrowseView.set(onBrowse);
-        this.isOnLabelView.set(
-          e.urlAfterRedirects.startsWith('/label') ||
-            e.urlAfterRedirects.startsWith('/tune') ||
-            onBrowse,
-        );
-        this.logView(e.urlAfterRedirects);
+        const url = e.urlAfterRedirects;
+        const onDatasetView = url.startsWith('/browse') || url.startsWith('/people');
+        this.isOnDatasetView.set(onDatasetView);
+        this.isOffDashboard.set(url.startsWith('/label') || url.startsWith('/tune') || onDatasetView);
+        this.logView(url);
       });
 
     this.newThingFlows.importer$.subscribe((state) => {
@@ -353,7 +354,7 @@ export class AppComponent {
   }
 
   onDashboard(): void {
-    if (!this.isOnLabelView()) return;
+    if (!this.isOffDashboard()) return;
     this.menuOpen = false;
     this.router.navigate(['/dashboard']);
   }
@@ -444,8 +445,8 @@ export class AppComponent {
   }
 
   private inferMediaType(): string {
-    // From labeling view: use the media type of loaded medias
-    if (this.isOnLabelView()) {
+    // Off the Dashboard: use the media type of loaded medias
+    if (this.isOffDashboard()) {
       const medias = this.mediaState.mediasSignal();
       if (medias.length > 0) {
         return medias[0].media_type;

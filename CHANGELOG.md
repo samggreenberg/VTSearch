@@ -36,6 +36,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **People's top bar leads back to the Dashboard and keeps to its dataset** (issue #5739). On the People view the
+  top bar's **Dashboard** button was greyed out as "Already at the Dashboard", and its dataset pulldown still switched
+  datasets: a pick changed the active dataset in place while People went on listing the one it opened on, so its face
+  pictures were asked of the wrong dataset. The button now works, and the pulldowns are fixed for as long as People
+  is open, as they are on Browse.
+
 - **A long name no longer pushes the Dashboard's actions off the grid** (issue #5731). A dataset or detector whose
   name (or readers list, or AutoFind verdict) was wider than the room left could stretch its table past the panel,
   hiding the trash and ⋯ buttons with no scrollbar to reach them, until a column was resized by hand. That text now
