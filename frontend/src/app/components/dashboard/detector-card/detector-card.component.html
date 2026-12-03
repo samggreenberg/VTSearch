@@ -21,7 +21,7 @@
     />
   } @else {
     <span class="name-cell">
-      {{ detector().name }}
+      <span class="cell-clamp">{{ detector().name }}</span>
       <!-- Detector sharing: a received copy, or one the user shares. Inside the
            existing tabs, beside the name (#5578). -->
       @if (linked) {
@@ -42,7 +42,7 @@
     <!-- An AutoFind detector ships unchecked, so the row says what a test
          measured it to ship: the newest verdict it keeps (#4526). -->
     @if (frozen) {
-      <span class="verdict-line" [class.verdict-line--stale]="verdict?.stale" [class.verdict-line--untested]="!verdict" [title]="verdictHint">{{ verdictText }}</span>
+      <span class="verdict-line cell-clamp" [class.verdict-line--stale]="verdict?.stale" [class.verdict-line--untested]="!verdict" [title]="verdictHint">{{ verdictText }}</span>
     }
     <!-- Auto-export (#4913) needs a value this detector doesn't have yet. -->
     @if (autoExportMissing.length) {
@@ -108,7 +108,7 @@
         <td>{{ detector().created_by || '-' }}</td>
       }
       @case ('readers') {
-        <td [title]="(detector().readers || []).join(', ')">{{ (detector().readers || []).length ? (detector().readers || []).join(', ') : '-' }}</td>
+        <td [title]="(detector().readers || []).join(', ')"><span class="cell-clamp">{{ (detector().readers || []).length ? (detector().readers || []).join(', ') : '-' }}</span></td>
       }
     }
   }

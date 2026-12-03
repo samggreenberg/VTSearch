@@ -6,7 +6,9 @@ import { provideZoneless } from '../../../../testing/zoneless-testbed';
 import { provideHttpTesting } from '../../../../testing/test-providers';
 import { settleZoneless } from '../../../../testing/settle-resource';
 import { ConverterInfo, MediaTypeInfo } from '../../../../models/api.models';
-import { OutputDraft, buildOutputDrafts, demoOutputDrafts, tickCategory } from '../pickers/shared/multi-output.util';
+import { OutputDraft, buildOutputDrafts, demoOutputDrafts, tickCategory, tickDetectedCategories } from '../pickers/shared/multi-output.util';
+import { ImportDefaultsService } from '../pickers/shared/import-defaults.service';
+import { vi } from 'vitest';
 
 describe('MultiOutputConfigComponent', () => {
   let component: MultiOutputConfigComponent;
@@ -196,6 +198,68 @@ describe('MultiOutputConfigComponent', () => {
     expect(counts).toEqual(['', '1 file', '', '3 files']);
     expect(component.rowTitle(drafts[1])).toContain('converted to Image');
     expect(component.rowTitle(drafts[2])).toContain('converters');
+  });
+
+  describe('a category another row takes in is not also ticked by the scan (#5747)', () => {
+    const scan = {
+      sample_size: 5,
+      counts_by_type: { image: 3, document: 2 },
+      extensions: {},
+      dominant: 'image',
+      truncated: false,
+    };
+    const pdfRow = { source_type: 'document', converter: 'document2image', params: {} };
+    const ticked = () => drafts.filter((d) => d.checked).map((d) => d.category);
+    const image = () => drafts.find((d) => d.category === 'image')!;
+    const document = () => drafts.find((d) => d.category === 'document')!;
+
+    /** The picker's state right after the scan: Image is the type the user
+     *  picked, Document is what the scan ticked. */
+    async function scanned(): Promise<void> {
+      fixture.componentRef.setInput('detection', scan);
+      fixture.componentRef.setInput('drafts', tickDetectedCategories(tickCategory(drafts, 'image'), scan, mediaTypes));
+      await settleZoneless(fixture);
+    }
+
+    it('unticks the scanned row once a ticked row takes its files in, and ticks it back after', async () => {
+      await scanned();
+      flushOptions('image');
+      await settleZoneless(fixture);
+      expect(ticked()).toEqual(['document', 'image']);
+
+      component.onSourceSpecsChange(image(), [...image().sourceSpecs, pdfRow]);
+      await settleZoneless(fixture);
+      expect(ticked()).toEqual(['image']);
+
+      component.onSourceSpecsChange(image(), image().sourceSpecs.filter((s) => !s.converter));
+      await settleZoneless(fixture);
+      expect(ticked()).toEqual(['document', 'image']);
+    });
+
+    it('include rows seeded from the Import Defaults count the same', async () => {
+      const defaults = TestBed.inject(ImportDefaultsService);
+      vi.spyOn(defaults, 'specsListWithDefaultsFor').mockReturnValue([
+        { source_type: 'image', converter: null, params: {} },
+        pdfRow,
+      ]);
+      await scanned();
+      flushOptions('image');
+      await settleZoneless(fixture);
+      expect(image().sourceSpecs).toContainEqual(pdfRow);
+      expect(ticked()).toEqual(['image']);
+    });
+
+    it('a row the user unticked stays unticked when nothing takes its files in any more', async () => {
+      await scanned();
+      flushOptions('image');
+      await settleZoneless(fixture);
+      component.toggle(document(), false);
+      await settleZoneless(fixture);
+      component.onSourceSpecsChange(image(), [...image().sourceSpecs, pdfRow]);
+      component.onSourceSpecsChange(image(), image().sourceSpecs.filter((s) => !s.converter));
+      await settleZoneless(fixture);
+      expect(ticked()).toEqual(['image']);
+    });
   });
 
   it('a clipper request names the row and its clippers; setClipper lands on that row', async () => {

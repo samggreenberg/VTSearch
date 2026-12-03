@@ -110,6 +110,7 @@ describe('ContextPulldownComponent', () => {
         provideRouter([
           { path: 'dashboard', component: DummyViewComponent },
           { path: 'browse/:datasetId', component: DummyViewComponent },
+          { path: 'people/:datasetId', component: DummyViewComponent },
           { path: 'tune/:datasetId/:detectorId', component: DummyViewComponent },
           { path: 'label/:datasetId/:detectorId', component: DummyViewComponent },
         ]),
@@ -470,7 +471,7 @@ describe('ContextPulldownComponent', () => {
     });
   });
 
-  describe('locked on browse / Tune views', () => {
+  describe('locked on Browse, People and Tune views', () => {
     it('is unlocked on the dashboard', async () => {
       await createPulldown('dataset');
       await router.navigate(['/dashboard']);
@@ -490,6 +491,27 @@ describe('ContextPulldownComponent', () => {
       await router.navigate(['/tune', 'd1', 'm1']);
       await settleZoneless(fixture);
       expect(component.locked).toBe(true);
+    });
+
+    // People shows the URL's dataset for the view's lifetime, as Browse does,
+    // so a pick there would flip the pair under it (#5739).
+    it('locks on the People view, still naming its dataset', async () => {
+      await createPulldown('dataset');
+      activeContext.setIntent('d1', '');
+      setRegistry([makeDataset('d1', 'Faces'), makeDataset('d2', 'Other')]);
+      await router.navigate(['/people', 'd1']);
+      await settleZoneless(fixture);
+      expect(component.locked).toBe(true);
+      const trigger = (fixture.nativeElement as HTMLElement).querySelector('.pulldown-trigger') as HTMLButtonElement;
+      expect(trigger.disabled).toBe(true);
+      expect(trigger.title).toBe('Dataset is fixed here — return to the Dashboard to switch');
+      expect(component.activeName).toBe('Faces');
+
+      // No menu, so no row to pick: by click or by the keyboard shortcut.
+      component.openMenu();
+      pulldownControl.requestOpen('dataset');
+      TestBed.tick();
+      expect(component.open).toBe(false);
     });
 
     it('stays unlocked on the label / train view', async () => {

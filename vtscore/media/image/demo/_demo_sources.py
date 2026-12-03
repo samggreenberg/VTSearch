@@ -18,8 +18,6 @@ from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 from vtscore.config import DATA_DIR
-from vtscore.media._toponymy_demo import SOURCE_ID as _TOPONYMY_SOURCE_ID
-from vtscore.media._toponymy_demo import TAXONOMY as _TOPONYMY_TAXONOMY
 from vtscore.media.base import DemoDataset, demo_slice, demo_slice_by_category
 from vtscore.media.image.demo._demo_categories import (
     CELEBRITY_TOGETHER_CATEGORIES,
@@ -122,19 +120,6 @@ def build_demo_datasets() -> list[DemoDataset]:
         return round(len(CELEBRITY_TOGETHER_CATEGORIES) * per_person * CELEBRITY_TOGETHER_PHOTO_KB / 1000)
 
     return [
-        DemoDataset(
-            id="synthetic_world_image",
-            label="Synthetic World Map (signposts demo)",
-            description=(
-                "Pre-baked 4-level toponymy (Continent → Country → State → City) "
-                "with cheating ground-truth signposts — no download, loads instantly."
-            ),
-            categories=list(_TOPONYMY_TAXONOMY.keys()),
-            source=_TOPONYMY_SOURCE_ID,
-            items_per_category=0,
-            download_size_mb=0,
-            requires_download=False,
-        ),
         DemoDataset(
             id="caltech101_s",
             label="Caltech-101 (S)",
@@ -1297,86 +1282,6 @@ def _ensure_image_embedder_loaded(embedder, on_progress) -> None:
             embedder.load_models()
 
 
-_SYNTH_TILE_PX = 96
-
-
-def _synthetic_tile_png(item, serial: int) -> bytes:
-    """Render a synthetic place as a small solid-colour PNG tile.
-
-    Hue is a continent family (four quadrants of the wheel), lightness/saturation
-    drift with the leaf-city index, so sibling cities read as shades of one
-    regional colour while continents stay clearly distinct on the map.
-
-    *serial* (the item's position in the demo) is written into the blue channel
-    of the bottom row's first pixels, one level per set bit of its
-    :func:`~vtscore.media._toponymy_demo.serial_mark`, so every tile in a city
-    keeps the city's colour but has bytes of its own (#5515).
-    """
-    import colorsys  # noqa: PLC0415
-    import io  # noqa: PLC0415
-
-    import numpy as np  # noqa: PLC0415
-    from PIL import Image  # noqa: PLC0415
-
-    from vtscore.media._toponymy_demo import serial_mark, total_cities  # noqa: PLC0415
-
-    n_cities = total_cities()
-    hue = (item.continent_index / 4.0 + (item.city_index / max(1, n_cities)) * 0.08) % 1.0
-    sat = 0.45 + 0.4 * ((item.city_index % 9) / 8.0)
-    val = 0.55 + 0.35 * ((item.city_index % 5) / 4.0)
-    r, g, b = (int(round(c * 255)) for c in colorsys.hsv_to_rgb(hue, sat, val))
-    pixels = np.empty((_SYNTH_TILE_PX, _SYNTH_TILE_PX, 3), dtype=np.uint8)
-    pixels[:, :] = (r, g, b)
-    mark = serial_mark(serial)
-    # ``val`` tops out at 0.9, so no channel exceeds 230 and the +1 cannot wrap.
-    pixels[-1, : len(mark), 2] = b + mark
-    buf = io.BytesIO()
-    Image.fromarray(pixels).save(buf, format="PNG")
-    return buf.getvalue()
-
-
-def _load_synthetic_toponymy(clips, embedder, on_progress, demo_origin) -> None:
-    """Populate *clips* with the synthetic world-map demo (no model, no download).
-
-    Image sibling of the audio synthetic demo: each leaf city is a solid colour
-    tile tagged with its ``Continent/Country/State/City`` path and a pre-baked
-    hierarchical embedding, so browsing lights up the ground-truth signpost
-    layer straight from those paths.  See :mod:`vtscore.media._toponymy_demo`.
-    """
-
-    from vtscore.media._toponymy_demo import baked_dim, generate_items  # noqa: PLC0415
-    from vtscore.media.image.thumbnail import make_image_thumbnail  # noqa: PLC0415
-
-    # Bake at the load's embedder's declared width, so the vectors fit the slot
-    # they are filed under whichever embedder was picked (#5508).  768 is
-    # SigLIP's width, for an embedder that declares none.
-    emb_name = embedder.name if embedder is not None else "siglip"
-    items = generate_items(dim=baked_dim(emb_name, fallback=768))
-    total = len(items)
-    on_progress("loading", f"Generating {total} synthetic tiles…", 0, total)
-
-    clip_id = 1
-    for i, item in enumerate(items):
-        png_bytes = _synthetic_tile_png(item, serial=i)
-        thumb = make_image_thumbnail(png_bytes)
-        filename = f"{item.category}/tile{i:04d}.png"
-        clips[clip_id] = _emit_image_clip(
-            clip_id,
-            embedder_name=emb_name,
-            embeddings={emb_name: item.embedding},
-            image_bytes=png_bytes,
-            filename=filename,
-            category=item.category,
-            width=_SYNTH_TILE_PX,
-            height=_SYNTH_TILE_PX,
-            demo_origin=demo_origin,
-            thumbnail_bytes=thumb[0] if thumb is not None else None,
-        )
-        clip_id += 1
-        if (i + 1) % 100 == 0:
-            on_progress("loading", f"Generating synthetic tiles… ({i + 1}/{total})", i + 1, total)
-
-
 def _normalize_regions(pixel_regions, width, height) -> list:
     """Convert ``(x, y, w, h, label)`` pixel boxes to normalized region dicts.
 
@@ -1693,11 +1598,6 @@ def load_demo_source(
 
     demo_origin: dict = {"importer": "demo", "params": {}}
     slice_args = (slice_start, slice_end, slice_frac_start, slice_frac_end)
-
-    # Synthetic signposts demo: generated in-memory, no download, no model.
-    if source == _TOPONYMY_SOURCE_ID:
-        _load_synthetic_toponymy(clips, embedder, on_progress, demo_origin)
-        return None
 
     # The folder-per-class sources share one collector that needs the source id
     # to pick its downloader; everything else is a straight table lookup.  An

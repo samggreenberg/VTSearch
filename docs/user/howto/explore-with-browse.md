@@ -32,16 +32,16 @@ Drag the map to move around it, and scroll to zoom. The buttons at the top
 right of the map:
 
 1. **Zoom in**, **Zoom to fit** and **Zoom out**.
-2. **Signposts** puts names over the regions of the map: broad names when you
-   are zoomed out, finer ones as you zoom in. A name in italics with a `~`
-   in front covers a region too mixed for one name to describe; read it as a
-   direction rather than a label.
-3. **Smaller thumbnails** and **Bigger thumbnails**.
+2. **Smaller thumbnails** and **Bigger thumbnails**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/browse-toolbar.dark.webp" />
-  <img src="../assets/browse-toolbar.light.webp" alt="Step 2: (1) the zoom buttons, (2) Signposts, (3) thumbnail size" width="720" />
+  <img src="../assets/browse-toolbar.light.webp" alt="Step 2: (1) the zoom buttons, (2) thumbnail size" width="720" />
 </picture>
+
+A map of sounds or texts can also carry **Signposts**, names over its regions
+(see [Signposts: named regions](../USER_GUIDE.md#signposts-named-regions));
+a map of pictures has none.
 
 Each tile gathers the pictures that landed in that part of the map, and its
 colour says how many; the **legend** on the right reads the colours off, and

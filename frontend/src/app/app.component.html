@@ -58,26 +58,26 @@
     </nav>
     <button
       class="logo-btn"
-      [class.disabled]="!isOnLabelView()"
+      [class.disabled]="!isOffDashboard()"
       data-metric="logoDashboard"
       (click)="onDashboard()"
-      [title]="isOnLabelView() ? 'Go to the Dashboard to manage datasets and detectors' : 'Already at the Dashboard'"
+      [title]="isOffDashboard() ? 'Go to the Dashboard to manage datasets and detectors' : 'Already at the Dashboard'"
     >
       <img src="logo.png" alt="VTSearch logo" class="header-logo">
     </button>
     <button
       #dashboardBtn
       class="top-bar-btn"
-      [class.disabled]="!isOnLabelView()"
-      [disabled]="!isOnLabelView()"
+      [class.disabled]="!isOffDashboard()"
+      [disabled]="!isOffDashboard()"
       data-metric="dashboardButton"
       (click)="onDashboard()"
-      [title]="isOnLabelView() ? 'Return to the Dashboard to manage datasets and detectors' : 'Already at the Dashboard'"
+      [title]="isOffDashboard() ? 'Return to the Dashboard to manage datasets and detectors' : 'Already at the Dashboard'"
     >Dashboard</button>
     <!-- Toasty's hand-off when Autopilot finishes training (#4680), under the
          button it suggests. Any further vote drops it (AutopilotStateService),
          and so does leaving the Train view (#5354). -->
-    @if (isOnLabelView()) {
+    @if (isOffDashboard()) {
       @if (autopilotHandoff(); as handoff) {
         @if (handoff.kind === 'all-labeled') {
           <vt-toasty-hint hintId="all-labeled" [anchor]="dashboardBtn" reach="right">

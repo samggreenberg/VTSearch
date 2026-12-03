@@ -57,6 +57,7 @@ import {
 import { iconSizeToGoalWidth, snapPanelWidthToGridColumns } from '../../utils/grid-icon-size';
 import { lineBalanceFrom } from '../../utils/line-balance';
 import { testLineState } from '../../utils/line-test';
+import type { LostPass } from '../../utils/find-pass';
 import { quotaNote } from '../../utils/label-quota';
 import type { LabelQuota } from '../../generated/api-client/models/label-quota';
 import {
@@ -440,6 +441,15 @@ export class FindViewComponent implements OnInit, OnDestroy {
     // The next verdict opens the result pane again (see `rightCollapsed`).
     effect(() => {
       if (this.lineTest.phase() !== 'done') this.verdictFolded.set(false);
+    });
+
+    // The server dropped the Find pass the test needs (#5730): score again.
+    this.lineTest.passLost$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((lost) => this.onPassLost(lost));
+    // A test started on the new pass: a later loss is news again.
+    effect(() => {
+      if (this.lineTest.test()) this.rescoringLostPass = false;
     });
 
     // Warm the images the next votes will show while the user is looking at
@@ -1017,6 +1027,42 @@ export class FindViewComponent implements OnInit, OnDestroy {
     if (this.sortState.threshold == null || !this.sortState.sortOrder) return;
     if (this.lineTest.test() || this.lineTest.busy()) return;
     this.lineTest.start();
+  }
+
+  /**
+   * Set while Tune scores again because the server dropped its pass (#5730),
+   * until a test starts on the new one. A second loss in that window stops
+   * there, with the stage saying why and offering {@link onScoreAgain},
+   * rather than scoring round and round.
+   */
+  private rescoringLostPass = false;
+
+  /**
+   * The server no longer holds the Find pass the test was over (#5730): the
+   * detector was used on another dataset, which re-derives its votes there and
+   * drops this one's scores. Score again, as opening the view does, and say
+   * why; the test starts once the scores are back.
+   */
+  private onPassLost(lost: LostPass): void {
+    // A pass already on its way starts the test when it lands.
+    if (this.sortState.sortBusy || this.rescoringLostPass) return;
+    const detector = this.activeDetector.detectorName() || 'The detector';
+    this.toast.info({
+      message: 'Scoring again',
+      detail: lost.usedOn
+        ? `${detector} was used on "${lost.usedOn}" after Tune scored this dataset, which dropped its scores here. The test starts once they are back.`
+        : `${detector}'s scores on this dataset are gone. The test starts once they are back.`,
+      dedupKey: 'tune-pass-lost',
+    });
+    this.onScoreAgain();
+  }
+
+  /** Score the dataset again and start the test on the new pass: the stage's way out once a pass is lost twice. */
+  onScoreAgain(): void {
+    if (this.sortState.sortBusy) return;
+    this.rescoringLostPass = true;
+    this.lineTest.clear();
+    this.runFindLabel();
   }
 
   /** Test the line as it stands now: the balance moved it since the last test. */

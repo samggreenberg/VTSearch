@@ -11,9 +11,11 @@ literal, so the *display* can be evaluated hands-on before the real naming
 pipeline exists.
 
 This module is media-type-agnostic: it produces the taxonomy, the per-item
-category paths, and the synthetic vectors.  The audio and image media types
-wrap each item in their own media bytes (a tone / a colour tile) and thumbnail,
-each folding in the item's :func:`serial_mark` so no two items share bytes.
+category paths, and the synthetic vectors.  The audio media type wraps each
+item in its own media bytes (a tone) and thumbnail, folding in the item's
+:func:`serial_mark` so no two items share bytes.  It is the only demo left: the
+image twin (colour tiles) went when image signposts were switched off (#5741),
+since a map without signs is all it would have shown.
 Library tier: numpy + stdlib only, plus one lazy read of the embedder
 registry's declared widths (:func:`baked_dim`).
 """
@@ -24,7 +26,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-#: The demo ``source`` id both media types dispatch on in ``load_demo_source``.
+#: The demo ``source`` id the audio media type dispatches on in ``load_demo_source``.
 SOURCE_ID = "synthetic_toponymy"
 
 #: Continent → Country → State → City.  Real-ish place names so the map reads
@@ -129,9 +131,9 @@ class ToponymyItem:
     #: L2-normalised synthetic embedding (dim chosen by the caller).
     embedding: np.ndarray
     #: 0-based index of the leaf city among all cities, for deterministic
-    #: per-city media rendering (a tone frequency / a fill colour).
+    #: per-city media rendering (a tone frequency).
     city_index: int
-    #: 0-based index of the continent, for a coarse colour/tone family.
+    #: 0-based index of the continent, for a coarse tone family.
     continent_index: int
 
 
@@ -226,12 +228,12 @@ SERIAL_MARK_BITS = 32
 def serial_mark(serial: int) -> np.ndarray:
     """The binary digits of an item's *serial*, least significant first.
 
-    Every item in a city renders from the same colour or pitch, so without a
-    per-item difference all of a city's media carry identical bytes and the
-    load's exact-duplicate stage folds them into one (#5515).  Each renderer
-    therefore nudges :data:`SERIAL_MARK_BITS` of its pixels or samples by one
-    level wherever this mark has a 1: two items with different serials differ
-    in at least one byte, and nobody can see or hear a change of one level.
+    Every item in a city renders from the same pitch, so without a per-item
+    difference all of a city's media carry identical bytes and the load's
+    exact-duplicate stage folds them into one (#5515).  The renderer therefore
+    nudges :data:`SERIAL_MARK_BITS` of its samples by one level wherever this
+    mark has a 1: two items with different serials differ in at least one
+    byte, and nobody can hear a change of one level.
 
     Returns an ``int16`` array of 0s and 1s, of length :data:`SERIAL_MARK_BITS`.
     """

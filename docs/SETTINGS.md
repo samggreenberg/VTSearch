@@ -169,9 +169,10 @@ through their CLI flag or environment variable.
   recompute rather than serving a layout fit under the old params. Clamped to
   `[2, 200]` and `[0.0, 0.99]`.
 - `browse_signpost_vocab`: per-media-type zero-shot tag vocabulary used to name
-  map regions in Tags mode, replacing the built-in AudioSet-527 /
-  OpenImages-600 lists — the hook for a domain-specific taxonomy (bird species,
-  machine faults, product categories). Server-tier and read-only over the API,
+  map regions in Tags mode, replacing the built-in AudioSet-527 list — the hook
+  for a domain-specific taxonomy (bird species, machine faults, product
+  categories). An `image` entry is stored but unused: image maps carry no
+  signposts (#5741). Server-tier and read-only over the API,
   since every user of an instance should read the same region names. Normalized
   on write (trimmed, de-duplicated, capped at 2000 terms); a media type with an
   empty or absent list falls back to the shipped vocabulary. Takes effect on the

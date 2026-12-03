@@ -546,16 +546,16 @@ The **Vision** figures (`figs/ui-vision-*.webp`, section VII, the `browse` group
 come after the session and use its detector, on a third pile:
 `photos-all`, all of val2017 that `photos-train` does not hold (about 4,700
 photographs, `coco_fixture.WHOLE`), because a map of `photos-prod`'s 240 is a
-dozen tiles under two layers of signposts. Find runs over it from the
-Dashboard; its results dialog and the map its Browse button opens are the first
-slide, and the pile's own map at its fit and two zooms in on the books
-(`bookSign`) the second. The pile is imported with its map built at ingest
-(Build Browse map now), which saves each photo's tags beside the map, and that
-is what `figs/src/make-signpost-figs.py` draws What's in a Name from once the
-shots are taken. The group always puts its own fixed, named votes on the
-detector through the API (`BROWSE_STAGED_VOTES`), after a session's as well, so
-Find returns the same photos whether the group is shot alone or in a full run
-(#5634); none of its slides shows voting. Embedding the pile takes about a
+dozen tiles. Find runs over it from the Dashboard; its results dialog and the
+map its Browse button opens are the first slide, and the pile's own map at its
+fit and two zooms in on the books the second, centred where the closest frame
+holds the most book photos, which `figs/src/where-books.py` works out from the
+layout the app saved.
+The maps are unlettered, since image maps carry no signposts (#5741), and the
+photos are drawn at the XL thumbnail size (`BROWSE_ICON_SIZE`). The group
+always puts its own fixed, named votes on the detector through the API
+(`BROWSE_STAGED_VOTES`), after a session's as well, so Find returns the same
+photos whether the group is shot alone or in a full run (#5634); none of its slides shows voting. Embedding the pile takes about a
 quarter of an hour on CPU.
 
 The COCO download is idempotent, but the session is deliberately *not*: its

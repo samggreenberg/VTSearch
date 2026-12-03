@@ -51,6 +51,29 @@ describe('LineTestStageComponent (#4524)', () => {
     expect(el().querySelector('.stage-heading')!.textContent).toContain('Drawing picks');
   });
 
+  it('says the scores are gone, in the server words, and offers Score again (#5730)', async () => {
+    const scoreAgain = vi.fn();
+    fixture.componentInstance.scoreAgain.subscribe(scoreAgain);
+    const message =
+      'Nothing to test: the detector was used on "photos" after this dataset was scored, which dropped its scores here. Score the dataset again.';
+    session.start();
+    httpMock
+      .expectOne('/api/line-test/start')
+      .flush(
+        { code: 409, message, error_code: 'find_pass_missing', used_on: 'photos' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settleZoneless(fixture);
+
+    expect(el().querySelector('.stage-heading')!.textContent).toContain('The scores are gone');
+    expect(el().querySelector('.stage-body')!.textContent).toBe(message);
+    // Said once, not again as the generic error line.
+    expect(el().querySelector('.error-text')).toBeNull();
+    const button = Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Score again');
+    button!.click();
+    expect(scoreAgain).toHaveBeenCalledTimes(1);
+  });
+
   it('never shows a pick: the centre panel votes them, as everywhere else (#5502)', async () => {
     session.start();
     httpMock.expectOne('/api/line-test/start').flush(wireLineTest(wireTest({ picks: [51, 36, 41] })));

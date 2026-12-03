@@ -392,6 +392,14 @@ describe('SettingsModalComponent', () => {
     });
   });
 
+  it('offers no signpost controls on the Image tab, whose maps carry none (#5741)', async () => {
+    await flushInit();
+    expect(component.browseTabHasSignposts('image')).toBe(false);
+    expect(component.browseTabHasCaptioner('image')).toBe(false);
+    expect(component.browseTabHasSignposts('audio')).toBe(true);
+    expect(component.browseTabHasCaptioner('audio')).toBe(true);
+  });
+
   it('should default the Graphics pulldown to auto when the setting is unset', async () => {
     await flushInit();
     expect(component.browseGraphics).toBe('auto');

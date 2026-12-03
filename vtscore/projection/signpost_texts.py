@@ -41,6 +41,14 @@ opt into a **generative captioner** (image VLM / audio captioner; see
 ``browse_signpost_captioner`` setting: :func:`provider_for` then returns the
 captioner wrapped in a :class:`FallbackTextProvider` over the tag provider, so
 a missing model or an undecodable item quietly degrades to tags.
+
+**Images are switched off** (#5741): their signs read poorly, and the
+vocabulary embed + Toponymy fit was the slowest part of opening Browse on an
+image dataset.  :func:`signposts_enabled` answers ``False`` for them, so
+:func:`provider_for` returns ``None`` and no image map is lettered — by this
+pipeline, by the generative captioner, or from ground-truth categories (see
+:mod:`vtscore.projection.signpost_serve`).  The image providers above stay
+registered, so reviving them is a one-line edit to :data:`_SIGNPOSTS_OFF`.
 """
 
 from __future__ import annotations
@@ -395,6 +403,25 @@ def _custom_vocab(media_type: str) -> tuple[str, ...]:
         return ()
 
 
+#: Media types whose Browse maps are never lettered, whatever is registered for
+#: them.  Images are off (#5741): their zero-shot tag signs named regions
+#: poorly, and preparing them (embedding the tag vocabulary, tagging every
+#: item, the Toponymy fit) was the slowest step of opening Browse on an image
+#: dataset.  The image providers stay registered so that reviving image signs
+#: is a matter of removing the entry here.
+_SIGNPOSTS_OFF: frozenset[str] = frozenset({"image"})
+
+
+def signposts_enabled(media_type: str) -> bool:
+    """Whether a Browse map of *media_type* items may carry signposts at all.
+
+    ``False`` vetoes every source of signs for the type: the text providers and
+    captioners (:func:`provider_for` answers ``None``), signs persisted by an
+    earlier build, and the ground-truth signs derived from category paths.
+    """
+    return media_type not in _SIGNPOSTS_OFF
+
+
 def provider_for(media_type: str) -> SignpostTextProvider | None:
     """The active provider for *media_type*, or ``None`` (no signposts).
 
@@ -406,7 +433,12 @@ def provider_for(media_type: str) -> SignpostTextProvider | None:
     An operator-configured tag vocabulary (``browse_signpost_vocab``) replaces
     the built-in one on the tag provider, whether it serves directly (Tags mode)
     or as the captioner's fallback.
+
+    ``None`` for a media type whose signposts are switched off
+    (:func:`signposts_enabled`), even one with providers registered.
     """
+    if not signposts_enabled(media_type):
+        return None
     base = _PROVIDERS.get(media_type)
     terms = _custom_vocab(media_type)
     if terms and isinstance(base, ZeroShotTagProvider):
@@ -622,5 +654,6 @@ __all__ = [
     "register_signpost_captioner",
     "register_signpost_text_provider",
     "signpost_metadata_entry",
+    "signposts_enabled",
     "texts_signature",
 ]

@@ -168,26 +168,31 @@ export class ActiveContextService {
   }
 
   /**
-   * Build a media URL with context query params so browser-native requests
-   * (`<img src>`, `<audio src>`, `<video src>`) resolve the correct dataset.
+   * Build a media URL with a `dataset_id` query param so browser-native
+   * requests (`<img src>`, `<audio src>`, `<video src>`, a bare `fetch`)
+   * resolve the correct dataset.
    *
-   * Uses the *active* pair so the id matches what the backend has
+   * Uses the *active* dataset so the id matches what the backend has
    * loaded; falling back to intent would point at an in-flight,
    * not-yet-resolved id.
    *
    * Angular HttpClient requests use the interceptor to send headers, but
    * native element `src` attributes bypass it entirely.
    *
+   * **It never names the detector.** No media route reads one, and a URL
+   * outlives the pair it was built under: the browser can send it seconds
+   * after a switch (Browse's thumbnail batches queue behind a slow link and
+   * are never aborted; an `<img>` loads when it is laid out). One that named
+   * the detector with the old dataset made the backend re-derive the
+   * detector's votes there (`ensure_votes_match_active_dataset`), throwing
+   * away the Tune pass just scored on the new one (#5737).
+   *
    * `extra` adds route-specific query params (e.g. `{ variant: 'original' }`
    * for the pre-clean payload of a cleaned item). Entries with an empty value
    * are skipped, so callers can pass a signal's value without branching.
    */
   mediaUrl(path: string, extra?: Record<string, string>): string {
-    return withQuery(path, {
-      dataset_id: this.datasetIdSubject.value,
-      detector_id: this.modelIdSubject.value,
-      ...extra,
-    });
+    return this.mediaUrlIn(this.datasetIdSubject.value, path, extra);
   }
 
   /**
@@ -195,11 +200,11 @@ export class ActiveContextService {
    * dataset: Show in photo (#4750) shows a face crop's photo out of the
    * Image dataset its import produced, with the Face pair still active.
    *
-   * It names the dataset alone, never the active detector. The backend
-   * rehydrates a detector's votes whenever a request pairs it with a dataset
-   * other than the one they were derived for
-   * (`ensure_votes_match_active_dataset`), so a photo request carrying the
-   * face detector's id would throw away the face session's votes. The
+   * It names the dataset alone, never the active detector, as
+   * {@link mediaUrl} does. The backend rehydrates a detector's votes whenever
+   * a request pairs it with a dataset other than the one they were derived
+   * for (`ensure_votes_match_active_dataset`), so a photo request carrying
+   * the face detector's id would throw away the face session's votes. The
    * `HttpClient` counterpart is `DATASET_OVERRIDE`.
    */
   mediaUrlIn(datasetId: string, path: string, extra?: Record<string, string>): string {

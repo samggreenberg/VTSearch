@@ -149,6 +149,15 @@ describe('DetectorCardComponent', () => {
     expect(component.delete.emit).toHaveBeenCalled();
   });
 
+  // #5740: not `load`, which Angular would also bind as a native DOM listener.
+  it('emits loadDetector from the Load button of an unloaded detector', async () => {
+    fixture.componentRef.setInput('detector', { ...mockDetector, detector_loaded: false });
+    await settleZoneless(fixture);
+    vi.spyOn(component.loadDetector, 'emit');
+    (fixture.nativeElement.querySelector('.load-btn') as HTMLElement).click();
+    expect(component.loadDetector.emit).toHaveBeenCalled();
+  });
+
   it('should drop the inline Delete verb from the overflow menu but keep Browse', async () => {
     const el = fixture.nativeElement as HTMLElement;
     (el.querySelector('.overflow-btn') as HTMLElement).click();
@@ -326,6 +335,19 @@ describe('DetectorCardComponent', () => {
 
   it('shows no verdict line on a draft', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.verdict-line')).toBeNull();
+  });
+
+  // A `nowrap` cell's narrowest width is its whole text, so a long name,
+  // verdict or readers list once pushed the table past its container and cut
+  // the Actions column off (#5731). `.cell-clamp` lets them give way instead;
+  // jsdom has no layout, so this pins the wiring and the browser check stays manual.
+  it('lets the name, the verdict line and the readers list give way to the other columns (#5731)', async () => {
+    fixture.componentRef.setInput('detector', { ...mockDetector, autofind: true, readers: ['alice', 'bob'] });
+    fixture.componentRef.setInput('columnOrder', ['media_type', 'readers']);
+    await settleZoneless(fixture);
+
+    const clamped = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.cell-clamp'));
+    expect(clamped.map((el) => el.textContent?.trim())).toEqual(['Test Detector', 'Untested', 'alice, bob']);
   });
 
   it('should format dates', () => {

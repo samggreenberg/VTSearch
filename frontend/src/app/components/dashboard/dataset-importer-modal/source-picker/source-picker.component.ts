@@ -261,7 +261,7 @@ export class SourcePickerComponent {
   /** Hover text for a Readiness badge: what the one- or two-word label means
    *  for loading the demo (the same wording as `docs/user/howto/load-a-demo.md`).
    *  Ready and Needs setup never say "downloaded": a demo that generates its
-   *  media locally (the Synthetic World Map ones) reaches both states with
+   *  media locally (the Synthetic World Map) reaches both states with
    *  nothing ever fetched (#5546). */
   statusBadgeTitle(status: string): string {
     if (status === 'ready') return 'Ready: already analysed, so it loads straight away';

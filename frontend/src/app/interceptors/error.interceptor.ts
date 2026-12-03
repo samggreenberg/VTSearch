@@ -11,6 +11,7 @@ import { CONNECTION_PROBE, ConnectionStateService } from '../services/connection
 import { DatasetStateService } from '../services/dataset-state.service';
 import { PairRecoveryService } from '../services/pair-recovery.service';
 import { ErrorContext, ToastService } from '../services/toast.service';
+import { FIND_PASS_MISSING } from '../utils/find-pass';
 
 /** The `error_code` of the 409 a received, read-only detector answers a change with. */
 const DETECTOR_READ_ONLY = 'detector_read_only';
@@ -63,6 +64,10 @@ export const SKIP_ERROR_TOAST = new HttpContextToken<boolean>(() => false);
  * A 409 `detector_read_only` (a change to a received detector that the UI's
  * own read-only gating did not stop) gets a toast of its own, with a Fork
  * action, instead of the generic error: the way out is a copy of one's own.
+ *
+ * A 409 `find_pass_missing` (Tune's test found its Find pass gone, #5730)
+ * raises none: the Tune view scores again on it and says why in a toast of
+ * its own.
  */
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const toast = inject(ToastService);
@@ -113,6 +118,11 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => err);
       }
       const parsed = parseErrorBody(err);
+      // Tune's test lost its Find pass (#5730): the view scores again, and
+      // says why, itself.
+      if (err.status === 409 && parsed.extra?.['error_code'] === FIND_PASS_MISSING) {
+        return throwError(() => err);
+      }
       if (err.status === 409 && parsed.extra?.['error_code'] === DETECTOR_READ_ONLY) {
         toastReadOnly(toast, injector, parsed);
         return throwError(() => err);

@@ -1145,12 +1145,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     });
   }
 
-  unloadDetector(model: DetectorRegistryEntry): void {
-    this.detectorsRegistryApi.unloadDetector(model.id).subscribe({
-      next: () => this.datasetState.refresh(),
-    });
-  }
-
   /** Open the read-only stats modal for a detector (labelset composition +
    *  provenance). Mirrors `showDatasetStats`. */
   showDetectorStats(model: DetectorRegistryEntry): void {

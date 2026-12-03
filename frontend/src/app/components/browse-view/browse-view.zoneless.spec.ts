@@ -8,6 +8,7 @@ import { By } from '@angular/platform-browser';
 
 import { BrowseViewComponent } from './browse-view.component';
 import { BrowseMinimapComponent } from '../browse-minimap/browse-minimap.component';
+import { BrowseCanvasComponent } from '../browse-canvas/browse-canvas.component';
 import { ProjectionApiService } from '../../services/projection-api.service';
 import { TileCacheService } from '../../services/tile-cache.service';
 import { ActiveContextService } from '../../services/active-context.service';
@@ -846,6 +847,18 @@ describe('BrowseViewComponent (zoneless canary)', () => {
       expect(metas.length).toBe(1);
     });
 
+    it('hands the saved size to the canvas itself, not only to the view (#5742)', async () => {
+      await settleZoneless(fixture);
+      answer(0, ready);
+      await settleZoneless(fixture);
+      settingsValue.set({ browse_icon_size: { audio: 'XL' } } as unknown as AppSettings);
+      await settleZoneless(fixture);
+      const canvas = fixture.debugElement.query(By.directive(BrowseCanvasComponent))
+        .componentInstance as unknown as { targetRadius: number };
+      // XL is 2.5x the default M radius (`HEX_SCALES`).
+      expect(canvas.targetRadius).toBe(BrowseCanvasComponent.DEFAULT_TARGET_RADIUS * 2.5);
+    });
+
     it('opens as soon as the meta lands when the settings came first', async () => {
       settingsValue.set({});
       await settleZoneless(fixture);
@@ -983,6 +996,52 @@ describe('BrowseViewComponent (zoneless canary)', () => {
       subsetHandoff = { datasetId: 'ds1', ids: [1, 2] };
       await openMapOf('face');
       expect(fixture.componentInstance.peopleOffered()).toBe(false);
+    });
+  });
+
+  // #5741: a map without signposts (every image map) shows no signpost
+  // toggle, rather than a disabled one saying none are available.
+  describe('the signpost toggle (#5741)', () => {
+    const ready = {
+      projection_id: 'p1',
+      bounds: [0, 0, 1, 1],
+      base_radius: 1,
+      tile_span: 1,
+      point_count: 12,
+      levels: [0],
+      status: 'ready',
+      media_type: 'audio',
+    } as unknown as ProjectionMeta;
+    const sign = { level: 0, x: 0.5, y: 0.5, text: 'birdsong', score: 1, source: 'keyphrase' };
+
+    async function openMap(meta: Partial<ProjectionMeta>, signs: unknown[]): Promise<HTMLElement> {
+      TestBed.inject(ProjectionApiService).getLabels = vi.fn(() =>
+        of({ status: 'ready', projection_id: 'p1', labels: signs }),
+      ) as unknown as ProjectionApiService['getLabels'];
+      await settleZoneless(fixture);
+      metaSubject.next({ ...ready, ...meta } as ProjectionMeta);
+      await settleZoneless(fixture);
+      expect(fixture.componentInstance.status()).toBe('ready');
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('is not shown on a map with no signposts', async () => {
+      const el = await openMap({ media_type: 'image', has_labels: false }, []);
+      expect(el.querySelector('.browse-signposts')).toBeNull();
+      expect(el.querySelector('[title="No signposts are available for this map"]')).toBeNull();
+    });
+
+    it('is shown, and toggles the signs, on a map that has them', async () => {
+      const el = await openMap({ has_labels: true }, [sign]);
+      const button = el.querySelector<HTMLButtonElement>('.browse-signposts button');
+      expect(button).not.toBeNull();
+      expect(button!.disabled).toBe(false);
+      expect(button!.title).toBe('Hide region signposts');
+
+      button!.click();
+      await settleZoneless(fixture);
+      expect(fixture.componentInstance.signposts()).toBe(false);
+      expect(button!.title).toBe('Show region signposts');
     });
   });
 

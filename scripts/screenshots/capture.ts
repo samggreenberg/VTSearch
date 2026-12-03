@@ -853,6 +853,25 @@ async function openSidePanels(): Promise<void> {
   });
 }
 
+/**
+ * The thumbnail size the Browse shots draw pictures at, as Browse's size
+ * pulldown names it. The default M left each drawing too small to make out in
+ * a guide page (owner, #5742), so the run sets a bigger one for pictures, as a
+ * user would. The slides' Vision frames use the same size (`BROWSE_ICON_SIZE`
+ * in `slides/figs/src/shoot-ui-figs.mjs`).
+ */
+const BROWSE_ICON_SIZE = 'XL';
+
+/** Draw Browse's pictures at {@link BROWSE_ICON_SIZE} for the run, keeping the other media types' sizes. */
+async function enlargeBrowseThumbnails(): Promise<void> {
+  const client = appClient(APP);
+  const settings = await client.api('/api/settings');
+  await client.api('/api/settings', {
+    method: 'PUT',
+    body: { browse_icon_size: { ...settings.browse_icon_size, image: BROWSE_ICON_SIZE } },
+  });
+}
+
 const firstLine = (e: any) => String(e?.message || e).split('\n')[0];
 const secs = (s: number) => `${s.toFixed(1)}s`;
 
@@ -860,6 +879,7 @@ async function main() {
   await mkdir(ASSETS, { recursive: true });
   await warnIfMotionForced();
   await openSidePanels();
+  await enlargeBrowseThumbnails();
   // Linux Chromium hints text as the machine's fontconfig says, and a hinted
   // glyph advances a whole pixel: the GRID's `hintstyle: slight` set every line
   // wider than the container's, which hints none (#5302).

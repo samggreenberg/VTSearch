@@ -20,6 +20,65 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-03
+
+### Changed
+
+- **Image maps open faster and carry no signposts** (issue #5741). Opening Browse on an image dataset used to sit on
+  "Step 3 of 3 · Preparing signpost vocabulary…" while it named the map's regions, and the names it found read poorly
+  (often there were none to show). Image maps now skip that step, so the build is two steps, and they are never
+  lettered, including from category paths or by the image captioner. The **Synthetic World Map (signposts demo)**
+  image demo is gone with them; its audio twin stays. Settings › **Browse Map** shows no signpost controls on its
+  Image tab, and on any map without signposts the toolbar no longer shows a greyed-out signpost button.
+
+- **A dataset that dropped items says so more quietly on the Dashboard** (issue #5732). Its row's Items count used
+  to carry an amber **N dropped** pill, which widened the column and stayed for the life of the dataset. The count
+  now turns red instead, and pointing at it says "782 items. Some dropped. Check Stats for more detail." The Stats
+  window's **Dropped items** row still lists each one.
+
+### Fixed
+
+- **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
+  Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the
+  default M. It now opens at the saved size.
+
+- **An image import that turns videos into frames no longer makes a video dataset too** (issue #5747). With
+  **Multi-Dataset** on, the folder scan ticked **Video** whenever it found videos, even when the Image row's *Include
+  media* already turned them into frames, so the import also built a video dataset of the same files, and with it
+  reached for a video model (over the network, if it was not cached). A kind another ticked row takes in is now left
+  unticked, and is ticked again if that row stops taking it in; a row you tick or untick yourself is left alone.
+  Separately, finishing an import now warms only the new dataset's model in the background, rather than every model
+  any dataset or detector uses, which on an offline server retried each missing download after every import.
+
+- **People's top bar leads back to the Dashboard and keeps to its dataset** (issue #5739). On the People view the
+  top bar's **Dashboard** button was greyed out as "Already at the Dashboard", and its dataset pulldown still switched
+  datasets: a pick changed the active dataset in place while People went on listing the one it opened on, so its face
+  pictures were asked of the wrong dataset. The button now works, and the pulldowns are fixed for as long as People
+  is open, as they are on Browse.
+
+- **A long name no longer pushes the Dashboard's actions off the grid** (issue #5731). A dataset or detector whose
+  name (or readers list, or AutoFind verdict) was wider than the room left could stretch its table past the panel,
+  hiding the trash and ⋯ buttons with no scrollbar to reach them, until a column was resized by hand. That text now
+  gives way and ends in "…", while every other column keeps its width. A name narrowed by hand now ends in "…" too,
+  where it was cut off mid-letter.
+
+- **Tune no longer stops at "Nothing to test yet: score the dataset first"** (issue #5730). A detector's Tune scores
+  live in its memory, keyed to the dataset they were drawn on, and a request that named the detector with another
+  dataset (the one it was trained on, say) re-derived it there and dropped them; the test of the line then answered
+  a 409 with nothing to do about it. A request landing while Tune scores no longer costs the pass: it is filed under
+  the dataset it scored. One landing after it still drops it, and Tune now scores again on its own, saying which
+  dataset the detector was used on; if that happens twice running, the centre pane says so and offers **Score
+  again**. The server logs a warning naming the request that dropped a live pass. See "Tune says the scores are
+  gone" in `docs/TROUBLESHOOTING.md`.
+
+- **Leaving Browse for Tune no longer costs Tune its scores** (issue #5737). The thumbnails a Browse map is still
+  loading keep arriving after you leave it, for seconds on a slow link, and each one named the active detector along
+  with the dataset you had been browsing. Going from Browse on one dataset straight to Tune on another (the
+  training-domain warning's **Tune it** button does it in one click) therefore re-derived the detector on the first
+  dataset after Tune had scored the second, and Tune had to score again, or twice running stopped at "The scores
+  are gone". Pictures, thumbnails, audio and video are now asked for by dataset alone, so they never touch a
+  detector.
+
 ## 2026-12-01
 
 ### Changed

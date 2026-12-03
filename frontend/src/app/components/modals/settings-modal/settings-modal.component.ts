@@ -453,12 +453,21 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
     this.save();
   }
 
-  /** Media types that ship a generative signpost captioner (image VLM / audio
-   *  captioner). Others only ever use the zero-shot tag texts, so the source
-   *  toggle is hidden for them. Mirrors the backend `_CAPTIONERS` registry in
-   *  `vtscore/projection/signpost_texts.py`. */
+  /** Whether *typeId*'s maps can carry signposts at all. Images can't: their
+   *  signposts are switched off (#5741), so the tab hides the signpost controls
+   *  rather than offer settings that change nothing. Mirrors `_SIGNPOSTS_OFF`
+   *  in `vtscore/projection/signpost_texts.py`. */
+  browseTabHasSignposts(typeId: string): boolean {
+    return typeId !== 'image';
+  }
+
+  /** Media types whose signposts can come from a generative captioner (the
+   *  audio captioner). Others only ever use the zero-shot tag texts, so the
+   *  source toggle is hidden for them. Mirrors the backend `_CAPTIONERS`
+   *  registry in `vtscore/projection/signpost_texts.py`, less the media types
+   *  whose signposts are off (the image VLM captioner, #5741). */
   browseTabHasCaptioner(typeId: string): boolean {
-    return typeId === 'image' || typeId === 'audio';
+    return typeId === 'audio';
   }
 
   /** Whether *typeId*'s signpost texts come from the generative captioner

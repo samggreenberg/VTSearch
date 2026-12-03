@@ -30,8 +30,11 @@ from vtscore.embedding.loader import (
     _ANSI_RESET,
     _make_console_progress,
     initialize_models,
+    predict_embedder_for_dataset,
+    predict_embedder_for_entry,
     predict_embedders_to_preload,
     preload_predicted_embedders,
+    smart_preload_in_background,
 )
 
 
@@ -502,6 +505,97 @@ class TestPredictEmbeddersToPreload:
             patch("vtscore.media.embedders_for_type", return_value=[fake_default]),
         ):
             assert predict_embedders_to_preload() == ["clap"]
+
+
+class TestPredictEmbedderForEntry:
+    """The per-entry rule the registry sweep and the per-dataset prediction share."""
+
+    def test_recorded_embedder_wins(self):
+        assert predict_embedder_for_entry({"media_type": "audio", "embedder": "clap"}) == "clap"
+
+    def test_blank_embedder_uses_media_type_default(self):
+        from vtscore.media import embedders_for_type
+
+        assert predict_embedder_for_entry({"media_type": "video"}) == embedders_for_type("video")[0].name
+
+    def test_convert_out_type_resolves_to_its_target_default(self):
+        from vtscore.media import embedders_for_type
+
+        assert predict_embedder_for_entry({"media_type": "document"}) == embedders_for_type("image")[0].name
+
+    def test_unknown_dataset_predicts_nothing(self):
+        assert predict_embedder_for_dataset("no-such-dataset") == ""
+
+    def test_dataset_prediction_is_the_entry_rule(self):
+        from vtscore.media import embedders_for_type
+
+        with patch("vtscore.datasets.registry.get_dataset", return_value={"media_type": "document", "embedder": ""}):
+            assert predict_embedder_for_dataset("doc") == embedders_for_type("image")[0].name
+
+
+class _InlineThread:
+    """A ``threading.Thread`` stand-in that runs its target on ``start()``, so a test sees the warm-up finish."""
+
+    started: list[str] = []
+
+    def __init__(self, target, name=None, daemon=None):
+        self._target = target
+        _InlineThread.started.append(name or "")
+
+    def start(self):
+        self._target()
+
+
+def _unloaded_embedders(*names: str) -> dict[str, MagicMock]:
+    fakes = {}
+    for name in names:
+        fake = MagicMock()
+        fake.name = name
+        fake._model = None
+        fakes[name] = fake
+    return fakes
+
+
+class TestSmartPreloadInBackground:
+    """Which embedders the background warm-up loads (#5747)."""
+
+    def test_named_embedders_warm_only_those(self):
+        fakes = _unloaded_embedders("siglip", "xclip")
+        with (
+            patch("threading.Thread", _InlineThread),
+            patch("vtscore.media.get_embedder", side_effect=fakes.__getitem__),
+            patch("vtscore.embedding.loader.predict_embedders_to_preload", return_value=["siglip", "xclip"]) as predict,
+        ):
+            smart_preload_in_background(["siglip"])
+        fakes["siglip"].load_models.assert_called_once_with()
+        fakes["xclip"].load_models.assert_not_called()
+        predict.assert_not_called()
+
+    def test_no_names_warms_every_prediction(self):
+        fakes = _unloaded_embedders("siglip", "xclip")
+        with (
+            patch("threading.Thread", _InlineThread),
+            patch("vtscore.media.get_embedder", side_effect=fakes.__getitem__),
+            patch("vtscore.embedding.loader.predict_embedders_to_preload", return_value=["siglip", "xclip"]),
+        ):
+            smart_preload_in_background()
+        fakes["siglip"].load_models.assert_called_once_with()
+        fakes["xclip"].load_models.assert_called_once_with()
+
+    def test_nothing_named_starts_no_thread(self):
+        _InlineThread.started.clear()
+        with patch("threading.Thread", _InlineThread):
+            smart_preload_in_background(["", ""])
+        assert _InlineThread.started == []
+
+    def test_registering_a_dataset_warms_its_embedder_alone(self):
+        """Not the video model a video dataset elsewhere in the registry needs."""
+        from vtscore.datasets.registry import register_dataset
+
+        register_dataset(name="clips", media_type="video", num_items=1, pkl_path="clips.pkl")
+        with patch("vtscore.embedding.loader.smart_preload_in_background") as warm:
+            register_dataset(name="frames", media_type="image", num_items=6, pkl_path="frames.pkl", embedder="siglip")
+        warm.assert_called_once_with(["siglip"])
 
 
 class TestInterceptWeightLoadingProgress:

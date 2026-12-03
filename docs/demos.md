@@ -68,7 +68,6 @@ The tables below are generated from the demo-dataset registry (each media type's
 
 | Demo | Display name | Description | Download |
 |---|---|---|---|
-| **synthetic_world_image** | Synthetic World Map (signposts demo) | Pre-baked 4-level toponymy (Continent → Country → State → City) with cheating ground-truth signposts — no download, loads instantly. | — |
 | **caltech101_s** | Caltech-101 (S) | Centered object photos | ~131 MB |
 | **caltech101_m** | Caltech-101 (M) | Centered object photos | ~131 MB |
 | **caltech101_l** | Caltech-101 (L) | Centered object photos | ~131 MB |

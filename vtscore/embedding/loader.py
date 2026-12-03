@@ -15,6 +15,8 @@ import logging
 import os
 import re
 import sys
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 _TIME_SUFFIX_RE = re.compile(r"\s*\(\d+s(?:,\s*\d+\s+modules)?\)$")
 
@@ -438,6 +440,49 @@ def _make_console_progress(original_callback):
     return _callback
 
 
+def _registered_embedder_names() -> set[str]:
+    """The name of every registered embedder, eval-only ones included."""
+    from vtscore.media import all_embedders
+
+    return {e.name for e in all_embedders()}
+
+
+def _default_embedder_for(media_type: str) -> str:
+    """The default embedder of *media_type*, or ``""`` when it has none.
+
+    A convert-out half type (``document``) has no embedder of its own, so it
+    resolves to the default of its default conversion target, which is what
+    its media are embedded as.
+    """
+    from vtscore.media import embedders_for_type
+    from vtscore.media import get as get_media_type
+
+    if not media_type:
+        return ""
+    opts = embedders_for_type(media_type)
+    if not opts:
+        try:
+            targets = get_media_type(media_type).converts_to
+        except KeyError:
+            targets = []
+        opts = embedders_for_type(targets[0]) if targets else []
+    return opts[0].name if opts else ""
+
+
+def predict_embedder_for_entry(entry: Mapping[str, Any]) -> str:
+    """The embedder a dataset or detector registry *entry* needs, or ``""``.
+
+    ``entry["embedder"]`` when it is set and names a registered embedder;
+    otherwise the default embedder for ``entry["media_type"]`` (see
+    :func:`predict_embedders_to_preload` for why an unrecognised name falls
+    back rather than being dropped, and how a convert-out type resolves).
+    """
+    emb = (entry.get("embedder") or "").strip()
+    if emb and emb in _registered_embedder_names():
+        return emb
+    return _default_embedder_for(entry.get("media_type", "") or "")
+
+
 def predict_embedders_to_preload(
     extra_media_types: list[str] | None = None,
     extra_embedders: list[str] | None = None,
@@ -481,35 +526,14 @@ def predict_embedders_to_preload(
     """
     from vtscore.datasets.registry import list_datasets
     from vtscore.detectors.registry import list_detectors
-    from vtscore.media import all_embedders, embedders_for_type
-    from vtscore.media import get as get_media_type
 
-    valid = {e.name for e in all_embedders()}
-
-    def _default_for(media_type: str) -> str:
-        if not media_type:
-            return ""
-        opts = embedders_for_type(media_type)
-        if not opts:
-            # Convert-out half type: warm what its media are embedded as.
-            try:
-                targets = get_media_type(media_type).converts_to
-            except KeyError:
-                targets = []
-            opts = embedders_for_type(targets[0]) if targets else []
-        return opts[0].name if opts else ""
-
-    def _resolve(entry: dict) -> str:
-        emb = (entry.get("embedder") or "").strip()
-        if emb and emb in valid:
-            return emb
-        return _default_for(entry.get("media_type", "") or "")
+    valid = _registered_embedder_names()
 
     candidates: list[str] = []
     candidates.extend(extra_embedders or ())
-    candidates.extend(_default_for(mt) for mt in (extra_media_types or ()))
-    candidates.extend(_resolve(entry) for entry in list_datasets())
-    candidates.extend(_resolve(entry) for entry in list_detectors())
+    candidates.extend(_default_embedder_for(mt) for mt in (extra_media_types or ()))
+    candidates.extend(predict_embedder_for_entry(entry) for entry in list_datasets())
+    candidates.extend(predict_embedder_for_entry(entry) for entry in list_detectors())
 
     predictions: list[str] = []
     seen: set[str] = set()
@@ -565,8 +589,15 @@ def preload_predicted_embedders(
     return preloaded
 
 
-def smart_preload_in_background() -> None:
-    """Kick a daemon thread that warms any predicted embedders not yet loaded.
+def smart_preload_in_background(embedder_names: Iterable[str] | None = None) -> None:
+    """Kick a daemon thread that warms embedders not yet loaded.
+
+    With *embedder_names*, only those are warmed (an unregistered name is
+    skipped); without, every embedder :func:`predict_embedders_to_preload`
+    predicts.  Registering a dataset passes the one its entry needs: a sweep of
+    the whole registry after every import retried every model that had failed
+    to load before, so on an offline machine an import could reach for the
+    network on behalf of another dataset's or detector's model (#5747).
 
     Idempotent: embedders whose model is already in memory are skipped.
     Failures are swallowed because this is a best-effort optimisation -
@@ -574,10 +605,14 @@ def smart_preload_in_background() -> None:
     """
     import threading
 
+    names = None if embedder_names is None else [n for n in dict.fromkeys(embedder_names) if n]
+    if names == []:
+        return
+
     def _run() -> None:
         from vtscore.media import get_embedder
 
-        for emb_name in predict_embedders_to_preload():
+        for emb_name in names if names is not None else predict_embedders_to_preload():
             try:
                 emb = get_embedder(emb_name)
                 if getattr(emb, "_model", None) is not None:
@@ -597,29 +632,16 @@ def smart_preload_in_background() -> None:
 def predict_embedder_for_dataset(dataset_id: str) -> str:
     """Predict the embedder name needed by *dataset_id*.
 
-    Mirrors the per-dataset half of :func:`predict_embedders_to_preload`
-    for a single registry entry: returns ``entry["embedder"]`` if set and
-    recognised, otherwise the default embedder for ``entry["media_type"]``
-    (also the fallback when ``embedder`` is set but unrecognised).
-    Returns ``""`` when the dataset is unknown or has no resolvable
-    embedder.
+    :func:`predict_embedder_for_entry` of its registry entry, the per-dataset
+    half of :func:`predict_embedders_to_preload`.  Returns ``""`` when the
+    dataset is unknown or has no resolvable embedder.
     """
     from vtscore.datasets.registry import get_dataset
-    from vtscore.media import all_embedders, embedders_for_type
 
     entry = get_dataset(dataset_id)
     if entry is None:
         return ""
-
-    valid = {e.name for e in all_embedders()}
-    emb = (entry.get("embedder") or "").strip()
-    if emb and emb in valid:
-        return emb
-    media_type = entry.get("media_type", "") or ""
-    if not media_type:
-        return ""
-    opts = embedders_for_type(media_type)
-    return opts[0].name if opts else ""
+    return predict_embedder_for_entry(entry)
 
 
 def preload_embedder_for_dataset(dataset_id: str) -> str:

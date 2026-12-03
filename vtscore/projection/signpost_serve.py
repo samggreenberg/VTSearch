@@ -13,6 +13,11 @@ answers *which* label set belongs on it, in resolution order:
    annotations (the demo datasets), and
 4. nothing -- an unlettered map.
 
+A media type whose signposts are switched off
+(:func:`~vtscore.projection.signpost_texts.signposts_enabled`; images, #5741)
+skips the whole order and always answers nothing, so a set persisted before the
+switch, or one its categories would derive, never reaches the map.
+
 Every step is best-effort.  Signs are decoration: a missing labeler, an
 uninstallable dependency, or a failed fit leaves the map unlettered, never
 broken.  Labels are pinned to the ``projection_id`` they were fit against and
@@ -55,6 +60,8 @@ def label_set_for(ctx: DatasetContext, pyr: Pyramid, *, subset: bool) -> RegionL
     context.  A set left behind by the live labeling pipeline wins: it
     already matches the layout, so this never overwrites it.
     """
+    if not _signposts_enabled_for(ctx):
+        return None
     label_set = ctx._subset_region_labels if subset else ctx._region_labels
     if label_set is not None and label_set.projection_id == pyr.projection_id:
         return label_set
@@ -77,6 +84,16 @@ def label_set_for(ctx: DatasetContext, pyr: Pyramid, *, subset: bool) -> RegionL
     if built is None or built.projection_id != pyr.projection_id:
         return None
     return built
+
+
+def _signposts_enabled_for(ctx: DatasetContext) -> bool:
+    """Whether *ctx*'s media type may carry signposts (see the module docstring)."""
+    from vtscore.projection.signpost_texts import signposts_enabled  # noqa: PLC0415
+
+    medias = ctx.medias
+    if not medias:
+        return True
+    return signposts_enabled(next(iter(medias.values())).get("media_type", ""))
 
 
 def prep_signposts_best_effort(

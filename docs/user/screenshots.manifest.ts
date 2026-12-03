@@ -2310,13 +2310,14 @@ export const SHOTS: Shot[] = [
   {
     id: 'browse-toolbar',
     embeddedIn: `${HOWTO}/explore-with-browse.md#step-2-find-your-way-around`,
-    caption: 'Step 2: (1) the zoom buttons, (2) Signposts, (3) thumbnail size',
+    caption: 'Step 2: (1) the zoom buttons, (2) thumbnail size',
     themes: BOTH,
     computed: BROWSE_COMPUTED,
+    // No Signposts step: an image map carries none, so its toolbar has no
+    // signpost toggle to point at (#5741).
     annotations: [
       { target: '.browse-zoom', kind: 'step', step: 1, at: 'bottom' },
-      { target: '.browse-signposts', kind: 'step', step: 2, at: 'bottom' },
-      { target: '.browse-size', kind: 'step', step: 3, at: 'bottom' },
+      { target: '.browse-size', kind: 'step', step: 2, at: 'bottom' },
     ],
     async recipe(page, h) {
       await h.openBrowse();

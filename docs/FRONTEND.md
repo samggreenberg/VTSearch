@@ -321,6 +321,14 @@ dealt), so the test lives exactly as long as the pair.
 
 - **Test replies can land out of order.** Each is stamped with its request's
   sequence, and an older one never overwrites a newer.
+- **A lost pass is scored again, once** (#5730). A request that names the
+  detector with another dataset drops its Find pass server-side, and a test
+  verb then answers 409 `find_pass_missing` (`utils/find-pass.ts`). The
+  session drops the test with it (`lostPass`) and fires `passLost$`; the view
+  re-runs the scoring pass with a toast naming the other dataset, and the test
+  starts again when it lands. A second loss before a test starts stops there,
+  with the stage's **Score again**. The error interceptor raises no toast for
+  this code.
 - **The balance is frozen within a phase** (`LineTestSessionService.locked`).
   Tune runs no spot check, and its Threshold's state line is the host's
   (`lineState`), never Train's check range.
@@ -701,7 +709,12 @@ intent/active split.
 **Native element requests bypass it entirely.** `<img src>`, `<audio src>`, and
 `<video src>` are browser requests, not `HttpClient` requests, so they carry no
 headers. Build those URLs with `ActiveContextService.mediaUrl(path, extra?)`,
-which appends `dataset_id` / `detector_id` query params from the active layer.
+which appends the active layer's `dataset_id` as a query param, and **never a
+`detector_id`**: no media route reads one, and a URL outlives the pair it was
+built under. Browse's thumbnail batches are never aborted, so behind a slow
+link the browser goes on sending them after the user has moved to Tune on
+another dataset; while they named the detector, each one re-derived its votes
+on the old dataset and Tune lost the pass it had just scored (#5737).
 
 **Reading an item of another dataset.** Show in photo (#4750) shows a face
 crop's photo out of the Image dataset the same import produced, in an overlay,

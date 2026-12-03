@@ -79,6 +79,12 @@ class DetectorContext:
         # ``GET /api/find/stats``.  Cleared on a fresh find-label scoring pass and
         # on any session reset (clear votes / dataset switch).
         "find_eval_stale",
+        # ``(scored, used_on)`` dataset ids when a dataset switch dropped a live
+        # Find session (#5730): the pass was over *scored*, and a request that
+        # named this detector with *used_on* made the votes re-derive there.
+        # Lets Tune say why its scores are gone rather than only that they are.
+        # Cleared by the next Find pass and by a vote clear.
+        "find_session_dropped",
         # The detector's balance (#4413): F-beta's beta, per detector and seeded
         # from the user's setting on first read (#3416), tracked in its own flag.
         "beta",
@@ -281,6 +287,8 @@ class DetectorContext:
         # version that scored this pass; flipped True when its labelset changes
         # underneath (corrections folded in + retrain).
         self.find_eval_stale: bool = False
+        # See the slot comment: which dataset switch dropped the last Find session.
+        self.find_session_dropped: tuple[str, str] | None = None
         self.beta: float | None = DEFAULT_BETA
         self.beta_seeded: bool = False
         # Cached in-memory data (never exported)

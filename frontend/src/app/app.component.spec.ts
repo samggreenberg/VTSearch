@@ -116,9 +116,9 @@ describe('AppComponent', () => {
     expect(labels).toEqual(['Achievements', 'Help', 'Settings']);
   });
 
-  it('should disable the Dashboard logo/button when not on label view', () => {
+  it('should disable the Dashboard logo/button on the Dashboard', () => {
     const fixture = TestBed.createComponent(AppComponent);
-    fixture.componentInstance.isOnLabelView.set(false);
+    fixture.componentInstance.isOffDashboard.set(false);
     TestBed.tick();
     const logo = fixture.nativeElement.querySelector('.logo-btn') as HTMLElement;
     const dashBtn = fixture.nativeElement.querySelector('.top-bar-btn') as HTMLButtonElement;
@@ -126,14 +126,43 @@ describe('AppComponent', () => {
     expect(dashBtn.disabled).toBe(true);
   });
 
-  it('should enable the Dashboard logo/button when on label view', () => {
+  it('should enable the Dashboard logo/button off the Dashboard', () => {
     const fixture = TestBed.createComponent(AppComponent);
-    fixture.componentInstance.isOnLabelView.set(true);
+    fixture.componentInstance.isOffDashboard.set(true);
     TestBed.tick();
     const logo = fixture.nativeElement.querySelector('.logo-btn') as HTMLElement;
     const dashBtn = fixture.nativeElement.querySelector('.top-bar-btn') as HTMLButtonElement;
     expect(logo.classList).not.toContain('disabled');
     expect(dashBtn.disabled).toBe(false);
+  });
+
+  // People shows the dataset alone, as Browse does: the Dashboard button leads
+  // back from it, and an incompatible (or absent) pair is no reason to hide it
+  // behind the explainer (#5739).
+  it('treats People as a view off the Dashboard that needs no detector', async () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    const app = fixture.componentInstance;
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: '**', component: BlankRouteComponent }]);
+
+    // No pair is active: Train explains that, where People has no need to.
+    await router.navigateByUrl('/label/ds1/det1');
+    expect(app.showIncompatibleExplainer()).toBe(true);
+
+    await router.navigateByUrl('/people/ds1');
+    TestBed.tick();
+    expect(app.isOffDashboard()).toBe(true);
+    expect(app.showIncompatibleExplainer()).toBe(false);
+    const logo = fixture.nativeElement.querySelector('.logo-btn') as HTMLElement;
+    const dashBtn = fixture.nativeElement.querySelector('.top-bar-btn') as HTMLButtonElement;
+    expect(logo.classList).not.toContain('disabled');
+    expect(dashBtn.disabled).toBe(false);
+    expect(dashBtn.title).toBe('Return to the Dashboard to manage datasets and detectors');
+
+    await router.navigateByUrl('/dashboard');
+    TestBed.tick();
+    expect(dashBtn.disabled).toBe(true);
+    expect(dashBtn.title).toBe('Already at the Dashboard');
   });
 
   it("shows Toasty's Autopilot hand-off under Dashboard in the Train view (#4680)", () => {
@@ -144,7 +173,7 @@ describe('AppComponent', () => {
     // Not on the Train view: nothing to hand off from.
     expect(fixture.nativeElement.querySelector('header vt-toasty-hint')).toBeNull();
 
-    fixture.componentInstance.isOnLabelView.set(true);
+    fixture.componentInstance.isOffDashboard.set(true);
     TestBed.tick();
     const hint = fixture.nativeElement.querySelector('header vt-toasty-hint') as HTMLElement;
     const text = hint.textContent!.replace(/\s+/g, ' ');
@@ -171,7 +200,7 @@ describe('AppComponent', () => {
     const fixture = TestBed.createComponent(AppComponent);
     const router = TestBed.inject(Router);
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    fixture.componentInstance.isOnLabelView.set(false);
+    fixture.componentInstance.isOffDashboard.set(false);
     fixture.componentInstance.onDashboard();
     expect(router.navigate).not.toHaveBeenCalled();
   });
@@ -180,7 +209,7 @@ describe('AppComponent', () => {
     const fixture = TestBed.createComponent(AppComponent);
     const router = TestBed.inject(Router);
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    fixture.componentInstance.isOnLabelView.set(true);
+    fixture.componentInstance.isOffDashboard.set(true);
     fixture.componentInstance.onDashboard();
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
     expect(fixture.componentInstance.menuOpen).toBe(false);
@@ -222,7 +251,7 @@ describe('AppComponent', () => {
     vi.spyOn(mediaState, 'mediasSignal').mockReturnValue([
       { id: 1, media_type: 'image' },
     ]);
-    fixture.componentInstance.isOnLabelView.set(true);
+    fixture.componentInstance.isOffDashboard.set(true);
     fixture.componentInstance.onSettings();
     expect(fixture.componentInstance.settingsViewTab()).toBe('image');
   });
@@ -237,7 +266,7 @@ describe('AppComponent', () => {
     vi.spyOn(datasetState, 'detectors', 'get').mockReturnValue([
       { id: 'm1', name: 'M1', media_type: 'audio' },
     ]);
-    fixture.componentInstance.isOnLabelView.set(false);
+    fixture.componentInstance.isOffDashboard.set(false);
     fixture.componentInstance.onSettings();
     expect(fixture.componentInstance.settingsViewTab()).toBe('audio');
   });
@@ -250,7 +279,7 @@ describe('AppComponent', () => {
       { id: 'd2', name: 'DS2', media_type: 'image' },
     ]);
     vi.spyOn(datasetState, 'detectors', 'get').mockReturnValue([]);
-    fixture.componentInstance.isOnLabelView.set(false);
+    fixture.componentInstance.isOffDashboard.set(false);
     fixture.componentInstance.onSettings();
     expect(fixture.componentInstance.settingsViewTab()).toBe('');
   });

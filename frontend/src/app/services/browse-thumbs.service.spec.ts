@@ -86,3 +86,42 @@ describe('BrowseThumbsService (#5637)', () => {
     expect(store.size).toBe(RETAINED_THUMBS + 10);
   });
 });
+
+describe('BrowseThumbsService thumbnail requests (#5737)', () => {
+  // The request that threw away Tune's pass in a single tab: Browse A's
+  // thumbnail batches, queued behind a slow link and never aborted, reached
+  // the server after a switch to Tune on dataset B. Each named the detector
+  // with dataset A, and the backend re-derived the detector's votes there.
+  it('names the dataset it was built for and never the detector', async () => {
+    vi.unstubAllGlobals();
+    vi.stubGlobal(
+      'Image',
+      class {
+        src = '';
+        decoding = '';
+        setAttribute() {}
+        addEventListener() {}
+      },
+    );
+    const sent: string[] = [];
+    // Never settles, like a batch still queued behind the link.
+    vi.stubGlobal('fetch', (url: string) => {
+      sent.push(url);
+      return new Promise<Response>(() => {});
+    });
+    TestBed.configureTestingModule({});
+    const ctx = TestBed.inject(ActiveContextService);
+    const service = TestBed.inject(BrowseThumbsService);
+    ctx.setActive('dsA', 'det');
+    const store = service.attach({ onLoaded: () => {}, accent: () => '#00f' });
+    service.useDataset('dsA');
+    store.get(3);
+    store.get(1);
+    await Promise.resolve();
+    // Tune on dataset B starts while the batch is still on its way.
+    ctx.setActive('dsB', 'det');
+
+    expect(sent).toEqual(['/api/medias/thumbnails?dataset_id=dsA&ids=1%2C3']);
+    vi.unstubAllGlobals();
+  });
+});
