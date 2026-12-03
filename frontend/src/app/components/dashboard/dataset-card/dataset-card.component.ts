@@ -94,7 +94,9 @@ export class DatasetCardComponent {
   readonly rename = output<string>();
   readonly stats = output<void>();
   readonly delete = output<void>();
-  readonly load = output<void>();
+  /** Not `load`: an `(event)` binding on a component's host also adds a native
+   *  DOM listener of that name (#5740). */
+  readonly loadDataset = output<void>();
   readonly browse = output<void>();
   /** The People item (a Face dataset's only): open its people (#5590). */
   readonly people = output<void>();
@@ -161,7 +163,7 @@ export class DatasetCardComponent {
     this.contextMenuOpen = false;
     switch (id) {
       case 'load':
-        this.load.emit();
+        this.loadDataset.emit();
         break;
       case 'browse':
         this.browse.emit();
@@ -233,7 +235,7 @@ export class DatasetCardComponent {
 
   onLoad(event: MouseEvent): void {
     event.stopPropagation();
-    this.load.emit();
+    this.loadDataset.emit();
   }
 
   onDelete(event: MouseEvent): void {

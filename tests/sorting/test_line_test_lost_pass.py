@@ -193,3 +193,61 @@ class TestUsedElsewhereWhileScoring:
         resp = _start(client, other, detector)
         assert resp.status_code == 200, resp.get_json()
         assert resp.get_json()["test"] is not None
+
+
+class TestMediaRequestsFromTheOtherDataset:
+    """The single-tab request that dropped the pass (#5737): Browse's thumbnails.
+
+    Browse on the home dataset queues thumbnail batches the browser keeps
+    sending after the user moves to Tune on another dataset (they are never
+    aborted, and a slow link holds them back for seconds).  The SPA's media
+    URLs named the detector too, so each one that landed after the pass
+    re-derived the detector's votes on the home dataset and threw the pass
+    away.  They now name the dataset alone, and such a request has no detector
+    to touch.
+    """
+
+    @staticmethod
+    def _browser_get(path: str) -> int:
+        """GET *path* as the browser sends a media URL: no headers, on a worker thread of its own.
+
+        The fixture's client fills in the test thread's pair, and the test
+        thread carries a thread-local detector; a server worker has neither.
+        """
+        status: dict = {}
+
+        def fetch() -> None:
+            with app_module.app.test_client() as browser:
+                status["code"] = browser.get(path).status_code
+
+        worker = threading.Thread(target=fetch)
+        worker.start()
+        worker.join(timeout=30)
+        return status["code"]
+
+    def test_a_late_thumbnail_batch_leaves_the_pass_alone(self, client, caplog):
+        home, other, detector = _setup(client)
+        _score(client, other, detector)
+
+        # As `ActiveContextService.mediaUrl` builds them: the home dataset, no detector.
+        with caplog.at_level(logging.WARNING, logger="vtsearch.runtime.request_hooks"):
+            assert self._browser_get(f"/api/medias/thumbnails?dataset_id={home}&ids=1,2,3") == 200
+            assert self._browser_get(f"/api/medias/1/thumbnail?dataset_id={home}") in (200, 404)
+        assert not [r for r in caplog.records if "dropped its live Find session" in r.getMessage()]
+
+        ctx = _det(detector)
+        assert ctx.votes_dataset_id == other and ctx.find_mode and ctx.find_scores
+        assert ctx.find_session_dropped is None
+        resp = _start(client, other, detector)
+        assert resp.status_code == 200, resp.get_json()
+        assert resp.get_json()["test"] is not None
+
+    def test_the_old_url_naming_the_detector_dropped_it(self, client):
+        """The URL the SPA used to build, for contrast: it is what took the pass."""
+        home, other, detector = _setup(client)
+        _score(client, other, detector)
+
+        assert self._browser_get(f"/api/medias/thumbnails?dataset_id={home}&detector_id={detector}&ids=1,2,3") == 200
+
+        assert _det(detector).find_session_dropped == (other, home)
+        assert _start(client, other, detector).get_json()["error_code"] == "find_pass_missing"

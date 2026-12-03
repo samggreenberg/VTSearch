@@ -709,7 +709,12 @@ intent/active split.
 **Native element requests bypass it entirely.** `<img src>`, `<audio src>`, and
 `<video src>` are browser requests, not `HttpClient` requests, so they carry no
 headers. Build those URLs with `ActiveContextService.mediaUrl(path, extra?)`,
-which appends `dataset_id` / `detector_id` query params from the active layer.
+which appends the active layer's `dataset_id` as a query param, and **never a
+`detector_id`**: no media route reads one, and a URL outlives the pair it was
+built under. Browse's thumbnail batches are never aborted, so behind a slow
+link the browser goes on sending them after the user has moved to Tune on
+another dataset; while they named the detector, each one re-derived its votes
+on the old dataset and Tune lost the pass it had just scored (#5737).
 
 **Reading an item of another dataset.** Show in photo (#4750) shows a face
 crop's photo out of the Image dataset the same import produced, in an overlay,

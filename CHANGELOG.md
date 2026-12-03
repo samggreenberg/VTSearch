@@ -40,6 +40,12 @@ what is on `dev` but not yet on `main`; each release dates that section
   Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the
   default M. It now opens at the saved size.
 
+- **People's top bar leads back to the Dashboard and keeps to its dataset** (issue #5739). On the People view the
+  top bar's **Dashboard** button was greyed out as "Already at the Dashboard", and its dataset pulldown still switched
+  datasets: a pick changed the active dataset in place while People went on listing the one it opened on, so its face
+  pictures were asked of the wrong dataset. The button now works, and the pulldowns are fixed for as long as People
+  is open, as they are on Browse.
+
 - **A long name no longer pushes the Dashboard's actions off the grid** (issue #5731). A dataset or detector whose
   name (or readers list, or AutoFind verdict) was wider than the room left could stretch its table past the panel,
   hiding the trash and ⋯ buttons with no scrollbar to reach them, until a column was resized by hand. That text now
@@ -54,6 +60,14 @@ what is on `dev` but not yet on `main`; each release dates that section
   dataset the detector was used on; if that happens twice running, the centre pane says so and offers **Score
   again**. The server logs a warning naming the request that dropped a live pass. See "Tune says the scores are
   gone" in `docs/TROUBLESHOOTING.md`.
+
+- **Leaving Browse for Tune no longer costs Tune its scores** (issue #5737). The thumbnails a Browse map is still
+  loading keep arriving after you leave it, for seconds on a slow link, and each one named the active detector along
+  with the dataset you had been browsing. Going from Browse on one dataset straight to Tune on another (the
+  training-domain warning's **Tune it** button does it in one click) therefore re-derived the detector on the first
+  dataset after Tune had scored the second, and Tune had to score again, or twice running stopped at "The scores
+  are gone". Pictures, thumbnails, audio and video are now asked for by dataset alone, so they never touch a
+  detector.
 
 ## 2026-12-01
 

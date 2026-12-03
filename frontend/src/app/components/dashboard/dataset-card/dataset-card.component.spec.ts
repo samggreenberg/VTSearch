@@ -130,6 +130,15 @@ describe('DatasetCardComponent', () => {
     expect(el.querySelector('.load-btn')).toBeTruthy();
   });
 
+  // #5740: not `load`, which Angular would also bind as a native DOM listener.
+  it('emits loadDataset from the Load button', async () => {
+    fixture.componentRef.setInput('dataset', { ...mockDataset, loaded: false });
+    await settleZoneless(fixture);
+    vi.spyOn(component.loadDataset, 'emit');
+    (fixture.nativeElement.querySelector('.load-btn') as HTMLElement).click();
+    expect(component.loadDataset.emit).toHaveBeenCalled();
+  });
+
   it('should enter rename mode on rename button click', async () => {
     const el = fixture.nativeElement as HTMLElement;
     const renameBtn = el.querySelector('.edit-btn') as HTMLElement;
