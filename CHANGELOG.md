@@ -20,6 +20,8 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-03
+
 ### Changed
 
 - **Image maps open faster and carry no signposts** (issue #5741). Opening Browse on an image dataset used to sit on

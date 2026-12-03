@@ -253,6 +253,7 @@ quiet_now  # noqa: F821 - lets the evidence-baseline draw fire the moment the so
 label_files  # noqa: F821 - writes the labels' origin files and points the resolver at them
 short_run  # noqa: F821 - pins HardDryRun's target to the test's short RUN
 one_item_per_city  # noqa: F821 - trims the toponymy demo to one item per city so the loads stay quick
+image_signposts_on  # noqa: F821 - re-enables image signposts, which ship switched off
 
 # ---------------------------------------------------------------------------
 # Mock function signatures that must match a real API but whose body
