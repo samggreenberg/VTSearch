@@ -1100,7 +1100,7 @@ const BROWSE_TILE_BACK = 3;
  * The Browse panels for the run, as a user would drag them. The Selection
  * panel stays empty in every frame, so it is narrowed to its least and the map
  * gets the width; the tile panel, which is the last frame's subject, is
- * widened, with room in its details column for a photo's tags on a few lines.
+ * widened, with room in its details column for a photo's file name and folder.
  */
 const BROWSE_LAYOUT = {
   browse_panel_width: 260,
@@ -1113,10 +1113,10 @@ const BROWSE_LAYOUT = {
  * pulldown names it (`browse-view.component.ts` `ICON_SIZES`), and that size's
  * multiple of the default M radius (`HEX_SCALES`). The default M left each
  * photo a few slide pixels across, too small to make out from the room
- * (owner, #5171), so the run sets a bigger one for photos, as a user would,
- * and puts the saved one back afterwards.
+ * (owner, #5171), and L was still small (owner, #5742), so the run sets XL for
+ * photos, as a user would, and puts the saved one back afterwards.
  */
-const BROWSE_ICON_SIZE = 'L';
+const BROWSE_ICON_SIZE = 'XL';
 const BROWSE_ICON_SCALE = { XS: 0.5, S: 0.75, M: 1, L: 1.6, XL: 2.5, '2XL': 4 }[BROWSE_ICON_SIZE];
 
 /**
@@ -1148,19 +1148,17 @@ async function trainedBookDetector() {
 }
 
 /**
- * Wait for Browse to show a finished, lettered map, then clear the frame.
+ * Wait for Browse to show a finished map, then clear the frame.
  *
  * Finished means the cover that hides the map until its first tiles have
- * painted is gone, and lettered means the signpost toggle is enabled: names
- * arrive after the map, and a shot taken between the two is a map with no
- * signs on it. Only a whole pile's map is waited on for them (*signs*): a map
- * of Find's few dozen results is too small for Toponymy to find regions in,
- * so it has none to wait for. The docked tile panel opens
- * empty, holding a third of the window for a tile nobody has right-clicked;
- * closed, the map gets that width. The pointer goes to the top bar, because a
- * tile under it is drawn enlarged.
+ * painted is gone, and their thumbnails have landed. There are no signposts to
+ * wait for: an image map carries none since #5741, and the toggle that used to
+ * say they had arrived is not drawn on a map without them. The docked tile
+ * panel opens empty, holding a third of the window for a tile nobody has
+ * right-clicked; closed, the map gets that width. The pointer goes to the top
+ * bar, because a tile under it is drawn enlarged.
  */
-async function openedMap(page, signs = true) {
+async function openedMap(page) {
   await page.waitForURL(/\/browse\//, { timeout: 600000, waitUntil: 'commit' });
   // The cover is only mounted once the map is: before that its absence means
   // nothing, so wait for the map first and then for the cover to lift.
@@ -1168,7 +1166,6 @@ async function openedMap(page, signs = true) {
   await page.waitForSelector('.browse-preload-cover', { state: 'detached', timeout: 600000 });
   // The cover lifts once the tiles are laid out; their thumbnails land after.
   await page.waitForSelector('.browse-main[data-thumbs="settled"]', { timeout: 600000 });
-  if (signs) await page.waitForSelector('.browse-signposts button:not([disabled])', { timeout: 600000 });
   const close = page.locator('.browse-details .bin-popup-close');
   if (await close.count()) await close.first().click();
   await page.mouse.move(700, 20);
@@ -1178,7 +1175,7 @@ async function openedMap(page, signs = true) {
 /**
  * Where a projection-space point is on screen with the map at its fit.
  *
- * The canvas draws no DOM for its tiles or its signs, so the harness works the
+ * The canvas draws no DOM for its tiles, so the harness works the
  * framing out the way the canvas does (`computeFitZoom` and `fitToData` in
  * `browse-canvas/view-transform.ts`): centred on the layout's bounds, at the
  * zoom that just holds them plus a margin of one tile and 5%, with the tile
@@ -1208,17 +1205,15 @@ async function fitScreenPoint(page, meta, [px, py]) {
 }
 
 /**
- * The sign the zoomed frames close in on: the region holding the most books.
+ * Where the zoomed frames close in on: the thickest knot of book photos.
  *
- * Books are the deck's running example, but no sign on this map says book: in
- * COCO a book is mostly a shelf in a living room. So the zooms go where the
- * books landed, which takes knowing which photos each region holds; the app
- * saves a sign and its anchor, not its members, and `make-signpost-figs.py`
- * works them out again (its `--where`), so the frames and What's in a Name
- * are about the same region.
+ * Books are the deck's running example, so the zooms go where the books
+ * landed. The canvas draws no DOM for its tiles and the API serves no photo's
+ * place on the map, so `where-books.py` reads the layout the app saved into
+ * the pile's container and works out the spot.
  */
-function bookSign(pklPath) {
-  const out = execFileSync('python', [join(FIGS, 'src', 'make-signpost-figs.py'), pklPath, '--where'], {
+function booksSpot(pklPath) {
+  const out = execFileSync('python', [join(FIGS, 'src', 'where-books.py'), pklPath], {
     cwd: REPO,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -1234,10 +1229,10 @@ function bookSign(pklPath) {
  * dialog is the first frame — a list of file names, which is the thing Browse
  * is the answer to — and its Browse button the second, on the results' own
  * map. Then the pile's map from its row's ⋯ menu, at fit and at two zooms
- * centred on where the books landed (`bookSign`), so each frame is lettered by a finer
- * layer of signposts than the last; and last a right-click on a tile there,
- * with the panel's details showing the tags each photo was given, which are
- * what the signposts are named from.
+ * centred on where the books landed (`booksSpot`), each splitting the tiles
+ * finer than the last, down to a photo a tile; and last a right-click on a
+ * tile there, with the panel showing every photo in it and one photo's
+ * details. The map is unlettered: image maps carry no signposts (#5741).
  *
  * Rendering is pinned to full effects for the run: headless chromium has no
  * GPU, the app's Auto detection reads that as a slow client and draws the
@@ -1246,20 +1241,10 @@ function bookSign(pklPath) {
  * `BROWSE_ICON_SIZE`; all of it is put back afterwards.
  */
 async function shootBrowse(page) {
-  // The map is built at import, as Build Browse map now builds it, so the tags
-  // the signposts are named from are saved in the dataset with it, where
-  // `make-signpost-figs.py` reads them. Embedding 4,700 photographs on the two
-  // threads `ensureApp` gives the app takes most of an hour. The dataset is
-  // registered before its map is fitted, and a build asked for meanwhile would
-  // fit a second one, so a fresh import is waited out rather than asked.
-  const fresh = !app.named(await app.datasets(), BROWSE_DATASET);
-  const pile = await app.ensureDataset(BROWSE_DATASET, 'siglip', [], { build_projection: 'true' }, 3 * 3600000);
-  if (fresh) {
-    await app.waitFor(`the ${BROWSE_DATASET} map built at import`, async () => {
-      const meta = await app.api('/api/projection/meta', { dataset: pile.id });
-      return meta.status === 'ready' && meta.has_labels;
-    }, 3600000);
-  }
+  // Embedding 4,700 photographs on the two threads `ensureApp` gives the app
+  // takes most of an hour. The map is fitted after the import rather than
+  // during it (Build Browse map now), so there is only ever one fit to wait on.
+  const pile = await app.ensureDataset(BROWSE_DATASET, 'siglip', [], {}, 3 * 3600000);
   await app.ensureProjection(pile);
   await trainedBookDetector();
   const settings = await app.api('/api/settings');
@@ -1298,7 +1283,7 @@ async function shootBrowse(page) {
   await shoot(page, 'ui-vision-find.build1');
 
   await dialog.getByRole('button', { name: 'Browse', exact: true }).click();
-  await openedMap(page, false);
+  await openedMap(page);
   const resize = async (label, steps) => {
     for (let i = 0; i < steps; i++) {
       await page.locator(`.browse-size-btn[aria-label="${label}"]`).first().click();
@@ -1327,12 +1312,12 @@ async function shootBrowse(page) {
   await shoot(page, 'ui-vision-map.build1');
 
   // Closer, twice, on the books. The wheel zooms about the pointer, which holds
-  // the books' sign where it was at the fit; a drag then brings it to the
+  // the books' spot where it was at the fit; a drag then brings it to the
   // centre, about which the second zoom's notches close in.
   const meta = await app.api('/api/projection/meta', { dataset: pile.id });
-  const sign = bookSign(app.named(await app.datasets(), BROWSE_DATASET).pkl_path);
-  log(`browse: closing in on "${sign.text}"`);
-  const at = await fitScreenPoint(page, meta, [sign.x, sign.y]);
+  const spot = booksSpot(app.named(await app.datasets(), BROWSE_DATASET).pkl_path);
+  log(`browse: closing in on ${spot.books} book photos at (${spot.x.toFixed(2)}, ${spot.y.toFixed(2)})`);
+  const at = await fitScreenPoint(page, meta, [spot.x, spot.y]);
   await page.mouse.move(at.x, at.y);
   for (let i = 0; i < BROWSE_ZOOM_NOTCHES[0]; i++) {
     await page.mouse.wheel(0, -100);
@@ -1356,12 +1341,11 @@ async function shootBrowse(page) {
   await page.waitForTimeout(3000);
   await shoot(page, 'ui-vision-map');
 
-  // One tile, opened: the nearest one under the books' sign, with its details
+  // One tile, opened: the nearest one to the books' spot, with its details
   // on. At the last zoom a tile is one photo, and a one-photo tile opens with
   // no grid of its contents, so the map steps back first to where a tile holds
-  // a handful. The sign's anchor is a photo, but its pill sits over the tiles
-  // around it and a tile is a cell of the grid, not a point, so the
-  // right-click walks out from the anchor until a tile answers.
+  // a handful. The spot is a point and a tile is a cell of the grid, which may
+  // be empty there, so the right-click walks out from it until a tile answers.
   await page.mouse.move(at.centre.x, at.centre.y);
   for (let i = 0; i < BROWSE_TILE_BACK; i++) {
     await page.mouse.wheel(0, 100);
@@ -1374,7 +1358,7 @@ async function shootBrowse(page) {
     opened = await page.waitForSelector('.bin-popup-entry', { timeout: 4000 }).then(() => true, () => false);
     if (opened) break;
   }
-  if (!opened) throw new Error('no tile answered a right-click under the books\' sign');
+  if (!opened) throw new Error('no tile answered a right-click at the books\' spot');
   // The details column's toggle is remembered, so it may already be on.
   const details = page.locator('.browse-details button[aria-label="Show metadata"]');
   if (await details.count()) await details.first().click();
@@ -1393,13 +1377,6 @@ async function shootBrowse(page) {
   await shoot(page, 'ui-vision-tile');
 
   await app.api('/api/settings', { method: 'PUT', body: restore });
-
-  // What's in a Name, drawn from the container the app saved the pile and its
-  // map into, so the figure names the region these frames close in on.
-  execFileSync('python', [join(FIGS, 'src', 'make-signpost-figs.py'), app.named(await app.datasets(), BROWSE_DATASET).pkl_path], {
-    cwd: REPO,
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
 }
 
 // ── main ─────────────────────────────────────────────────────────────────────
@@ -1437,8 +1414,8 @@ async function ensureApp() {
       VTSEARCH_MODELS_DIR: process.env.VTSEARCH_MODELS_DIR || join(REPO, 'data', 'models'),
       VTSEARCH_TORCH_THREADS: '2',
       // The Browse map seeded, as refresh.sh seeds it (#4296): an unseeded fit
-      // lays the Vision pile out differently every run, and What's in a Name
-      // can only find the app's regions again under the seed they were fit by.
+      // lays the Vision pile out differently every run, and the books' spot
+      // would move with it.
       VTSEARCH_PROJECTION_SEED: process.env.VTSEARCH_PROJECTION_SEED || '0',
     },
     stdio: 'ignore',
