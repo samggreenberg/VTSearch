@@ -395,6 +395,16 @@ pickers, plus the incompatible-pair explainer), `toast-container`,
 `dialog-host`, `offline-banner`, `achievement-*`. Anything here must work on
 every route.
 
+The pulldowns show the active pair by default (the tables' selection on the
+Dashboard), and are display-only on the routes that fix the pair (Browse,
+Tune). A view where the active pair would mislead **pins** a half through the
+root `ContextBarService` for its own lifetime (#5734): `none` reads "N/A" (plain
+Browse and People ignore the detector), `ids` names registry entries (a
+detector-positives map's detector), and `label` is fixed text (a Find run's
+detectors, which the run records by name only). A pinned half is display-only
+too. The view owns the pin, not the pulldown, so a view that learns what it
+shows late (a Find run's map rebuilt from its run) refines the pin then.
+
 **Where does new code go?** If it is used by one view, nest it under that
 view's directory. If two views need it, promote it to `components/` and give
 its state a root service. If it is state two *services* need, it belongs in a

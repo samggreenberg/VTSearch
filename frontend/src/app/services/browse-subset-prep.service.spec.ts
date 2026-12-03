@@ -102,6 +102,18 @@ describe('BrowseSubsetPrepService', () => {
     });
   });
 
+  // The top bar names them while the map is up (#5734).
+  it("hands the Find run's detectors to the browse view, not the URL", () => {
+    buildProvider = () => of({ status: 'ready' });
+
+    service.start(DS, IDS, { kind: 'results', runId: '_autofind_7', sides: 'good', detectors: ['Owl'] });
+
+    expect(router.navigate).toHaveBeenCalledWith(['/browse', DS], {
+      queryParams: { subset: 1, from: 'results', run: '_autofind_7', sides: 'good' },
+    });
+    expect(subsetHandoff.take()).toEqual({ datasetId: DS, ids: IDS, detectors: ['Owl'] });
+  });
+
   it('holds the user in Find with a whole-job bar until the build lands', async () => {
     vi.useFakeTimers();
     try {

@@ -173,7 +173,8 @@ export class BrowseSubsetPrepService {
     this.clear();
     // Set the handoff only now, so a cancelled preparation never leaves a
     // stale pending subset behind for the next browse to pick up.
-    this.browseSubset.set({ datasetId, ids });
+    const detectors = origin.kind === 'results' ? origin.detectors : undefined;
+    this.browseSubset.set({ datasetId, ids, ...(detectors ? { detectors } : {}) });
     onReady?.();
     this.router.navigate(['/browse', datasetId], { queryParams: subsetBrowseQueryParams(origin) });
   }

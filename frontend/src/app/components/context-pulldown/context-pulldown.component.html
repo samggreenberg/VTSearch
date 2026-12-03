@@ -11,7 +11,7 @@
   (keydown)="onKeydown($event)"
 >
   <strong class="trigger-label">{{ fieldLabel }}:</strong>
-  <span class="trigger-value" [class.is-placeholder]="!activeRowExists">{{ activeRowExists ? activeName : placeholderLabel }}</span>
+  <span class="trigger-value" [class.is-placeholder]="triggerDim">{{ triggerValue }}</span>
   @if (!locked) {
     <span class="trigger-caret" aria-hidden="true">▾</span>
   }

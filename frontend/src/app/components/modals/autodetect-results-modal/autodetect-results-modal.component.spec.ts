@@ -1168,7 +1168,8 @@ describe('AutoDetectResultsModalComponent Browse', () => {
     expect(browsePrep.start).toHaveBeenCalledWith(
       'ds1',
       [1, 2],
-      { kind: 'results', runId: '_autofind_7', sides: 'good' },
+      // The detectors are what the top bar names on the map (#5734).
+      { kind: 'results', runId: '_autofind_7', sides: 'good', detectors: ['owl', 'wren'] },
       expect.any(Function),
     );
 
@@ -1187,7 +1188,8 @@ describe('AutoDetectResultsModalComponent Browse', () => {
     expect(browsePrep.start).toHaveBeenCalledWith(
       'ds1',
       [3],
-      { kind: 'results', runId: '_autofind_7', sides: 'bad' },
+      // Only owl called anything Bad, so only owl is on that map.
+      { kind: 'results', runId: '_autofind_7', sides: 'bad', detectors: ['owl'] },
       expect.any(Function),
     );
   });
@@ -1225,7 +1227,7 @@ describe('AutoDetectResultsModalComponent Browse', () => {
     expect(browsePrep.start).toHaveBeenCalledWith(
       'ds1',
       [1, 2, 3],
-      { kind: 'results', runId: '_autofind_7', sides: 'good', notch: 4 },
+      { kind: 'results', runId: '_autofind_7', sides: 'good', notch: 4, detectors: ['owl'] },
       expect.any(Function),
     );
   });

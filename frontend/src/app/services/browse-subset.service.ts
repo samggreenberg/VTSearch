@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import type { AutoDetectResultsData } from '../models/api.models';
+import type { AutoDetectDetectorResult, AutoDetectResultsData } from '../models/api.models';
 import { splitAtNotch } from '../utils/results-notch';
 
 /** Which of a Find run's rows the Find Results dialog lists, and so browses. */
@@ -12,11 +12,13 @@ export type RunBrowseSides = 'good' | 'bad' | 'both';
  * (`from=results&run=…&sides=…`, and `notch=…` when the dialog listed another
  * notch of the Threshold than the run's, #5540) rather than the in-memory
  * handoff, so it survives a reload, and names enough for the browse view to
- * rebuild a run's map without the handoff (#5129).
+ * rebuild a run's map without the handoff (#5129). The one exception is
+ * *detectors*, the names the top bar shows (#5734): they ride the handoff, and
+ * a rebuild reads them off the run with the ids.
  */
 export type BrowseSubsetOrigin =
   | { kind: 'test' }
-  | { kind: 'results'; runId: string; sides: RunBrowseSides; notch?: number | null };
+  | { kind: 'results'; runId: string; sides: RunBrowseSides; notch?: number | null; detectors?: string[] };
 
 /** The `/browse/:datasetId` query params that open a subset browse from *origin*. */
 export function subsetBrowseQueryParams(origin: BrowseSubsetOrigin): Record<string, string | number> {
@@ -42,13 +44,27 @@ export function runBrowseSidesParam(raw: string | null): RunBrowseSides {
 export function runBrowseIds(run: AutoDetectResultsData, sides: RunBrowseSides, notch: number | null = null): number[] {
   const ids = new Set<number>();
   for (const result of Object.values(run.results || {})) {
-    const split = splitAtNotch(result, notch);
-    const rows = [...(sides === 'bad' ? [] : split.good), ...(sides === 'good' ? [] : split.bad)];
-    for (const hit of rows) {
-      if (typeof hit.id === 'number') ids.add(hit.id);
-    }
+    for (const id of listedIds(result, sides, notch)) ids.add(id);
   }
   return [...ids];
+}
+
+/**
+ * The detectors whose rows that Browse lays out, by name, in the run's order:
+ * what the top bar names while the map is on screen (#5734). A detector with
+ * no row on *sides* puts nothing on the map, so it is left out.
+ */
+export function runBrowseDetectors(run: AutoDetectResultsData, sides: RunBrowseSides, notch: number | null = null): string[] {
+  return Object.entries(run.results || {})
+    .filter(([, result]) => listedIds(result, sides, notch).length > 0)
+    .map(([key, result]) => result.detector_name || key);
+}
+
+/** The media ids of one detector's column that the dialog lists on *sides*. */
+function listedIds(result: AutoDetectDetectorResult, sides: RunBrowseSides, notch: number | null): number[] {
+  const split = splitAtNotch(result, notch);
+  const rows = [...(sides === 'bad' ? [] : split.good), ...(sides === 'good' ? [] : split.bad)];
+  return rows.map((hit) => hit.id).filter((id): id is number => typeof id === 'number');
 }
 
 /** A subset of media ids to browse as its own UMAP projection. */
@@ -57,6 +73,9 @@ export interface BrowseSubset {
   datasetId: string;
   /** Media ids to project (e.g. the positives of a Find run). */
   ids: number[];
+  /** A Find run's map only: the detectors whose rows it lays out, by name,
+   *  for the top bar (see {@link runBrowseDetectors}). */
+  detectors?: string[];
 }
 
 /**
