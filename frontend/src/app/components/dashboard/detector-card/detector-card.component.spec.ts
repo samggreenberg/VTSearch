@@ -149,6 +149,15 @@ describe('DetectorCardComponent', () => {
     expect(component.delete.emit).toHaveBeenCalled();
   });
 
+  // #5740: not `load`, which Angular would also bind as a native DOM listener.
+  it('emits loadDetector from the Load button of an unloaded detector', async () => {
+    fixture.componentRef.setInput('detector', { ...mockDetector, detector_loaded: false });
+    await settleZoneless(fixture);
+    vi.spyOn(component.loadDetector, 'emit');
+    (fixture.nativeElement.querySelector('.load-btn') as HTMLElement).click();
+    expect(component.loadDetector.emit).toHaveBeenCalled();
+  });
+
   it('should drop the inline Delete verb from the overflow menu but keep Browse', async () => {
     const el = fixture.nativeElement as HTMLElement;
     (el.querySelector('.overflow-btn') as HTMLElement).click();

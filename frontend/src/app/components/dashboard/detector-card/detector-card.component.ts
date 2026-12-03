@@ -102,8 +102,10 @@ export class DetectorCardComponent {
   readonly delete = output<void>();
   readonly export = output<void>();
   readonly addLabels = output<void>();
-  readonly load = output<void>();
-  readonly unload = output<void>();
+  /** Not `load`: an `(event)` binding on a component's host also adds a native
+   *  DOM listener of that name, so outputs here never take a DOM event's name
+   *  (an `unload` one made Chromium log a policy violation, #5740). */
+  readonly loadDetector = output<void>();
   readonly browse = output<void>();
   readonly stats = output<void>();
   readonly cancelTask = output<string>();
@@ -318,7 +320,7 @@ export class DetectorCardComponent {
     this.contextMenuOpen = false;
     switch (id) {
       case 'load':
-        this.load.emit();
+        this.loadDetector.emit();
         break;
       case 'browse':
         this.browse.emit();
@@ -400,7 +402,7 @@ export class DetectorCardComponent {
 
   onLoad(event: MouseEvent): void {
     event.stopPropagation();
-    this.load.emit();
+    this.loadDetector.emit();
   }
 
   onDelete(event: MouseEvent): void {
@@ -426,11 +428,6 @@ export class DetectorCardComponent {
   capitalizeType(type: string | undefined): string {
     if (!type) return '-';
     return type.charAt(0).toUpperCase() + type.slice(1);
-  }
-
-  onUnload(event: MouseEvent): void {
-    event.stopPropagation();
-    this.unload.emit();
   }
 
   // `vt-job-progress` stops the click before it reaches the row, so no event.
