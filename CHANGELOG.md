@@ -36,6 +36,14 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **An image import that turns videos into frames no longer makes a video dataset too** (issue #5747). With
+  **Multi-Dataset** on, the folder scan ticked **Video** whenever it found videos, even when the Image row's *Include
+  media* already turned them into frames, so the import also built a video dataset of the same files, and with it
+  reached for a video model (over the network, if it was not cached). A kind another ticked row takes in is now left
+  unticked, and is ticked again if that row stops taking it in; a row you tick or untick yourself is left alone.
+  Separately, finishing an import now warms only the new dataset's model in the background, rather than every model
+  any dataset or detector uses, which on an offline server retried each missing download after every import.
+
 - **People's top bar leads back to the Dashboard and keeps to its dataset** (issue #5739). On the People view the
   top bar's **Dashboard** button was greyed out as "Already at the Dashboard", and its dataset pulldown still switched
   datasets: a pick changed the active dataset in place while People went on listing the one it opened on, so its face

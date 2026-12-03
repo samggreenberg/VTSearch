@@ -1706,6 +1706,15 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Added
 
+- **A background embedder warm-up can be narrowed to named embedders** (issue #5747).
+  `vtscore.embedding.smart_preload_in_background` takes an optional `embedder_names`; given, it warms only those
+  (unregistered names are skipped), and omitted, it warms every predicted embedder as before. The new
+  `predict_embedder_for_entry(entry)` is the per-entry rule `predict_embedders_to_preload` applies to each dataset and
+  detector registry entry, and `predict_embedder_for_dataset` now delegates to it, so a convert-out `media_type`
+  (`document`) resolves to its conversion target's default there too instead of `""`. `register_dataset` now warms
+  only the new entry's embedder, not every registered entry's: the full sweep retried, after every import, each model
+  that had failed to load, so an offline machine could go to the network for a model the import never used.
+
 - **Blur overrides follow their items into a new dataset** (issue #5693). `export_dataset_to_file` takes
   `blur_overrides={media_id: blurred}` and folds each into its item's entry as `blur_override`; given, it alone
   decides, and omitted, an override an item already carries in that field is written. `load_dataset_from_pickle`

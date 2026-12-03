@@ -319,7 +319,7 @@ export class ServerFolderPickerComponent {
     const detection = this.detection();
     if (!detection) return;
     if (this.multiDataset()) {
-      this.outputDrafts.set(tickDetectedCategories(this.outputDrafts(), detection));
+      this.outputDrafts.set(tickDetectedCategories(this.outputDrafts(), detection, this.mediaTypes()));
     }
     const { mediaType, sourceSpecs } = autofillFromDetection(this.mediaTypes(), detection, this.mediaTypeOptions(), (typeId) =>
       availableConvertersFor(this.importers(), 'server_folder', typeId),
@@ -376,7 +376,7 @@ export class ServerFolderPickerComponent {
       const drafts = this.importDefaults.savedMultiDatasetDrafts(typeId, this.mediaTypes(), fresh);
       if (drafts) {
         this.multiDataset.set(true);
-        this.outputDrafts.set(tickDetectedCategories(drafts, this.detection()));
+        this.outputDrafts.set(tickDetectedCategories(drafts, this.detection(), this.mediaTypes()));
       }
     }
     this.typeDefaultsApplied.emit(typeId);
@@ -406,7 +406,7 @@ export class ServerFolderPickerComponent {
     this.multiDataset.set(on);
     if (on && this.outputDrafts().length === 0) {
       const seeded = tickCategory(buildOutputDrafts(this.mediaTypes(), this.convertersByType), this.outputTypeId);
-      this.outputDrafts.set(tickDetectedCategories(seeded, this.detection()));
+      this.outputDrafts.set(tickDetectedCategories(seeded, this.detection(), this.mediaTypes()));
     }
   }
 

@@ -275,13 +275,13 @@ def register_dataset(
     }
     _read_modify_write(lambda entries: entries.append(entry))
 
-    # New entry expands the predicted-embedder set; warm anything new in the
-    # background so a subsequent load is instant. Idempotent: already-loaded
-    # embedders are skipped inside the worker.
+    # Warm the embedder this entry needs in the background so a subsequent load
+    # is instant - this entry's alone, not every registered one's (#5747).
+    # Idempotent: an already-loaded embedder is skipped inside the worker.
     try:
-        from vtscore.embedding.loader import smart_preload_in_background
+        from vtscore.embedding.loader import predict_embedder_for_entry, smart_preload_in_background
 
-        smart_preload_in_background()
+        smart_preload_in_background([predict_embedder_for_entry(entry)])
     except Exception:
         pass
 

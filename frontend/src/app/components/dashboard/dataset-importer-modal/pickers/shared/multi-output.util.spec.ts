@@ -101,12 +101,95 @@ describe('multi-output.util', () => {
       truncated: false,
     };
     const drafts = tickCategory(buildOutputDrafts(mediaTypes, convertersByType), 'audio');
-    const ticked = tickDetectedCategories(drafts, detection);
+    const ticked = tickDetectedCategories(drafts, detection, mediaTypes);
     expect(ticked.filter((d) => d.checked).map((d) => d.category)).toEqual(['audio', 'document', 'image']);
-    expect(tickDetectedCategories(drafts, null)).toBe(drafts);
+    expect(ticked.find((d) => d.category === 'image')?.tickedBy).toBe('scan');
+    expect(ticked.find((d) => d.category === 'audio')?.tickedBy).toBeUndefined();
+    expect(tickDetectedCategories(drafts, null, mediaTypes)).toBe(drafts);
+    expect(tickDetectedCategories(ticked, detection, mediaTypes)).toBe(ticked);
     expect(detectedCount(detection, 'document')).toBe(2);
     expect(detectedCount(detection, 'face')).toBe(0);
     expect(detectedCount(null, 'image')).toBe(0);
+  });
+
+  describe('tickDetectedCategories and the rows that take a category in (#5747)', () => {
+    const withVideo: MediaTypeInfo[] = [
+      { type_id: 'audio', name: 'Audio', importable: true, embeddable: true, converts_to: [] } as MediaTypeInfo,
+      { type_id: 'face', name: 'Face', importable: false, embeddable: true, converts_to: [] } as MediaTypeInfo,
+      { type_id: 'image', name: 'Image', importable: true, embeddable: true, converts_to: [] } as MediaTypeInfo,
+      { type_id: 'video', name: 'Video', importable: true, embeddable: true, converts_to: [] } as MediaTypeInfo,
+    ];
+    const converters: Record<string, ConverterInfo[]> = {
+      image: [
+        { name: 'video2image', source_type: 'video', target_type: 'image', fields: [] } as ConverterInfo,
+        { name: 'audio2image', source_type: 'audio', target_type: 'image', fields: [] } as ConverterInfo,
+      ],
+      audio: [{ name: 'video2audio', source_type: 'video', target_type: 'audio', fields: [] } as ConverterInfo],
+      face: [{ name: 'image2face', source_type: 'image', target_type: 'face', fields: [] } as ConverterInfo],
+    };
+    const scan = (counts: Record<string, number>): DetectMediaTypeResponse => ({
+      sample_size: 10,
+      counts_by_type: counts,
+      extensions: {},
+      dominant: 'image',
+      truncated: false,
+    });
+    const videoRow = { source_type: 'video', converter: 'video2image', params: {} };
+    const ticked = (drafts: { category: string; checked: boolean }[]) => drafts.filter((d) => d.checked).map((d) => d.category);
+    const including = (drafts: ReturnType<typeof buildOutputDrafts>, category: string, extra: object[]) =>
+      drafts.map((d) => (d.category === category ? { ...d, sourceSpecs: [...d.sourceSpecs, ...(extra as never[])] } : d));
+
+    it('leaves Video unticked when the Image row turns the videos into frames', () => {
+      const drafts = including(tickCategory(buildOutputDrafts(withVideo, converters), 'image'), 'image', [videoRow]);
+      expect(ticked(tickDetectedCategories(drafts, scan({ image: 3, video: 2 }), withVideo))).toEqual(['image']);
+    });
+
+    it('still ticks Video when nothing takes the videos in', () => {
+      const drafts = tickCategory(buildOutputDrafts(withVideo, converters), 'image');
+      expect(ticked(tickDetectedCategories(drafts, scan({ image: 3, video: 2 }), withVideo))).toEqual(['image', 'video']);
+    });
+
+    it('re-decides a scan tick when a row starts or stops taking the category in', () => {
+      const base = tickDetectedCategories(tickCategory(buildOutputDrafts(withVideo, converters), 'image'), scan({ image: 3, video: 2 }), withVideo);
+      const takenIn = tickDetectedCategories(including(base, 'image', [videoRow]), scan({ image: 3, video: 2 }), withVideo);
+      expect(ticked(takenIn)).toEqual(['image']);
+      const released = takenIn.map((d) => (d.category === 'image' ? { ...d, sourceSpecs: d.sourceSpecs.filter((s) => !s.converter) } : d));
+      expect(ticked(tickDetectedCategories(released, scan({ image: 3, video: 2 }), withVideo))).toEqual(['image', 'video']);
+    });
+
+    it('a row taking the category in counts only while it is itself ticked', () => {
+      const drafts = including(buildOutputDrafts(withVideo, converters), 'image', [videoRow]).map((d) =>
+        d.category === 'image' ? { ...d, tickedBy: 'user' as const } : d,
+      );
+      expect(ticked(tickDetectedCategories(drafts, scan({ image: 3, video: 2 }), withVideo))).toEqual(['video']);
+    });
+
+    it('never touches a row the user ticked or unticked', () => {
+      const drafts = including(tickCategory(buildOutputDrafts(withVideo, converters), 'image'), 'image', [videoRow]);
+      const userTicked = drafts.map((d) => (d.category === 'video' ? { ...d, checked: true, tickedBy: 'user' as const } : d));
+      expect(ticked(tickDetectedCategories(userTicked, scan({ image: 3, video: 2 }), withVideo))).toEqual(['image', 'video']);
+      const plain = tickCategory(buildOutputDrafts(withVideo, converters), 'image');
+      const userUnticked = plain.map((d) => (d.category === 'video' ? { ...d, tickedBy: 'user' as const } : d));
+      expect(ticked(tickDetectedCategories(userUnticked, scan({ image: 3, video: 2 }), withVideo))).toEqual(['image']);
+    });
+
+    it('a Face row cutting faces out of the images does not keep Image unticked', () => {
+      const drafts = buildOutputDrafts(withVideo, converters).map((d) => (d.category === 'face' ? { ...d, checked: true } : d));
+      expect(ticked(tickDetectedCategories(drafts, scan({ image: 3 }), withVideo))).toEqual(['face', 'image']);
+    });
+
+    it('a category taken in only by a row the scan left unticked is ticked', () => {
+      // Image takes the audio in; Audio would take the videos in, but is not
+      // ticked, so nothing takes the videos and Video is ticked.
+      const drafts = including(
+        including(tickCategory(buildOutputDrafts(withVideo, converters), 'image'), 'image', [
+          { source_type: 'audio', converter: 'audio2image', params: {} },
+        ]),
+        'audio',
+        [{ source_type: 'video', converter: 'video2audio', params: {} }],
+      );
+      expect(ticked(tickDetectedCategories(drafts, scan({ image: 3, audio: 2, video: 1 }), withVideo))).toEqual(['image', 'video']);
+    });
   });
 
   describe('demoOutputDrafts', () => {

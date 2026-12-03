@@ -210,7 +210,8 @@ identical registries produce identical preload lists across runs.
 ```python
 def predict_embedders_to_preload(extra_media_types=None, extra_embedders=None) -> list[str]: ...
 def preload_predicted_embedders(extra_media_types=None, extra_embedders=None) -> list[str]: ...
-def smart_preload_in_background() -> None: ...
+def smart_preload_in_background(embedder_names=None) -> None: ...
+def predict_embedder_for_entry(entry: Mapping[str, Any]) -> str: ...
 def predict_embedder_for_dataset(dataset_id: str) -> str: ...
 def preload_embedder_for_dataset(dataset_id: str) -> str: ...
 ```
@@ -222,19 +223,24 @@ def preload_embedder_for_dataset(dataset_id: str) -> str: ...
 | `predict_embedders_to_preload()`    | sync  | List of embedder names to warm.      |
 | `preload_predicted_embedders()`     | sync  | List of names that were warmed.      |
 | `smart_preload_in_background()`     | thread | Spawns a daemon thread; idempotent.  |
+| `predict_embedder_for_entry(entry)` | sync  | One embedder name (or `""`).         |
 | `predict_embedder_for_dataset(id)`  | sync  | One embedder name (or `""`).         |
 | `preload_embedder_for_dataset(id)`  | thread | Spawns a daemon; returns target name.|
 
 `preload_predicted_embedders()` is the foreground variant used at
 startup; it prints intermediate status to stdout with a console
 progress bar. `smart_preload_in_background()` is the same predictor
-but quiet, skips embedders already in memory, and swallows failures -
-used when a new dataset is registered, so the implied embedder is
-warmed without blocking the registration call.
+but quiet, skips embedders already in memory, and swallows failures.
+Given `embedder_names`, it warms only those instead of every predicted
+one: registering a dataset passes the one its own entry needs
+(`predict_embedder_for_entry(entry)`, the per-entry rule above), so an
+import never warms - or, offline, retries the download of - a model only
+some other dataset or detector uses.
 
 ```python
 from vtscore.embedding import (
     initialize_models,
+    predict_embedder_for_entry,
     smart_preload_in_background,
     preload_predicted_embedders,
 )
@@ -242,7 +248,7 @@ from vtscore.embedding import (
 initialize_models()
 preload_predicted_embedders()           # foreground at startup
 # ... later, when a new dataset registers ...
-smart_preload_in_background()           # daemon thread, idempotent
+smart_preload_in_background([predict_embedder_for_entry(entry)])  # daemon thread, idempotent
 ```
 
 ---
