@@ -156,20 +156,36 @@ describe('ActiveContextService', () => {
       expect(svc.mediaUrl('/api/media/foo.wav')).toBe('/api/media/foo.wav?dataset_id=d1');
     });
 
-    it('appends both params when both halves are active', () => {
+    // #5737: a media URL outlives the pair it was built under (Browse's
+    // thumbnail batches went out after a switch to Tune on another dataset),
+    // and one naming the detector with the old dataset threw away Tune's pass.
+    it('never names the active detector', () => {
       svc.setActive('d1', 'm1');
-      expect(svc.mediaUrl('/x')).toBe('/x?dataset_id=d1&detector_id=m1');
+      expect(svc.mediaUrl('/x')).toBe('/x?dataset_id=d1');
     });
 
-    it('uses the active pair, not intent (intent may still be in-flight)', () => {
+    it('keeps naming no detector for the URL it built once the pair has moved on', () => {
+      svc.setActive('dA', 'det');
+      const built = svc.mediaUrl('/api/medias/thumbnails', { ids: '1,2' });
+      svc.setActive('dB', 'det');
+      expect(built).toBe('/api/medias/thumbnails?dataset_id=dA&ids=1%2C2');
+      expect(new URL(built, 'http://x').searchParams.has('detector_id')).toBe(false);
+    });
+
+    it('uses the active dataset, not intent (intent may still be in-flight)', () => {
       svc.setIntent('dIntent', 'mIntent');
       svc.setActive('dActive', 'mActive');
-      expect(svc.mediaUrl('/x')).toBe('/x?dataset_id=dActive&detector_id=mActive');
+      expect(svc.mediaUrl('/x')).toBe('/x?dataset_id=dActive');
     });
 
     it('url-encodes id values', () => {
       svc.setActive('d 1&x', 'm/1');
-      expect(svc.mediaUrl('/x')).toBe('/x?dataset_id=d%201%26x&detector_id=m%2F1');
+      expect(svc.mediaUrl('/x')).toBe('/x?dataset_id=d%201%26x');
+    });
+
+    it('appends non-empty extras after the dataset', () => {
+      svc.setActive('d1', 'm1');
+      expect(svc.mediaUrl('/x', { variant: 'original', skip: '' })).toBe('/x?dataset_id=d1&variant=original');
     });
   });
 

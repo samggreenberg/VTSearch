@@ -156,13 +156,13 @@ describe('PhotoGridComponent', () => {
     expect(b.style.left).toBe('60%');
     expect(first.querySelectorAll('.face-chip').length).toBe(2);
     expect(first.querySelector<HTMLImageElement>('.face-chip img')!.getAttribute('src')).toBe(
-      '/api/medias/1/thumbnail?dataset_id=faces&detector_id=face-det',
+      '/api/medias/1/thumbnail?dataset_id=faces',
     );
     expect(boxes(second).length).toBe(1);
 
     // A face whose photo is not there stands in for it.
     expect(orphan.querySelector<HTMLImageElement>('img.photo')!.getAttribute('src')).toBe(
-      '/api/medias/4/thumbnail?dataset_id=faces&detector_id=face-det',
+      '/api/medias/4/thumbnail?dataset_id=faces',
     );
     expect(orphan.textContent).toContain('photo not found');
     expect(text()).toContain('4 faces in 3 photos');
