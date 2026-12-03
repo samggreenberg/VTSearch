@@ -36,6 +36,10 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
+  Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the
+  default M. It now opens at the saved size.
+
 - **People's top bar leads back to the Dashboard and keeps to its dataset** (issue #5739). On the People view the
   top bar's **Dashboard** button was greyed out as "Already at the Dashboard", and its dataset pulldown still switched
   datasets: a pick changed the active dataset in place while People went on listing the one it opened on, so its face
