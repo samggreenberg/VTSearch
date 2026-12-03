@@ -36,6 +36,10 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
+  Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the
+  default M. It now opens at the saved size.
+
 - **An image import that turns videos into frames no longer makes a video dataset too** (issue #5747). With
   **Multi-Dataset** on, the folder scan ticked **Video** whenever it found videos, even when the Image row's *Include
   media* already turned them into frames, so the import also built a video dataset of the same files, and with it

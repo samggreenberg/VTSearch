@@ -14,8 +14,8 @@
 # them, then the axis the *user* sets — F-beta, the three-radio balance that asks which mistake they mind
 # more (#4413, #4448), and the line the labels draw at its peak (#4452). Then
 # the places the loop never asks about, the steps Autopilot takes and when it
-# says stop (#4610), Browse — the whole pile as a map, how UMAP flattens it,
-# lettered by signposts (#5097) — the data the experiments run on and how
+# says stop (#4610), Browse — the whole pile as a map, how UMAP flattens it
+# (#5097) — the data the experiments run on and how
 # the app does on it, how a user tests a detector on
 # their own pile and how often that test is right, the region-voting idea (whose
 # measured verdict waits for the runs still reporting), the other kinds of media
@@ -187,11 +187,12 @@ slides:
   # (Lost & Found); this is the map itself. First how it is made: UMAP flattens
   # Embed-time Stories' cube into a square (owner, #5132, `make-intro-figs.py`).
   # Then the whole pile as a map, zoomed in twice on where the books landed,
-  # each frame lettered by a finer layer of signposts; one tile opened, showing
-  # the tags every photo was given; and how Toponymy names a region from those
-  # tags. The pile is `photos-all`, all of COCO val2017 the training pile does
-  # not hold, because a map of 240 photographs is a dozen tiles under two layers
-  # of signs (`shoot-ui-figs.mjs`'s `browse` group, `make-signpost-figs.py`).
+  # each frame splitting the tiles finer, and one tile opened. The maps are
+  # unlettered: image maps carry no signposts since #5741, so the slide on how
+  # Toponymy named a region from each photo's tags went with them (#5742). The
+  # pile is `photos-all`, all of COCO val2017 the training pile does not hold,
+  # because a map of 240 photographs is a dozen tiles (`shoot-ui-figs.mjs`'s
+  # `browse` group).
   outline-hold-the-line +at7
   vision-umap
   # Lost & Found again, Find's 24 as a list and then as a map, so the room
@@ -200,7 +201,6 @@ slides:
   vision-find
   vision-map
   vision-tile
-  vision-names
 
   # VIII — Experimentation: the photographs the experiments run on. Every dataset
   # arrives on one card, "Data, Set" (`make-data-cards.py`): the sets somebody
