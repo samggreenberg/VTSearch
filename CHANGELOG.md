@@ -22,6 +22,14 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Document → Images and Video → Images work in the LabBench image** (issue #5753). A LabBench image built for
+  `image`, or for every type, offered the **Document → Images** converter without installing PyMuPDF, which renders
+  the pages. Every conversion produced no images, including the page images an image import makes from the PDFs in
+  its folder. The image-only build had the same gap for **Video → Images**, which had no ffmpeg.
+  `requirements/labbench-image.txt` now installs PyMuPDF and `imageio-ffmpeg`, so rebuild the image to pick them up.
+  PyMuPDF is AGPL-3.0-or-later, so the LabBench image now carries one copyleft package, as the full images already
+  do; see [NOTICE](NOTICE).
+
 - **The Find Results window fills in an exporter's runtime option lists** (issue #5754). A results exporter's
   `dynamic_options` select (one whose choices the plugin's `get_field_options()` works out when asked) stayed empty
   on that exporter's tab in the Find Results window, which offered only the options written into the plugin. It is
