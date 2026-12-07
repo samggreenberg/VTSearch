@@ -32,7 +32,7 @@ import pytest
 import yaml
 
 import vtscore.embedding
-from tests_lib.helpers import normalise_requirement_name, requirement_packages
+from tests_shared.requirements_files import normalise_requirement_name, requirement_packages
 from vtscore.converters import list_converters
 from vtscore.media import all_type_ids, embedders_for_type
 from vtscore.plugins.inventory import gather_plugins

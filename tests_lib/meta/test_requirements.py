@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests_lib.helpers import normalise_requirement_name, requirement_packages
+from tests_shared.requirements_files import normalise_requirement_name, requirement_packages
 
 _REPO_ROOT = Path(__file__).parent.parent.parent
 

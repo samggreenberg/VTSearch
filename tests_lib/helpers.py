@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import re
 import struct
 import wave
 from pathlib import Path
@@ -294,38 +293,3 @@ def current_loading_progress() -> dict:
     if errored:
         return errored[0]
     return {"status": "idle", "message": "", "current": 0, "total": 0, "error": None}
-
-
-# ---------------------------------------------------------------------------
-# Requirements-file helpers
-# ---------------------------------------------------------------------------
-
-#: ``-r other.txt`` / ``--requirement other.txt``: pip installs that file too.
-_REQUIREMENT_INCLUDE = re.compile(r"^(?:-r|--requirement)[\s=]+(\S+)")
-
-
-def normalise_requirement_name(name: str) -> str:
-    """A distribution name in PEP 503 normal form: ``"imageio_ffmpeg"`` -> ``"imageio-ffmpeg"``."""
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def requirement_packages(path: Path) -> set[str]:
-    """Every package installing the requirements file *path* gets, following its ``-r`` includes.
-
-    A per-media-type LabBench file (``labbench-audio.txt``) is the shared core
-    plus that type's deps, so it is judged on what pip actually installs.
-    Names come back normalised (:func:`normalise_requirement_name`).
-    """
-    pkgs: set[str] = set()
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        include = _REQUIREMENT_INCLUDE.match(line)
-        if include:
-            pkgs |= requirement_packages(path.parent / include.group(1))
-            continue
-        if not line or line.startswith("#") or line.startswith("-"):
-            continue
-        name = re.split(r"[>=<!;\[\]]", line)[0].strip()
-        if name:
-            pkgs.add(normalise_requirement_name(name))
-    return pkgs
