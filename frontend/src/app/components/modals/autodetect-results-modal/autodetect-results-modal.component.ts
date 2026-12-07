@@ -62,10 +62,12 @@ import { visibleFields } from '../../../utils/plugin-fields';
 import { notchMoves, runNotch, splitAtNotch } from '../../../utils/results-notch';
 import { labelsOwed } from '../../../utils/label-quota';
 import { coerceNonEmptyString } from '../../../utils/settings-coerce';
+import { DynamicFieldOptions } from '../../../utils/dynamic-field-options';
 import { isSoloMediaType } from '../../../utils/solo-media-type';
 import { DomainShiftWarning, domainShiftWarning } from '../../../utils/training-domain';
 import { BalanceComponent } from '../../left-panel/balance/balance.component';
 import { PluginCheckboxComponent } from '../../plugin-checkbox/plugin-checkbox.component';
+import { PluginComboboxComponent } from '../../plugin-combobox/plugin-combobox.component';
 import { ProgressBarComponent } from '../../progress-bar/progress-bar.component';
 import { BlurDirective } from '../../../directives/blur.directive';
 
@@ -154,6 +156,7 @@ const COLUMN_ORDER_KEY = 'vtsearch.findResults.columnOrder';
     BalanceComponent,
     IconComponent,
     PluginCheckboxComponent,
+    PluginComboboxComponent,
     ProgressBarComponent,
     BlurDirective,
   ],
@@ -711,6 +714,31 @@ export class AutoDetectResultsModalComponent implements OnInit {
   exporterFields(): ImporterField[] {
     return visibleFields(this.declaredExporterFields(), this.exportFieldValues);
   }
+
+  /** Option lists for the active exporter's ``dynamic_options`` fields,
+   *  fetched from ``POST /api/exporters/field-options/<name>`` as the Export
+   *  dialog and the Settings AutoFind tab fetch them. Without it the select
+   *  rendered only ``field.options``, which a runtime-computed list leaves
+   *  empty (#5754). The fetcher reads the open tab at dispatch, so every
+   *  request names the exporter it was made for. */
+  readonly fieldOptions = new DynamicFieldOptions((key, values) =>
+    this.exportersApi.getFieldOptions(this.activeTab(), key, values),
+  );
+
+  /** The active exporter's fields the user can ever reach: everything but
+   *  ``hidden``, whatever the current values make of each ``visible_when``.
+   *  The set to fetch option lists for, so a field a condition brings back
+   *  arrives with a current list, while a hidden field keeps the value its
+   *  author fixed. */
+  private reachableExporterFields(): ImporterField[] {
+    return visibleFields(this.declaredExporterFields());
+  }
+
+  /** Re-fetch the option list of every ``dynamic_options`` field that names
+   *  *key* in its ``depends_on``, once the user has changed *key*. */
+  onExportFieldChanged(key: string): void {
+    this.fieldOptions.refreshDependentsOf(key, this.reachableExporterFields(), this.exportFieldValues);
+  }
   /** An Export click is in flight (disables the buttons). */
   readonly exporting = signal(false);
 
@@ -990,6 +1018,10 @@ export class AutoDetectResultsModalComponent implements OnInit {
         this.exportFieldValues[field.key] = this.templateVars.resolveDefault(field);
       }
     }
+    // Drop the tab we left: ``reset`` also invalidates its requests still in
+    // flight, so a late answer cannot fill this exporter's select.
+    this.fieldOptions.reset();
+    this.fieldOptions.refreshAll(this.reachableExporterFields(), this.exportFieldValues);
   }
 
   /** The exporter the open tab sends to, or none on the Clipboard and AutoFind tabs. */
