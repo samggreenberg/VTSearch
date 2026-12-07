@@ -30,6 +30,13 @@ what is on `dev` but not yet on `main`; each release dates that section
   PyMuPDF is AGPL-3.0-or-later, so the LabBench image now carries one copyleft package, as the full images already
   do; see [NOTICE](NOTICE).
 
+- **The Find Results window fills in an exporter's runtime option lists** (issue #5754). A results exporter's
+  `dynamic_options` select (one whose choices the plugin's `get_field_options()` works out when asked) stayed empty
+  on that exporter's tab in the Find Results window, which offered only the options written into the plugin. It is
+  now fetched when the tab opens, as the Export dialog and Settings › **AutoFind** already did: a required field
+  starts on the first choice, a field that names another in `depends_on` is fetched again when that one changes, a
+  failed fetch is shown under the field, and a free-text select is a combobox.
+
 ## 2026-12-03
 
 ### Changed
