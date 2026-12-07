@@ -9,6 +9,11 @@ seeded settings hide for that type), and the compose files' ``MEDIA_TYPE``
 build args. A type in one but not another fails minutes into a build, or
 worse, builds an image whose settings were seeded for nothing.
 
+Its slim requirements fail quietly too: a converter the image offers but whose
+packages it does not install converts to nothing, with a warning in the log
+(#5753). So every converter into a LabBench type is held to its dependencies:
+installed by each image that offers it, or hidden there.
+
 The seeded settings matter just as much and fail just as quietly: a seeded key
 or plugin name with a typo hides nothing and locks nothing, and the container
 serves anyway. So the seed script's output is pinned here against the plugin
@@ -20,12 +25,15 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
 import yaml
 
 import vtscore.embedding
+from tests_lib.helpers import normalise_requirement_name, requirement_packages
+from vtscore.converters import list_converters
 from vtscore.media import all_type_ids, embedders_for_type
 from vtscore.plugins.inventory import gather_plugins
 
@@ -158,6 +166,51 @@ def test_core_requirements_install_before_media_type_is_declared() -> None:
 def test_dockerfile_age_off_matches_the_seed(seed) -> None:
     match = re.search(r"VTSEARCH_DATASET_MAX_AGE_DAYS=(\d+)", _dockerfile_text())
     assert match and int(match.group(1)) == seed.DATASET_MAX_AGE_DAYS
+
+
+# ---------------------------------------------------------------------------
+# Every converter an image offers can run (#5753)
+# ---------------------------------------------------------------------------
+
+#: The third-party distributions each converter's ``convert`` needs, for every
+#: converter whose output is a LabBench media type (so a LabBench image may
+#: offer it). Converters import these lazily and, missing one, log a warning
+#: and convert to nothing rather than fail, which is how Doc2Img shipped in
+#: the image build with no PyMuPDF. ffmpeg counts as ``imageio-ffmpeg``: the
+#: slim base image has no system binary, so the bundled one is the only one.
+_CONVERTER_DEPS: dict[str, frozenset[str]] = {
+    "audio2image": frozenset({"librosa", "matplotlib", "pillow", "soundfile"}),
+    "document2image": frozenset({"pymupdf", "pillow"}),
+    "video2audio": frozenset({"imageio-ffmpeg"}),
+    "video2image": frozenset({"imageio-ffmpeg", "pillow"}),
+}
+
+
+def _converters_into(media_types: Iterable[str]) -> set[str]:
+    targets = set(media_types)
+    return {c.name for c in list_converters() if c.target_type in targets}
+
+
+def test_converter_deps_name_every_converter_into_a_labbench_type() -> None:
+    """A new converter into image or audio needs an entry, or the check below cannot judge it."""
+    assert set(_CONVERTER_DEPS) == _converters_into(_requirement_types()), (
+        "_CONVERTER_DEPS must list exactly the converters that output a LabBench media type: "
+        "add each new one with the packages its convert() imports, and drop any that is gone."
+    )
+
+
+@pytest.mark.parametrize("build", _builds(), ids=_build_id)
+def test_every_offered_converter_has_its_deps_installed(seed, build: tuple[str, ...]) -> None:
+    """Install what a converter the image offers needs, or hide it in ``HIDDEN_BY_TYPE``."""
+    installed = set().union(*(requirement_packages(_ROOT / "requirements" / f"labbench-{t}.txt") for t in build))
+    hidden = set(seed.server_settings(*build)["hidden_plugins"].get("converters", ()))
+    for name in sorted(_converters_into(build) - hidden):
+        missing = {normalise_requirement_name(p) for p in _CONVERTER_DEPS[name]} - installed
+        assert not missing, (
+            f"the {_build_id(build)} LabBench image offers the {name} converter but does not install "
+            f"{sorted(missing)}: add them to requirements/labbench-<type>.txt, or hide the converter "
+            "in HIDDEN_BY_TYPE in scripts/install/seed_labbench_settings.py"
+        )
 
 
 # ---------------------------------------------------------------------------
