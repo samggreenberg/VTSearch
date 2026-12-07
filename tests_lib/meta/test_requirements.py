@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from tests_shared.requirements_files import normalise_requirement_name, requirement_packages
+
 _REPO_ROOT = Path(__file__).parent.parent.parent
 
 # Packages that every VTSearch deployment requires regardless of variant:
@@ -76,35 +78,6 @@ _IMAGE_MARKER = "pillow"
 _IMAGE_REQUIRED: frozenset[str] = frozenset({"torchvision"})
 
 
-def _normalise(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-#: ``-r other.txt`` / ``--requirement other.txt``: pip installs that file too.
-_INCLUDE = re.compile(r"^(?:-r|--requirement)[\s=]+(\S+)")
-
-
-def _parse_packages(path: Path) -> set[str]:
-    """Every package installing *path* gets, following its ``-r`` includes.
-
-    A per-media-type LabBench file (``labbench-audio.txt``) is the shared core
-    plus that type's deps, so it is judged on what pip actually installs.
-    """
-    pkgs: set[str] = set()
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        include = _INCLUDE.match(line)
-        if include:
-            pkgs |= _parse_packages(path.parent / include.group(1))
-            continue
-        if not line or line.startswith("#") or line.startswith("-"):
-            continue
-        name = re.split(r"[>=<!;\[\]]", line)[0].strip()
-        if name:
-            pkgs.add(_normalise(name))
-    return pkgs
-
-
 def _is_forwarding(path: Path) -> bool:
     return any(line.strip().startswith("-e") for line in path.read_text().splitlines())
 
@@ -116,8 +89,8 @@ _SLIM_FILES = [
 
 @pytest.mark.parametrize("req_file", _SLIM_FILES, ids=[p.name for p in _SLIM_FILES])
 def test_slim_requirements_include_core_deps(req_file: Path) -> None:
-    declared = _parse_packages(req_file)
-    missing = {_normalise(p) for p in _ALWAYS_REQUIRED} - declared
+    declared = requirement_packages(req_file)
+    missing = {normalise_requirement_name(p) for p in _ALWAYS_REQUIRED} - declared
     assert not missing, (
         f"{req_file.name} is missing deps every deployment needs: {sorted(missing)}\n"
         "Add them to that file (core framework / numeric stack entries near the top; "
@@ -128,10 +101,10 @@ def test_slim_requirements_include_core_deps(req_file: Path) -> None:
 
 @pytest.mark.parametrize("req_file", _SLIM_FILES, ids=[p.name for p in _SLIM_FILES])
 def test_slim_requirements_include_image_deps(req_file: Path) -> None:
-    declared = _parse_packages(req_file)
+    declared = requirement_packages(req_file)
     if _IMAGE_MARKER not in declared:
         pytest.skip(f"{req_file.name} ships no image media type")
-    missing = {_normalise(p) for p in _IMAGE_REQUIRED} - declared
+    missing = {normalise_requirement_name(p) for p in _IMAGE_REQUIRED} - declared
     assert not missing, (
         f"{req_file.name} ships image embedders but is missing: {sorted(missing)}\n"
         "Add them to that file under the PyTorch heading so they resolve against "
@@ -152,7 +125,7 @@ def _split_requirement(line: str) -> tuple[str, str]:
     """``"pandas<3  # why"`` -> ``("pandas", "<3")``."""
     line = line.split("#", 1)[0].strip()
     name = re.split(r"[>=<!~;\[\]\s]", line)[0]
-    return _normalise(name), line[len(name) :].replace(" ", "")
+    return normalise_requirement_name(name), line[len(name) :].replace(" ", "")
 
 
 def _file_bounds(path: Path) -> dict[str, str]:

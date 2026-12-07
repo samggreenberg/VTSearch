@@ -1018,8 +1018,9 @@ requirements/image-embedders.txt     ← All-image-embedders image deps (standal
 Two runtime dependencies are AGPL-3.0-or-later: **`ultralytics`** (YOLO)
 and **`PyMuPDF`**. Every default install path includes them — the install
 script, both `requirements/{base,gpu}.txt`, and the full Docker images
-(`Dockerfile`, `Dockerfile.gpu`, `Dockerfile.solo`; the LabBench and
-image-embedders images leave them out) — so the features that need them work
+(`Dockerfile`, `Dockerfile.gpu`, `Dockerfile.solo`; the image-embedders
+image leaves both out, and the LabBench image carries `PyMuPDF` alone, in its
+`image` build, for the Doc2Img converter) — so the features that need them work
 out of the box. That is a deliberate
 choice for turnkey deployments, not an accident of the requirements
 fan-out: VTSearch's own Apache-2.0 grant is unaffected either way, but

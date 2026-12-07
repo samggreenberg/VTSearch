@@ -483,7 +483,9 @@ is streamlined the same way:
 - **Datasets age off after 14 days** (`VTSEARCH_DATASET_MAX_AGE_DAYS=14`).
 - **Plugins that cannot work are hidden**: the Downloaded Demo Media importer
   (it needs outbound network access) and anything the slim dependencies cannot
-  run (for `image`, the Aud2Img spectrogram converter).
+  run (for `image`, the Aud2Img spectrogram converter). Every converter it
+  still offers has its dependencies installed: for `image`, that brings in
+  PyMuPDF for Doc2Img (AGPL-3.0-or-later; see `NOTICE`) and ffmpeg for Vid2Img.
 
 The embedder lock and the hidden plugins (the all-types image's hidden media
 types among them) are seeded into the `/app/data` volume (by
