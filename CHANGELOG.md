@@ -20,6 +20,8 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-08
+
 ### Fixed
 
 - **Document → Images and Video → Images work in the LabBench image** (issue #5753). A LabBench image built for
