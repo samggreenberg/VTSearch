@@ -12,7 +12,9 @@
 # docker/Dockerfile.labbench installs this file first, as a layer every
 # MEDIA_TYPE build shares, then requirements/labbench-$MEDIA_TYPE.txt, or every
 # labbench-<type>.txt when MEDIA_TYPE is unset. Video, document, text and face
-# deps are skipped to keep the images small.
+# deps are skipped to keep the images small, except what a supported type's
+# converters read those inputs with (labbench-image.txt's PyMuPDF and ffmpeg,
+# for Doc2Img and Vid2Img).
 
 # ── Core framework ───────────────────────────────────────────────────
 flask

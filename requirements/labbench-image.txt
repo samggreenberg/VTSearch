@@ -1,7 +1,8 @@
 # VTSearch: LabBench image dependencies (image search with SigLIP)
 #
 # requirements/labbench.txt (the core every LabBench image shares) plus what
-# the image media type and its default embedder, SigLIP, need.
+# the image media type, its default embedder (SigLIP), and the converters
+# that output images (Doc2Img, Vid2Img) need.
 #
 # Used by docker/Dockerfile.labbench with MEDIA_TYPE=image, and by its
 # all-types build (MEDIA_TYPE unset).
@@ -22,3 +23,20 @@ torchvision
 # ── SigLIP embedder ──────────────────────────────────────────────────
 sentencepiece
 protobuf
+
+# ── Converters into image ────────────────────────────────────────────
+# The image build offers every converter that outputs images and is not
+# hidden by scripts/install/seed_labbench_settings.py, so each one's
+# packages belong here. A converter missing its package does not fail
+# loudly; it logs a warning and returns no images (#5753).
+#
+# Doc2Img (document2image) renders PDF/DOC/PPT pages with PyMuPDF. Beyond
+# the picker, an image import that names no converter rows of its own runs
+# a folder's documents through it by default. PyMuPDF is AGPL-3.0-or-later,
+# the one copyleft package in this image; see NOTICE.
+PyMuPDF
+# Vid2Img (video2image) decodes frames with ffmpeg. The slim base image has
+# no system ffmpeg, so vtscore.media.audio.ffmpeg falls back to the static
+# binary this package bundles (labbench-audio.txt carries it for the same
+# reason).
+imageio-ffmpeg

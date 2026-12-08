@@ -82,19 +82,21 @@ describe('AutoDetectResultsModalComponent', () => {
     localStorage.clear();
   });
 
+  const mockExporters = [
+    { name: 'json', label: 'JSON', fields: [], supported_payloads: ['find_results'] },
+    {
+      name: 'csv',
+      label: 'CSV',
+      fields: [{ key: 'path', field_type: 'text', label: 'Path' }],
+      supported_payloads: ['find_results', 'labelset'],
+    },
+  ];
+
   // Settle runs ngOnInit (issues GET /api/exporters), flush the response, settle
   // again so the exporter signals repaint. No manual detectChanges.
-  async function flushInit(): Promise<void> {
+  async function flushInit(exporters: object[] = mockExporters): Promise<void> {
     await settleZoneless(fixture);
-    httpMock.expectOne('/api/exporters').flush([
-      { name: 'json', label: 'JSON', fields: [], supported_payloads: ['find_results'] },
-      {
-        name: 'csv',
-        label: 'CSV',
-        fields: [{ key: 'path', field_type: 'text', label: 'Path' }],
-        supported_payloads: ['find_results', 'labelset'],
-      },
-    ]);
+    httpMock.expectOne('/api/exporters').flush(exporters);
     await settleZoneless(fixture);
   }
 
@@ -568,6 +570,130 @@ describe('AutoDetectResultsModalComponent', () => {
       await settleZoneless(fixture);
       expect(component.exportBlocker).toBe('Tick a column to export');
       expect(footer()[1].disabled).toBe(true);
+    });
+  });
+
+  // An exporter whose destinations are only knowable at runtime fills its
+  // select from POST /api/exporters/field-options/<name>. The Export dialog
+  // and the Settings AutoFind tab fetched it; this modal rendered
+  // `field.options` verbatim, so the select stayed empty (#5754).
+  describe('dynamic_options exporter fields (#5754)', () => {
+    const OPTIONS_URL = '/api/exporters/field-options/remote_queue';
+    const dynamicExporter = {
+      name: 'remote_queue',
+      display_name: 'Remote Queue',
+      supported_payloads: ['find_results'],
+      fields: [
+        { key: 'account', field_type: 'select', label: 'Account', options: ['personal', 'team'], default: 'personal' },
+        { key: 'queue', field_type: 'select', label: 'Queue', required: true, dynamic_options: true, depends_on: ['account'] },
+      ],
+    };
+
+    /** Flush one options POST, asserting the field and values it carried. */
+    function flushOptions(values: Record<string, string>, options: { value: string; label: string }[]): void {
+      const req = httpMock.expectOne(OPTIONS_URL);
+      expect(req.request.body).toEqual({ field_key: 'queue', values });
+      req.flush({ options });
+    }
+
+    const queueField = () => component.exporterFields().find((f) => f.key === 'queue')!;
+    const queueOptions = () =>
+      Array.from(fixture.nativeElement.querySelectorAll('#adr-queue option')).map((o) => (o as HTMLElement).textContent?.trim());
+
+    it('fetches the option list when the tab opens, and selects the first for a required field', async () => {
+      await flushInit([...mockExporters, dynamicExporter]);
+      component.selectTab('remote_queue');
+      await settleZoneless(fixture);
+      expect(queueOptions()).toEqual(['Loading…']);
+
+      flushOptions({ account: 'personal' }, [
+        { value: 'p-1', label: 'Personal 1' },
+        { value: 'p-2', label: 'Personal 2' },
+      ]);
+      await settleZoneless(fixture);
+
+      expect(component.fieldOptions.optionsFor(queueField())).toEqual([
+        { value: 'p-1', label: 'Personal 1' },
+        { value: 'p-2', label: 'Personal 2' },
+      ]);
+      expect(queueOptions()).toEqual(['Personal 1', 'Personal 2']);
+      expect(component.exportFieldValues['queue']).toBe('p-1');
+    });
+
+    it('sends the fetched choice with the export', async () => {
+      await flushInit([...mockExporters, dynamicExporter]);
+      component.selectTab('remote_queue');
+      flushOptions({ account: 'personal' }, [{ value: 'p-1', label: 'Personal 1' }]);
+      await settleZoneless(fixture);
+
+      component.exportResults();
+      const req = httpMock.expectOne('/api/exporters/export');
+      expect(req.request.body.field_values).toEqual({ account: 'personal', queue: 'p-1' });
+      req.flush({ success: true });
+    });
+
+    it('re-fetches a dependent field when its dependency changes', async () => {
+      await flushInit([...mockExporters, dynamicExporter]);
+      component.selectTab('remote_queue');
+      flushOptions({ account: 'personal' }, [{ value: 'p-1', label: 'Personal 1' }]);
+      await settleZoneless(fixture);
+
+      const account = fixture.nativeElement.querySelector('#adr-account') as HTMLSelectElement;
+      account.value = 'team';
+      account.dispatchEvent(new Event('change'));
+      flushOptions({ account: 'team', queue: '' }, [{ value: 't-1', label: 'Team 1' }]);
+      await settleZoneless(fixture);
+
+      expect(component.exportFieldValues['queue']).toBe('t-1');
+      expect(queueOptions()).toEqual(['Team 1']);
+    });
+
+    it('shows a failed fetch inline rather than an empty select', async () => {
+      await flushInit([...mockExporters, dynamicExporter]);
+      component.selectTab('remote_queue');
+      httpMock.expectOne(OPTIONS_URL).flush({ message: 'queue service down' }, { status: 502, statusText: 'Bad Gateway' });
+      await settleZoneless(fixture);
+
+      expect(component.fieldOptions.error()['queue']).toBe('queue service down');
+      expect(fixture.nativeElement.querySelector('.tab-content .error-text')?.textContent).toContain('queue service down');
+    });
+
+    it("drops a late answer once the user has left the exporter's tab", async () => {
+      await flushInit([...mockExporters, dynamicExporter]);
+      component.selectTab('remote_queue');
+      const req = httpMock.expectOne(OPTIONS_URL);
+      component.selectTab('clipboard');
+      req.flush({ options: [{ value: 'p-1', label: 'Personal 1' }] });
+      await settleZoneless(fixture);
+
+      expect(component.fieldOptions.options()).toEqual({});
+    });
+
+    it('offers a free-text select as a combobox filled from the fetched list', async () => {
+      const freeText = {
+        ...dynamicExporter,
+        fields: [{ key: 'queue', field_type: 'select', label: 'Queue', dynamic_options: true, allow_free_text: true }],
+      };
+      await flushInit([...mockExporters, freeText]);
+      component.selectTab('remote_queue');
+      flushOptions({}, [{ value: 'p-1', label: 'Personal 1' }]);
+      await settleZoneless(fixture);
+
+      expect(fixture.nativeElement.querySelector('.tab-content vt-plugin-combobox')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('select#adr-queue')).toBeNull();
+      expect(component.fieldOptions.optionsFor(queueField())).toEqual([{ value: 'p-1', label: 'Personal 1' }]);
+    });
+
+    it("does not fetch for a hidden field, whose value is its author's", async () => {
+      const hidden = {
+        ...dynamicExporter,
+        fields: [{ key: 'queue', field_type: 'select', hidden: true, dynamic_options: true, default: 'fixed' }],
+      };
+      await flushInit([...mockExporters, hidden]);
+      component.selectTab('remote_queue');
+      await settleZoneless(fixture);
+      // `httpMock.verify()` in `afterEach` fails the test if a request was made.
+      expect(component.exportFieldValues['queue']).toBe('fixed');
     });
   });
 

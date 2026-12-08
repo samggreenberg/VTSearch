@@ -368,7 +368,7 @@
               <vt-plugin-checkbox
                 [inputId]="'adr-' + field.key"
                 [value]="exportFieldValues[field.key]"
-                (valueChange)="exportFieldValues[field.key] = $event"
+                (valueChange)="exportFieldValues[field.key] = $event; onExportFieldChanged(field.key)"
                 [title]="field.description || field.label || field.key"
               ></vt-plugin-checkbox>
             }
@@ -377,12 +377,42 @@
               <span class="required">*</span>
             }
           </label>
-          @if (field.field_type === 'select') {
-            <select [id]="'adr-' + field.key" class="form-select" [required]="!!field.required" [(ngModel)]="exportFieldValues[field.key]">
-              @for (opt of field.options || []; track opt) {
-                <option [value]="opt">{{ opt }}</option>
+          <!-- A select's options come from fieldOptions: a dynamic_options
+               field's are fetched from the exporter when the tab opens (#5754). -->
+          @if (field.field_type === 'select' && field.allow_free_text) {
+            <vt-plugin-combobox
+              [inputId]="'adr-' + field.key"
+              [options]="fieldOptions.optionsFor(field)"
+              [value]="exportFieldValues[field.key]"
+              (valueChange)="exportFieldValues[field.key] = $event; onExportFieldChanged(field.key)"
+              [required]="!!field.required"
+              [disabled]="!!fieldOptions.loading()[field.key]"
+              [placeholder]="fieldOptions.loading()[field.key] ? 'Loading…' : (field.placeholder || field.description || '')"
+            ></vt-plugin-combobox>
+            @if (field.dynamic_options && fieldOptions.error()[field.key]) {
+              <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
+            }
+          } @else if (field.field_type === 'select') {
+            <select
+              [id]="'adr-' + field.key"
+              class="form-select"
+              [required]="!!field.required"
+              [(ngModel)]="exportFieldValues[field.key]"
+              (ngModelChange)="onExportFieldChanged(field.key)"
+              [disabled]="!!fieldOptions.loading()[field.key] || (!!field.dynamic_options && fieldOptions.optionsFor(field).length === 0)"
+            >
+              @if (field.dynamic_options && fieldOptions.loading()[field.key]) {
+                <option value="">Loading…</option>
+              } @else if (field.dynamic_options && fieldOptions.optionsFor(field).length === 0 && !fieldOptions.error()[field.key]) {
+                <option value="">No options available</option>
+              }
+              @for (opt of fieldOptions.optionsFor(field); track opt.value) {
+                <option [value]="opt.value">{{ opt.label }}</option>
               }
             </select>
+            @if (field.dynamic_options && fieldOptions.error()[field.key]) {
+              <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
+            }
           } @else if (field.field_type === 'number') {
             <input
               [id]="'adr-' + field.key"
@@ -390,13 +420,14 @@
               class="form-input"
               [required]="!!field.required"
               [(ngModel)]="exportFieldValues[field.key]"
+              (ngModelChange)="onExportFieldChanged(field.key)"
               [placeholder]="field.placeholder || field.description || ''"
               [attr.min]="field.min || null"
               [attr.max]="field.max || null"
               [attr.step]="field.step || null"
             />
           } @else if (field.field_type !== 'checkbox') {
-            <input [id]="'adr-' + field.key" [type]="field.field_type === 'password' ? 'password' : field.field_type === 'email' ? 'email' : field.field_type === 'url' ? 'url' : 'text'" class="form-input" [required]="!!field.required" [(ngModel)]="exportFieldValues[field.key]" [placeholder]="field.placeholder || field.description || ''" />
+            <input [id]="'adr-' + field.key" [type]="field.field_type === 'password' ? 'password' : field.field_type === 'email' ? 'email' : field.field_type === 'url' ? 'url' : 'text'" class="form-input" [required]="!!field.required" [(ngModel)]="exportFieldValues[field.key]" (ngModelChange)="onExportFieldChanged(field.key)" [placeholder]="field.placeholder || field.description || ''" />
           }
         </div>
       } @empty {
