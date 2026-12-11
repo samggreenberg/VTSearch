@@ -81,9 +81,12 @@
   padding: var(--space-lg);
 }
 
-// The way out. The pane's own `gap` is tight enough for the icon/heading/body
-// stack; the action wants visible separation from the sentence above it.
-.exhausted-pane .empty-state__action {
+// The ways out. The pane's own `gap` is tight enough for the icon/heading/body
+// stack; the actions want visible separation from the sentence above them, and
+// sit side by side when there are two (Autopilot's Done stop, #5774).
+.exhausted-actions {
+  display: flex;
+  gap: var(--space-sm);
   margin-top: var(--space-md);
 }
 
