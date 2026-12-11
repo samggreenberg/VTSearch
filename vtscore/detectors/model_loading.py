@@ -249,18 +249,24 @@ def resolve_or_train_detector(
     # deliberately left empty on it: ``populate_label_embeddings`` ends by
     # calling ``record_detector_embedder`` to persist the space it embedded in,
     # and a scoring pass over a detector nobody loaded should not be what writes
-    # that.  ``record_detector_embedder`` no-ops on an empty id.  A *loaded*
+    # that.  ``record_detector_embedder`` no-ops on an empty id.  The registry
+    # id goes on ``label_cache_id`` instead, when *detector_id* is one (AutoFind
+    # falls back to a name), so the pass reads and writes the detector's
+    # on-disk label vectors.  A *loaded*
     # detector is handed its live context, exactly as the load path does: the
     # snapshot here is the active dataset, so the caches this populates are the
     # ones that context is supposed to hold, and the trained head lands on
     # ``det_ctx.model`` where the fast path above will find it next time.
     train_ctx = det_ctx
     if train_ctx is None:
+        from vtscore.detectors.labelset_vector_cache import cache_id_for_registry_id
+
         train_ctx = DetectorContext(
             "",
             name=det_data.get("name", "") or "",
             media_type=media_type,
             embedder_type=det_data.get("embedder_type", "") or "",
+            label_cache_id=cache_id_for_registry_id(detector_id),
         )
         # With no registry id to look it up by, the throwaway is handed the
         # balance its detector keeps (#4665), so the cut is drawn there.

@@ -280,6 +280,10 @@ def _start_detector_load(detector_id: str, entry: dict, thread_ds_ctx) -> dict:
             detector_id,
             name=entry.get("name", ""),
             media_type=entry.get("media_type", ""),
+            # Its labels' vectors are read from and written to its on-disk
+            # cache, so a second Load (or a re-embed, or a learned sort) does
+            # not resolve them again.
+            label_cache_id=detector_id,
         )
 
         det_media_type = entry.get("media_type", "")

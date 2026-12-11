@@ -115,6 +115,10 @@ def _check_detector_warning(d: dict, dataset_ids: list[str]) -> dict | None:
     Returns ``None`` when the detector is unknown, has no name, has no
     on-disk labelset, has no labels, or already resolves directly via one
     of the selected datasets.
+
+    A label with a vector in the detector's label-vector cache resolved once
+    already, so it counts as resolved without being fetched and embedded again
+    (:func:`~vtscore.detectors.labelset_vector_cache.cached_vector_element_ids`).
     """
     from vtscore.detectors.resolver import resolve_label_embeddings  # noqa: PLC0415
     from vtscore.detectors.store import _detector_path, _read_detector  # noqa: PLC0415
@@ -131,16 +135,38 @@ def _check_detector_warning(d: dict, dataset_ids: list[str]) -> dict | None:
     if _detector_has_direct_match(labels, dataset_ids):
         return None
 
-    resolved = resolve_label_embeddings(labels, det_data.get("media_type", "audio"))
-    failed = resolved.total_count - resolved.resolved_count
+    cached, uncached = _split_cached_labels(d.get("id", ""), labels)
+    resolved = resolve_label_embeddings(uncached, det_data.get("media_type", "audio"))
+    total = cached + resolved.total_count
+    resolved_count = cached + resolved.resolved_count
+    failed = total - resolved_count
     if failed <= 0:
         return None
     return {
         "detector_name": name,
-        "total_labels": resolved.total_count,
-        "resolved_labels": resolved.resolved_count,
+        "total_labels": total,
+        "resolved_labels": resolved_count,
         "failed_labels": failed,
     }
+
+
+def _split_cached_labels(detector_id: str, labels: list[dict]) -> tuple[int, list[dict]]:
+    """How many of *labels* have a cached vector, and the labels that do not.
+
+    Only Good and Bad labels count, as :func:`resolve_label_embeddings` counts
+    only those; any other label is passed through for it to skip.
+    """
+    from vtscore.datasets.labelset import LabeledElement  # noqa: PLC0415
+    from vtscore.detectors.labelset_elements import stable_element_id  # noqa: PLC0415
+    from vtscore.detectors.labelset_vector_cache import cached_vector_element_ids  # noqa: PLC0415
+
+    ids = [
+        stable_element_id(LabeledElement.from_dict(lbl)) if lbl.get("label") in ("good", "bad") else ""
+        for lbl in labels
+    ]
+    hits = cached_vector_element_ids(detector_id, [eid for eid in ids if eid])
+    uncached = [lbl for lbl, eid in zip(labels, ids, strict=True) if not eid or eid not in hits]
+    return len(labels) - len(uncached), uncached
 
 
 @detector_find_bp.route("/api/find/check-labels", methods=["POST"])
@@ -474,6 +500,10 @@ def _cold_detector_context(dc: dict):
       session.  That is right for the load path and wrong here: it would write
       the *foreign* dataset's embedder into the registry as the detector's own.
       ``record_detector_embedder`` no-ops on an empty id.
+    * ``label_cache_id`` carries the registry id instead, so the labelset pass
+      reads and writes the detector's on-disk label-vector cache
+      (:mod:`~vtscore.detectors.labelset_vector_cache`): a label resolved from
+      its origin in one Find is read from disk in the next.
 
     The context is kept for the whole run rather than per dataset, so a label
     that has to be resolved from its origin (an importer fetch, plus a
@@ -492,6 +522,7 @@ def _cold_detector_context(dc: dict):
             name=dc["name"],
             media_type=dc["detector_data"].get("media_type", "") or "",
             embedder_type=dc.get("embedder_type", "") or "",
+            label_cache_id=dc.get("detector_id", "") or "",
         )
         dc["cold_ctx"] = ctx
     return ctx
