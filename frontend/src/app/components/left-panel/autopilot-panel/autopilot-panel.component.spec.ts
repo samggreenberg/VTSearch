@@ -657,19 +657,26 @@ describe('AutopilotPanelComponent', () => {
       return fixture.nativeElement.querySelector(selector) as HTMLElement;
     }
 
-    it('counts every vote on this dataset, Goods and Bads together', async () => {
-      expect(counter('.autopilot-header .ap-vote-count').textContent!.trim()).toBe('0 votes');
+    async function fold(): Promise<void> {
+      fixture.componentRef.setInput('collapsed', true);
+      await settleZoneless(fixture);
+    }
+
+    it('counts every vote on this dataset, Goods and Bads together, on the folded strip', async () => {
+      await fold();
+      expect(counter('.collapsed-vote-count').textContent!.trim()).toBe('0 votes');
       fixture.componentRef.setInput('goodVotes', goods(1));
       await settleZoneless(fixture);
-      expect(counter('.ap-vote-count').textContent!.trim()).toBe('1 vote');
+      expect(counter('.collapsed-vote-count').textContent!.trim()).toBe('1 vote');
       fixture.componentRef.setInput('goodVotes', goods(3));
       fixture.componentRef.setInput('badVotes', bads(39));
       await settleZoneless(fixture);
-      expect(counter('.ap-vote-count').textContent!.trim()).toBe('42 votes');
+      expect(counter('.collapsed-vote-count').textContent!.trim()).toBe('42 votes');
     });
 
-    it('says how many votes a run tends to take, and the most Autopilot asks for', () => {
-      expect(counter('.ap-vote-count').title).toBe(
+    it('says how many votes a run tends to take, and the most Autopilot asks for', async () => {
+      await fold();
+      expect(counter('.collapsed-vote-count').title).toBe(
         `Your votes on this dataset. Most detectors are trained within ${TYPICAL_DONE_VOTES} votes, `
           + `and Autopilot never asks for more than ${STOP_CAP_VOTES}.`,
       );
@@ -678,21 +685,30 @@ describe('AutopilotPanelComponent', () => {
     it('stays up once nothing is left to label', async () => {
       fixture.componentRef.setInput('datasetSize', 1);
       fixture.componentRef.setInput('goodVotes', goods(1));
-      await settleZoneless(fixture);
+      await fold();
       expect(component.exhausted).toBe(true);
-      expect(counter('.ap-vote-count').textContent!.trim()).toBe('1 vote');
+      expect(counter('.collapsed-vote-count').textContent!.trim()).toBe('1 vote');
     });
 
-    it('shows in the collapsed rail too, under the toggle', async () => {
+    it('shows in the collapsed rail, under the toggle', async () => {
       fixture.componentRef.setInput('goodVotes', goods(3));
       fixture.componentRef.setInput('badVotes', bads(9));
-      fixture.componentRef.setInput('collapsed', true);
-      await settleZoneless(fixture);
+      await fold();
       const rail = counter('.collapsed-steps');
       const folded = counter('.collapsed-steps .collapsed-vote-count');
       expect(folded.textContent!.trim()).toBe('12 votes');
       expect(folded.title).toBe(component.voteCountTitle);
       expect(rail.children[1]).toBe(folded);
+    });
+
+    // #5772: open, the count is the Train header's "from this dataset", under
+    // the dataset name, so the panel's head holds only its toggle.
+    it('leaves the open panel to the Train header (#5772)', async () => {
+      fixture.componentRef.setInput('goodVotes', goods(3));
+      await settleZoneless(fixture);
+      const header = counter('.autopilot-header');
+      expect(header.textContent!.trim()).not.toContain('vote');
+      expect(header.querySelectorAll('button.collapse-toggle').length).toBe(1);
     });
   });
 

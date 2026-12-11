@@ -44,8 +44,9 @@
     </div>
   } @else {
     <div class="autopilot-active">
+      <!-- The vote count moved to the Train header, under the dataset name
+           (#5772); the folded strip, where that header is hidden, keeps it. -->
       <div class="autopilot-header">
-        <span class="ap-vote-count" [title]="voteCountTitle">{{ voteCountLabel }}</span>
         <button class="collapse-toggle" (click)="toggleCollapse.emit()" title="Hide autopilot panel" aria-label="Hide autopilot panel">&#9664;</button>
       </div>
       @if (exhausted) {

@@ -21,7 +21,7 @@ import {
   AutopilotState,
   cappedInOpening,
   STOP_CAP_VOTES,
-  TYPICAL_DONE_VOTES,
+  VOTE_COUNT_TITLE,
 } from '../../../services/autopilot-state.service';
 import { SettingsStateService } from '../../../services/settings-state.service';
 import { IconComponent } from '../../icon/icon.component';
@@ -148,14 +148,6 @@ function keptNote(st: AutopilotState): string {
       : 'Autopilot is spot checking the line.';
   return `The detector is trained, and Done stays done. ${why}`;
 }
-
-/**
- * The vote counter's tooltip (#5539). No step can say how many votes are left,
- * since nobody knows how many a detector will need, so the counter says how
- * many it tends to take, and the most Autopilot ever asks for.
- */
-const VOTE_COUNT_TITLE = `Your votes on this dataset. Most detectors are trained within ${TYPICAL_DONE_VOTES} votes, `
-  + `and Autopilot never asks for more than ${STOP_CAP_VOTES}.`;
 
 /** The Done step's short detail: what said Done. */
 function doneSummary(st: AutopilotState): string {
@@ -307,8 +299,9 @@ export class AutopilotPanelComponent implements OnInit {
 
   /**
    * Every vote so far on this dataset (#5539), Good and Bad: the count the
-   * {@link STOP_CAP_VOTES} cap reads, shown at the top of the panel so a user
-   * mid-run can see how far they have come.
+   * {@link STOP_CAP_VOTES} cap reads, shown on the folded strip so a user
+   * mid-run can see how far they have come. Open, the panel leaves it to the
+   * Train header's "from this dataset" count (#5772).
    */
   get voteCount(): number {
     return this.goodVotes().size + this.badVotes().size;

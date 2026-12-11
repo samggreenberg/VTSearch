@@ -22,6 +22,7 @@ import { PhotoGridComponent } from './photo-grid/photo-grid.component';
 import { CollapsePhotosToggleComponent } from './collapse-photos-toggle/collapse-photos-toggle.component';
 import { StripeOverviewComponent } from './stripe-overview/stripe-overview.component';
 import { AutopilotPanelComponent } from './autopilot-panel/autopilot-panel.component';
+import { DatasetCountsComponent } from './dataset-counts/dataset-counts.component';
 import { ViewControlsComponent } from '../view-controls/view-controls.component';
 import { IconComponent } from '../icon/icon.component';
 import { ToastyHintComponent } from '../toasty-hint/toasty-hint.component';
@@ -54,6 +55,7 @@ export type { SortMode, SelectMode, SortedItem };
     CollapsePhotosToggleComponent,
     StripeOverviewComponent,
     AutopilotPanelComponent,
+    DatasetCountsComponent,
     ViewControlsComponent,
     IconComponent,
     ToastyHintComponent,
@@ -257,6 +259,15 @@ export class LeftPanelComponent implements OnInit {
     const info = this.mediaTypeInfos().find((mt) => mt.type_id === typeId);
     return info?.name ?? typeId.charAt(0).toUpperCase() + typeId.slice(1);
   });
+
+  /**
+   * Labels in the active detector's labelset, across every dataset, for the
+   * Train header's counts (#5772); ``null`` until ``/api/votes`` has answered,
+   * since the counts are zeroed defaults before then, not facts.
+   */
+  readonly labelsetCount = computed(() =>
+    this.votesLoaded() ? this.labelsetGoodCount() + this.labelsetBadCount() : null,
+  );
 
   /**
    * Every item in the grid below carries a label, so the list has nothing left

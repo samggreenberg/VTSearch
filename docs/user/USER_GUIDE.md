@@ -992,7 +992,12 @@ Once a dataset is loaded, VTSearch shows three panels left to right:
 
 - **Left panel** - the sort bar, your selection-strategy controls,
   the Threshold, and the **media list** (ranked by the current
-  sort). This is where you pick what to look at next.
+  sort). This is where you pick what to look at next. In Train, the
+  dataset's name heads it, and under the name its counts, on both the
+  Manual and Autopilot tabs: **Dataset** says how many items the dataset
+  holds (**240 images**), and **Labelset** how many labels the detector's
+  labelset holds, from every dataset it has been trained on, and how many
+  of them are from this dataset (**120 labels · 30 from this dataset**).
 - **Centre panel** - the **media viewer**. The selected item plays
   (audio), displays (image, video, text, document page), and offers
   two big vote buttons: **Good** <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-good.dark.webp" /><img src="assets/icon-good.light.webp" alt="The Good vote button" height="24" /></picture> (green) and **Bad** <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-bad.dark.webp" /><img src="assets/icon-bad.light.webp" alt="The Bad vote button" height="24" /></picture> (red).  On
@@ -1104,11 +1109,13 @@ shows whichever of the smart and stable indicators is further behind;
 for Explore Diversity it is half the coverage goal; Spot Check stays
 yellow until the check ends. Hover the light for the details.
 
-Above the phases, the panel counts your votes on this dataset so far
-(**42 votes**), Goods and Bads together. No phase can say how many votes
-are left, since nobody knows how many your detector will need, but most
-detectors are trained within 50, and Autopilot never asks for more than
-200. Hover the count for the same reminder.
+The **from this dataset** count under the dataset's name, above the
+phases, is your votes on this dataset so far, Goods and Bads together
+(see [The three-panel layout](#the-three-panel-layout)). With the panel
+folded to its strip, the strip counts them instead (**42 votes**). No phase
+can say how many votes are left, since nobody knows how many your detector
+will need, but most detectors are trained within 50, and Autopilot never
+asks for more than 200. Hover either count for the same reminder.
 
 When the phases are done, Autopilot shows **Done!** and Toasty
 appears under the top bar's **Dashboard** button to say the detector is

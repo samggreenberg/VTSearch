@@ -342,6 +342,62 @@ describe('LeftPanelComponent', () => {
     });
   });
 
+  describe("the Train header's counts (#5772)", () => {
+    const stub = (id: number): Media => ({ id, media_type: 'image' }) as Media;
+
+    /** Each cell of the counts under the name, in order; `null` when they are not rendered. */
+    function counts(): string[] | null {
+      const el = fixture.nativeElement.querySelector('.dataset-header vt-dataset-counts') as HTMLElement | null;
+      if (!el) return null;
+      return Array.from(el.querySelectorAll('dt, .count-row--dataset dd, .labelset-total, .labelset-here'))
+        .map((cell) => cell.textContent!.trim());
+    }
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('datasetName', 'drawings');
+      fixture.componentRef.setInput('medias', [stub(1), stub(2), stub(3)]);
+      fixture.componentRef.setInput('goodVotes', new Set([1]));
+      fixture.componentRef.setInput('badVotes', new Set([2]));
+      fixture.componentRef.setInput('labelsetGoodCount', 7);
+      fixture.componentRef.setInput('labelsetBadCount', 5);
+    });
+
+    it('shows the dataset size, the labelset and the labels from this dataset under its name', () => {
+      fixture.componentRef.setInput('votesLoaded', true);
+      TestBed.tick();
+      expect(fixture.nativeElement.querySelector('.dataset-header .dataset-name').textContent).toContain('drawings');
+      expect(counts()).toEqual(['Dataset', '3 images', 'Labelset', '12 labels', '2 from this dataset']);
+    });
+
+    it('shows on the Manual tab as well as Autopilot', () => {
+      fixture.componentRef.setInput('votesLoaded', true);
+      component.setTab('manual');
+      TestBed.tick();
+      expect(counts()).toContain('2 from this dataset');
+    });
+
+    it('waits for /api/votes before counting the labelset', () => {
+      TestBed.tick();
+      expect(component.labelsetCount()).toBeNull();
+      expect(counts()).toEqual(['Dataset', '3 images']);
+    });
+
+    it('folds away with the panel, which keeps its own count on the strip', () => {
+      fixture.componentRef.setInput('votesLoaded', true);
+      fixture.componentRef.setInput('collapsed', true);
+      TestBed.tick();
+      expect(fixture.nativeElement.querySelector('.dataset-header')).toBeNull();
+    });
+
+    it("is not Tune's: there the vote sets hold the detector's calls", () => {
+      fixture.componentRef.setInput('votesLoaded', true);
+      fixture.componentRef.setInput('panelMode', 'find');
+      TestBed.tick();
+      expect(fixture.nativeElement.querySelector('.dataset-header .dataset-name').textContent).toContain('drawings');
+      expect(counts()).toBeNull();
+    });
+  });
+
   describe('grid header (mediaTypeName)', () => {
     const stub = (media_type: string): Media => ({ id: 1, media_type }) as Media;
 
