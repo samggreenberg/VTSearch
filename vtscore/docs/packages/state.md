@@ -120,6 +120,7 @@ canonical persisted form.
 |-----------|------|-------------|
 | `detector_id` / `name` / `media_type` / `embedder` | `str` | Identity fields |
 | `embedder_type` | `str` | Immutable embedder *type* (single-vector / patch / structural) the detector was created against |
+| `label_cache_id` | `str` | The registry id whose on-disk label-vector cache the labelset passes read and write, or `""` for none; kept apart from `detector_id`, which throwaway contexts leave empty ([detectors.md](detectors.md#how-the-labelset-passes-use-it)) |
 | `good_votes` / `bad_votes` | `dict[int, None]` | Set-shaped vote dicts |
 | `label_history` | `list[tuple[int, str, float]]` | `(media_id, label, timestamp)` events |
 | `label_history_base` | `tuple[frozenset[int], frozenset[int]]` | Good and bad ids in force before the first event: the labels restored silently from the labelset |

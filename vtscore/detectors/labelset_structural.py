@@ -3,8 +3,10 @@
 A saved structural (SIFT-VLAD) detector sorted against a loaded dataset
 re-derives its labelset's local features - from the active snapshot when an
 element is loaded there, else from another loaded dataset whose structural slot
-is the same embedder (:mod:`~vtscore.detectors.labelset_borrow`), else from its
-origin file - caches them on
+is the same embedder (:mod:`~vtscore.detectors.labelset_borrow`), else from the
+detector's on-disk label-vector cache
+(:mod:`~vtscore.detectors.labelset_vector_cache`), else from its origin file -
+caches them on
 :attr:`~vtscore.state.core.DetectorContext.label_local_features`, and
 geometrically re-ranks the Stage-1 shortlist against the templates they give
 (:func:`maybe_labelset_structural_rerank`).  A no-op for every non-structural
@@ -19,6 +21,7 @@ from typing import Any
 from vtscore.datasets.labelset import LabeledElement, LabelSet
 from vtscore.detectors.labelset_borrow import LoadedDatasetBorrow
 from vtscore.detectors.labelset_embeddings import _lookups_for_snap
+from vtscore.detectors.labelset_vector_cache import LabelVectorDiskCache
 from vtscore.embedding.binding import keying_embedder_for_snap
 
 
@@ -32,13 +35,16 @@ def _resolve_uncached_local_features(
     embedder,
     lookups: tuple[dict[str, list[int]], dict[str, list[int]], dict[str, list[int]]] | None = None,
     borrow: LoadedDatasetBorrow | None = None,
+    disk: LabelVectorDiskCache | None = None,
 ) -> Any | None:
     """Re-derive *elem*'s :class:`StructuralFeatures`, not consulting the cache.
 
     Tries the in-dataset path first: when *elem* resolves to a cid in the
     active *snap* that already carries ``local_features``, reuse them (no I/O).
     Then *borrow*: the same read on another loaded dataset whose structural
-    slot is this embedder (:meth:`LoadedDatasetBorrow.local_features`).
+    slot is this embedder (:meth:`LoadedDatasetBorrow.local_features`).  Then
+    *disk*: the features the detector's label-vector cache holds
+    (:meth:`LabelVectorDiskCache.local_features`).
     Otherwise resolve the origin to a file via its importer and run the
     embedder's ``local_features_forward`` to detect features freshly.  The
     **full** (unfiltered) feature set is returned; any ``region_box`` is applied
@@ -48,9 +54,7 @@ def _resolve_uncached_local_features(
     *lookups* is the pre-built ``build_media_lookup`` triple for *snap*; loop
     callers pass it so the cid resolution doesn't rebuild the tables per element.
     """
-    from vtscore.detectors.labelset_elements import resolve_current_dataset_cid
-    from vtscore.detectors.resolver import resolve_file_context
-    from vtscore.media.embedder import media_from_path
+    from vtscore.detectors.labelset_elements import resolve_current_dataset_cid, stable_element_id
     from vtscore.media.structural import StructuralFeatures
 
     if snap:
@@ -64,6 +68,19 @@ def _resolve_uncached_local_features(
         borrowed = borrow.local_features(elem)
         if borrowed is not None:
             return borrowed
+
+    if disk is not None:
+        cached = disk.local_features(stable_element_id(elem))
+        if cached is not None:
+            return cached
+
+    return _local_features_from_origin(elem, embedder=embedder)
+
+
+def _local_features_from_origin(elem: LabeledElement, *, embedder) -> Any | None:
+    """:func:`_resolve_uncached_local_features`'s origin path: detect *elem*'s features in its file afresh."""
+    from vtscore.detectors.resolver import resolve_file_context
+    from vtscore.media.embedder import media_from_path
 
     with resolve_file_context(elem.origin, elem.origin_name, elem.filename) as file_path:
         if file_path is None:
@@ -103,6 +120,12 @@ def populate_label_local_features(
     :func:`~vtscore.detectors.labelset_embeddings._maybe_clear_cache_on_embedder_switch`
     clears this cache alongside the embedding cache.
 
+    Like :func:`~vtscore.detectors.labelset_embeddings.populate_label_embeddings`,
+    it reads the detector's on-disk label-vector cache before an origin file
+    when ``det_ctx.label_cache_id`` names a registry detector, writes back the
+    features it resolves, and prunes the entries of elements no longer in
+    *labelset* when it completes.
+
     Returns the number of elements that have cached features after this pass.
     """
     from vtscore.detectors.labelset_elements import stable_element_id
@@ -129,16 +152,43 @@ def populate_label_local_features(
     # so this pass is O(N + labels) instead of O(labels × N).
     lookups = _lookups_for_snap(snap)
     borrow = LoadedDatasetBorrow(embedder_name, detector_id=getattr(det_ctx, "detector_id", "") or "")
+    disk = LabelVectorDiskCache.for_pass(det_ctx, embedder_name, snap)
+    try:
+        _populate_local_features(labelset, snap, cache, embedder=embedder, lookups=lookups, borrow=borrow, disk=disk)
+    finally:
+        if disk is not None:
+            disk.flush()
+    if disk is not None:
+        disk.prune(stable_element_id(elem) for elem in labelset.elements)
+    return len(cache)
+
+
+def _populate_local_features(
+    labelset: LabelSet,
+    snap: dict[int, dict[str, Any]] | None,
+    cache: dict[str, Any],
+    *,
+    embedder,
+    lookups: tuple[dict[str, list[int]], dict[str, list[int]], dict[str, list[int]]] | None,
+    borrow: LoadedDatasetBorrow,
+    disk: LabelVectorDiskCache | None,
+) -> None:
+    """:func:`populate_label_local_features`'s loop: resolve each Good and Bad element missing from *cache*."""
+    from vtscore.detectors.labelset_elements import stable_element_id
+
     for elem in labelset.elements:
         if elem.label not in ("good", "bad"):
             continue
         eid = stable_element_id(elem)
         if eid in cache:
             continue
-        feats = _resolve_uncached_local_features(elem, snap, embedder=embedder, lookups=lookups, borrow=borrow)
+        feats = _resolve_uncached_local_features(
+            elem, snap, embedder=embedder, lookups=lookups, borrow=borrow, disk=disk
+        )
         if feats is not None:
             cache[eid] = feats
-    return len(cache)
+            if disk is not None:
+                disk.put_local_features(eid, feats)
 
 
 def _labelset_feature_snapshot(

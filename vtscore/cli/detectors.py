@@ -153,6 +153,7 @@ def _load_and_train_detectors(
     from vtscore.detectors.input_spec import extract_input_spec_from_medias
     from vtscore.detectors.store import _detector_path, _read_detector
     from vtscore.detectors.labelset_training import Haystack, train_from_labelset
+    from vtscore.detectors.labelset_vector_cache import cache_id_for_detector_name
     from vtscore.detectors.query_head import detector_text_query, head_score_embedder
     from vtscore.state import seed_detector_beta
     from vtscore.state.core import DetectorContext
@@ -209,7 +210,13 @@ def _load_and_train_detectors(
             # A typed-query detector scores as its query's set before any label (#4758).
             raise ValueError(f"Detector '{det_name}' has no labels.")
 
-        det_ctx = DetectorContext(det_name, media_type=det_media_type or media_type)
+        det_ctx = DetectorContext(
+            det_name,
+            media_type=det_media_type or media_type,
+            # A detector the registry in this data directory knows reads and
+            # writes its on-disk label vectors, as the app's own passes do.
+            label_cache_id=cache_id_for_detector_name(det_name),
+        )
         # The context is keyed by name, not a registry id, so it is handed the
         # balance the detector keeps (#4665) from the JSON already read.
         seed_detector_beta(det_ctx, det)

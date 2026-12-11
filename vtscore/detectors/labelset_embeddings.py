@@ -4,8 +4,9 @@ The detector's saved labelset on disk is origin-keyed and dataset-agnostic.
 :func:`populate_label_embeddings` resolves every element to a vector - from the
 active snapshot when the element is loaded there, else from another loaded
 dataset that holds it in the same embedder
-(:mod:`~vtscore.detectors.labelset_borrow`), else from its origin file via the
-importer - and caches it on
+(:mod:`~vtscore.detectors.labelset_borrow`), else from the detector's on-disk
+label-vector cache (:mod:`~vtscore.detectors.labelset_vector_cache`), else from
+its origin file via the importer - and caches it on
 :attr:`~vtscore.state.core.DetectorContext.label_embeddings`, alongside the
 region caches a patch detector floods and calibrates from.  The rest of the
 labelset tier reads those caches: :mod:`~vtscore.detectors.labelset_matrix`
@@ -26,6 +27,7 @@ import numpy as np
 
 from vtscore.datasets.labelset import LabeledElement, LabelSet
 from vtscore.detectors.labelset_borrow import LoadedDatasetBorrow
+from vtscore.detectors.labelset_vector_cache import LabelVectorDiskCache
 from vtscore.embedding.binding import keying_embedder_for_snap
 from vtscore.embedding.media_vectors import media_embedding
 
@@ -303,14 +305,17 @@ def _resolve_uncached_embedding(
     patch_capable: bool,
     lookups: tuple[dict[str, list[int]], dict[str, list[int]], dict[str, list[int]]] | None = None,
     borrow: LoadedDatasetBorrow | None = None,
+    disk: LabelVectorDiskCache | None = None,
 ) -> _LabelVector | None:
-    """Produce a training vector for *elem*, not consulting the cache.
+    """Produce a training vector for *elem*, not consulting the in-memory cache.
 
     Tries the in-dataset path first: when *elem* resolves to a cid in the
     active *snap*, reuse the stored embedding (taking the raw patch under the
     ``region_box`` when the element carries one).  Then *borrow*: the same read
     on another loaded dataset that holds *elem* in this embedder
-    (:meth:`LoadedDatasetBorrow.training_vector`).
+    (:meth:`LoadedDatasetBorrow.training_vector`).  Then *disk*: the vector
+    the detector's label-vector cache holds for the element's own box
+    (:meth:`LabelVectorDiskCache.vector`).
     Falls back to the cross-dataset path - resolve via the importer and embed
     freshly.  Returns ``None`` when no path produces a vector, else a
     :class:`_LabelVector` naming the box the vector is final for.
@@ -325,7 +330,7 @@ def _resolve_uncached_embedding(
     *lookups* is the pre-built ``build_media_lookup`` triple for *snap*; loop
     callers pass it so the cid resolution doesn't rebuild the tables per element.
     """
-    from vtscore.detectors.labelset_elements import resolve_current_dataset_cid
+    from vtscore.detectors.labelset_elements import resolve_current_dataset_cid, stable_element_id
     from vtscore.detectors.training import pool_box_from_media
 
     if snap:
@@ -351,6 +356,12 @@ def _resolve_uncached_embedding(
             # with no patches, where a box has no use.
             return _LabelVector(borrowed, _as_box(elem.region_box))
 
+    if disk is not None:
+        # Cached only once final for a box, and read back only for that box.
+        cached = disk.vector(stable_element_id(elem), _as_box(elem.region_box))
+        if cached is not None:
+            return _LabelVector(cached, _as_box(elem.region_box))
+
     # Cross-dataset path: ``_embed_one`` re-derives the patch grid on the
     # resolved file when ``elem.region_box`` is set and the embedder
     # supports patch regions, then takes the nearest raw patch so
@@ -369,13 +380,16 @@ def _resolve_score_rows(
     embedder_name: str,
     lookups: tuple[dict[str, list[int]], dict[str, list[int]], dict[str, list[int]]] | None = None,
     borrow: LoadedDatasetBorrow | None = None,
+    disk: LabelVectorDiskCache | None = None,
 ) -> list[np.ndarray] | None:
     """*elem*'s MaxPatch score-row stack (image-level vector + every raw patch), or ``None``.
 
     In-dataset: read the resolved media's stored ``patch_grid`` (no I/O), via
     the same :func:`~vtscore.embedding.matrix.media_score_rows` the scorer
     uses.  Then *borrow*: the same read on another loaded dataset whose grid is
-    in this embedder's space (:meth:`LoadedDatasetBorrow.score_rows`).
+    in this embedder's space (:meth:`LoadedDatasetBorrow.score_rows`).  Then
+    *disk*: the stack the detector's label-vector cache holds
+    (:meth:`LabelVectorDiskCache.score_rows`).
     Cross-dataset: re-derive the grid from the origin file via
     :func:`_patch_output_from_file`.  Returns ``None`` for non-patch
     datasets/elements (and clipper-bearing origins, whose patch grid we can't
@@ -391,8 +405,7 @@ def _resolve_score_rows(
     *lookups* is the pre-built ``build_media_lookup`` triple for *snap*; loop
     callers pass it so the cid resolution doesn't rebuild the tables per element.
     """
-    from vtscore.detectors.labelset_elements import resolve_current_dataset_cid
-    from vtscore.detectors.resolver import resolve_file_context
+    from vtscore.detectors.labelset_elements import resolve_current_dataset_cid, stable_element_id
     from vtscore.embedding.matrix import media_score_rows
 
     if snap:
@@ -410,6 +423,24 @@ def _resolve_score_rows(
         borrowed = borrow.score_rows(elem)
         if borrowed is not None:
             return borrowed
+
+    if disk is not None:
+        # Ahead of the clipper check for the same reason: whatever filled the
+        # cache read a grid the origin path cannot rebuild.
+        cached = disk.score_rows(stable_element_id(elem))
+        if cached is not None:
+            return cached
+
+    return _score_rows_from_origin(elem, media_type=media_type, embedder_name=embedder_name)
+
+
+def _score_rows_from_origin(elem: LabeledElement, *, media_type: str, embedder_name: str) -> list[np.ndarray] | None:
+    """:func:`_resolve_score_rows`'s origin path: re-derive *elem*'s grid from its file.
+
+    ``None`` for a clipper-bearing origin, whose unit's grid the file cannot
+    give, and whenever the file or its forward pass gives nothing.
+    """
+    from vtscore.detectors.resolver import resolve_file_context
 
     origin = elem.origin or {}
     params = origin.get("params", {}) if isinstance(origin, dict) else {}
@@ -439,6 +470,7 @@ def _cache_region_vectors(
     score_cache: dict[str, list[np.ndarray]],
     patch_capable: bool,
     borrow: LoadedDatasetBorrow | None = None,
+    disk: LabelVectorDiskCache | None = None,
 ) -> None:
     """Top up *elem*'s two region caches from a single grid resolution.
 
@@ -461,6 +493,9 @@ def _cache_region_vectors(
     when the two dimensions differ).  Both caches stay empty, and
     :func:`~vtscore.detectors.labelset_matrix.build_xy_from_labelset` falls back
     to the single image-level vector per element.
+
+    A stack resolved here is written back to *disk*, the detector's
+    label-vector cache, which the resolution also reads before the origin path.
     """
     if not patch_capable:
         return
@@ -469,10 +504,12 @@ def _cache_region_vectors(
     if not (wants_negatives or wants_score_rows):
         return
     rows = _resolve_score_rows(
-        elem, snap, media_type=media_type, embedder_name=embedder_name, lookups=lookups, borrow=borrow
+        elem, snap, media_type=media_type, embedder_name=embedder_name, lookups=lookups, borrow=borrow, disk=disk
     )
     if rows is None:
         return
+    if disk is not None:
+        disk.put_score_rows(eid, rows)
     if wants_negatives:
         neg_cache[eid] = rows
     if wants_score_rows:
@@ -496,11 +533,20 @@ def populate_label_embeddings(
     2. Element resolves in another loaded dataset whose media holds a vector
        from the same concrete embedder → reuse that vector (no I/O; see
        :mod:`~vtscore.detectors.labelset_borrow`).
-    3. Element's origin can be resolved to a file via its importer → embed
+    3. The detector's on-disk label-vector cache holds the element's vector in
+       this embedder → read it (see
+       :mod:`~vtscore.detectors.labelset_vector_cache`).  Only when
+       ``det_ctx.label_cache_id`` names a registry detector.
+    4. Element's origin can be resolved to a file via its importer → embed
        the file with the active dataset's embedder (or the media type's
        default).
-    4. Otherwise the element is skipped - it won't contribute to training
+    5. Otherwise the element is skipped - it won't contribute to training
        this session.
+
+    Every vector steps 1-4 produce that the on-disk cache does not already
+    hold is written to it, as is every score-row stack; a pass that ends early
+    still writes what it resolved, and a pass that completes prunes the
+    entries of elements no longer in *labelset*.
 
     Returns the number of elements that have a cached vector after this
     pass.
@@ -516,8 +562,6 @@ def populate_label_embeddings(
     _maybe_clear_cache_on_embedder_switch(det_ctx, embedder_name)
     cache: dict[str, np.ndarray] = det_ctx.label_embeddings
     region_cache: dict[str, tuple[float, float, float, float] | None] = det_ctx.label_embedding_regions
-    total = len(labelset.elements)
-    cached = 0
 
     neg_cache: dict[str, list[np.ndarray]] = det_ctx.label_negative_regions
     score_cache: dict[str, list[np.ndarray]] = det_ctx.label_score_regions
@@ -529,7 +573,63 @@ def populate_label_embeddings(
     lookups = _lookups_for_snap(snap)
     # The other loaded datasets, indexed only once a label misses *snap*.
     borrow = LoadedDatasetBorrow(embedder_name, detector_id=getattr(det_ctx, "detector_id", "") or "")
+    # The detector's on-disk vectors, read only once a label misses both.
+    disk = LabelVectorDiskCache.for_pass(det_ctx, embedder_name, snap)
+    try:
+        cached = _populate_elements(
+            labelset,
+            snap,
+            media_type=media_type,
+            embedder_name=embedder_name,
+            cache=cache,
+            region_cache=region_cache,
+            neg_cache=neg_cache,
+            score_cache=score_cache,
+            patch_capable=patch_capable,
+            lookups=lookups,
+            borrow=borrow,
+            disk=disk,
+            on_progress=on_progress,
+        )
+    finally:
+        if disk is not None:
+            disk.flush()
+    if disk is not None:
+        disk.prune(stable_element_id(elem) for elem in labelset.elements)
 
+    # Stamp the embedder the cache is now built against so the next call can
+    # detect a switch and invalidate.  Also persist to the detector registry
+    # so the smart preload predictor warms the right model next session
+    # instead of the media type's default.
+    if embedder_name:
+        det_ctx.embedder = embedder_name
+        from vtscore.detectors.registry import record_detector_embedder
+
+        record_detector_embedder(det_ctx.detector_id, embedder_name)
+    return cached
+
+
+def _populate_elements(
+    labelset: LabelSet,
+    snap: dict[int, dict[str, Any]] | None,
+    *,
+    media_type: str,
+    embedder_name: str,
+    cache: dict[str, np.ndarray],
+    region_cache: dict[str, tuple[float, float, float, float] | None],
+    neg_cache: dict[str, list[np.ndarray]],
+    score_cache: dict[str, list[np.ndarray]],
+    patch_capable: bool,
+    lookups: tuple[dict[str, list[int]], dict[str, list[int]], dict[str, list[int]]] | None,
+    borrow: LoadedDatasetBorrow,
+    disk: LabelVectorDiskCache | None,
+    on_progress: ProgressCallback | None,
+) -> int:
+    """:func:`populate_label_embeddings`'s loop over *labelset*; returns how many elements have a vector."""
+    from vtscore.detectors.labelset_elements import stable_element_id
+
+    total = len(labelset.elements)
+    cached = 0
     for idx, elem in enumerate(labelset.elements):
         eid = stable_element_id(elem)
         _cache_region_vectors(
@@ -543,6 +643,7 @@ def populate_label_embeddings(
             score_cache=score_cache,
             patch_capable=patch_capable,
             borrow=borrow,
+            disk=disk,
         )
 
         # ``region_cache`` holds the box each cached vector is final for (see
@@ -566,21 +667,16 @@ def populate_label_embeddings(
             patch_capable=patch_capable,
             lookups=lookups,
             borrow=borrow,
+            disk=disk,
         )
         if resolved is not None:
             cache[eid] = resolved.vec
             region_cache[eid] = resolved.region_box
             cached += 1
+            # Only a vector final for the element's own box is kept on disk: a
+            # failed pool falls back with ``None`` so the next pass retries it.
+            if disk is not None and resolved.region_box == _as_box(elem.region_box):
+                disk.put_vector(eid, resolved.vec, resolved.region_box)
         if on_progress:
             on_progress(elem.origin_name or elem.filename or eid, idx + 1, total)
-
-    # Stamp the embedder the cache is now built against so the next call can
-    # detect a switch and invalidate.  Also persist to the detector registry
-    # so the smart preload predictor warms the right model next session
-    # instead of the media type's default.
-    if embedder_name:
-        det_ctx.embedder = embedder_name
-        from vtscore.detectors.registry import record_detector_embedder
-
-        record_detector_embedder(det_ctx.detector_id, embedder_name)
     return cached
