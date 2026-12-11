@@ -179,4 +179,15 @@ describe('TrainingDomainAlertService (#4961)', () => {
     expect(opts.action).toBeUndefined();
     expect(opts.detail).toBe('"Cats" learned mostly from "Photos". Check its calls on "Screenshots" here, on the Autopilot tab.');
   });
+
+  it('on Train, says the labels being added there are the fix, and sends nobody to Tune (#5770)', () => {
+    respond = () => of(report());
+    start();
+    url = '/label/screens/cats';
+    context.setActivePair('screens', 'cats');
+    const opts = toast.warning.mock.calls[0][0];
+    expect(opts.message).toBe('31% of this dataset looks atypical vs Photos: likely domain shift');
+    expect(opts.action).toBeUndefined();
+    expect(opts.detail).toBe('"Cats" learned mostly from "Photos". Labels you add here teach it "Screenshots".');
+  });
 });

@@ -11,11 +11,14 @@ export interface DomainShiftWarning {
  * control the user can see from there (#5545), so the advice is a click, not
  * a chore to work out.
  *
- * - `toast`: the toast off Tune, with its **Tune it** button.
+ * - `toast`: the toast off Tune and Train, with its **Tune it** button.
  * - `tune`: the toast on Tune itself, where the calls get checked.
+ * - `train`: the toast on Train, where the user is already doing what the
+ *   warning asks for: every label added there is an example from this
+ *   dataset, so it says so rather than sending them to Tune (#5770).
  * - `results`: Find Results, with its **Browse** button under the list.
  */
-export type DomainShiftSurface = 'toast' | 'tune' | 'results';
+export type DomainShiftSurface = 'toast' | 'tune' | 'train' | 'results';
 
 /**
  * The warning's one line, read off the check's own figure: the verdict and
@@ -76,6 +79,8 @@ function nextStep(surface: DomainShiftSurface, dataset: string): string {
       return `Tune it to check its calls on ${dataset}.`;
     case 'tune':
       return `Check its calls on ${dataset} here, on the Autopilot tab.`;
+    case 'train':
+      return `Labels you add here teach it ${dataset}.`;
     case 'results':
       return 'Check its matches with Browse, or test it in Tune.';
   }

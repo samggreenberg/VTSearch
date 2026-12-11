@@ -9,7 +9,7 @@ import { ActiveContextService } from './active-context.service';
 import { DatasetStateService } from './dataset-state.service';
 import { DetectorsFindApiService } from './detectors-find-api.service';
 import { ToastService } from './toast.service';
-import { domainShiftWarning } from '../utils/training-domain';
+import { DomainShiftSurface, domainShiftWarning } from '../utils/training-domain';
 
 /** The active pair a check was run for. */
 interface Pair {
@@ -74,21 +74,24 @@ export class TrainingDomainAlertService {
 
     const detector = this.datasetState.detectorById().get(pair.modelId)?.name;
     const dataset = this.datasetState.datasetById().get(pair.datasetId)?.name;
-    const onTune = this.router.url.split('?')[0].startsWith('/tune/');
+    const surface = surfaceAt(this.router.url);
     // The Tune result's own line, word for word, as Find Results and a run's
     // notice word it too (#5501); its next step points at the Tune it button,
-    // or on Tune at where the calls get checked (#5545).
-    const warning = domainShiftWarning(report, detector, dataset, onTune ? 'tune' : 'toast');
+    // or on Tune at where the calls get checked (#5545). On Train the user is
+    // already labelling this dataset, which is what the warning asks for, so
+    // it says that and offers no detour to Tune (#5770).
+    const warning = domainShiftWarning(report, detector, dataset, surface);
     if (!warning) return;
     this.toast.warning({
       ...warning,
-      action: onTune
-        ? undefined
-        : {
-            label: 'Tune it',
-            title: `Tune ${detector ?? 'this detector'} on ${dataset ?? 'this dataset'}`,
-            onClick: () => void this.router.navigate(['/tune', pair.datasetId, pair.modelId]),
-          },
+      action:
+        surface === 'toast'
+          ? {
+              label: 'Tune it',
+              title: `Tune ${detector ?? 'this detector'} on ${dataset ?? 'this dataset'}`,
+              onClick: () => void this.router.navigate(['/tune', pair.datasetId, pair.modelId]),
+            }
+          : undefined,
       dedupKey: `training-domain:${key}`,
     });
   }
@@ -96,4 +99,12 @@ export class TrainingDomainAlertService {
 
 function pairKey(pair: Pair): string {
   return `${pair.datasetId}::${pair.modelId}`;
+}
+
+/** The warning's surface for the view at *url*: Tune, Train (the `/label` route), or anywhere else. */
+function surfaceAt(url: string): DomainShiftSurface {
+  const path = url.split('?')[0];
+  if (path.startsWith('/tune/')) return 'tune';
+  if (path.startsWith('/label/')) return 'train';
+  return 'toast';
 }

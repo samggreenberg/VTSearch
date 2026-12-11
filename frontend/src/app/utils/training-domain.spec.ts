@@ -47,12 +47,17 @@ describe('training-domain warning', () => {
       domainShiftWarning(report(true), 'Birds', 'screens', surface)?.detail.replace(/^.*?"photos"\. /, '');
     expect(next('toast')).toBe('Tune it to check its calls on "screens".');
     expect(next('tune')).toBe('Check its calls on "screens" here, on the Autopilot tab.');
+    // Train is where the examples it lacks get added, so it says that, not "go to Tune" (#5770).
+    expect(next('train')).toBe('Labels you add here teach it "screens".');
     expect(next('results')).toBe('Check its matches with Browse, or test it in Tune.');
   });
 
   it('says this detector and this dataset, unquoted, when it has no names for them', () => {
     expect(domainShiftWarning(report(true), undefined, null, 'toast')?.detail).toBe(
       'This detector learned mostly from "photos". Tune it to check its calls on this dataset.',
+    );
+    expect(domainShiftWarning(report(true), undefined, null, 'train')?.detail).toBe(
+      'This detector learned mostly from "photos". Labels you add here teach it this dataset.',
     );
   });
 

@@ -22,6 +22,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Changed
 
+- **The domain-shift warning no longer sends you to Tune while you are training** (issue #5770). Picking a detector
+  and a dataset unlike the one it learned from on **Train** raised the warning with a **Tune it** button and
+  `Tune it to check its calls on "Caltech-256 (S)".`, as though training there were the wrong move. Labelling that
+  dataset is what the warning asks for, so on Train it now ends `Labels you add here teach it "Caltech-256 (S)".`
+  and offers no button. Elsewhere it reads as before.
+
 - **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and
   re-embedded every label the active dataset does not hold, and did it again after every Unload or restart; Find,
   AutoFind, export and the command-line autodetect did it on every run. The vectors are now kept on disk beside the
