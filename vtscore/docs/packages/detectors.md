@@ -24,6 +24,7 @@ Every module in the package, grouped by what it is for.
 | `vtscore/detectors/registry.py`              | Persistent registry of detector entries (one JSON manifest)         |
 | `vtscore/detectors/import_record.py`         | The record of the label importer that created a detector            |
 | `vtscore/detectors/store.py`                 | Low-level per-detector JSON file I/O                                |
+| `vtscore/detectors/label_vector_cache.py`    | A registered detector's label vectors on disk, with age-off         |
 | `vtscore/detectors/embedder_type.py`         | Resolve and validate a detector's immutable embedder *type*         |
 | `vtscore/detectors/input_spec.py`            | Clipper input-spec extraction and matching                          |
 
@@ -166,6 +167,10 @@ CRUD: `list_detectors`, `get_detector`, `register_detector`,
 `list_detectors_for_user`, and `update_detector_readers` (returns a
 `ReadersUpdate`; see [security.md](security.md#readers-updates)) with its
 `(ok, err)` form `set_detector_readers`. Test reset: `reset_for_tests`.
+`unregister_detector` also deletes the detector's
+[label-vector cache](#label-vector-cache), and `record_vector_cache_summary`
+keeps that cache's summary on the entry under `VECTOR_CACHE_KEY`
+(`"vector_cache"`).
 Names: `detector_name_taken(name, *, own_path=None, exclude_id="")` is the
 collision rule (two names collide when they resolve to one labelset file, or
 an entry already holds the name), and `free_detector_name(base)` suffixes
@@ -319,6 +324,64 @@ labelset afterwards, as `keep_verdict` does; never call it holding
 `vtscore.state.core._state_lock`. `detector_stored_beta(detector_id)` reads a
 registered detector's. A detector that keeps none takes the user's balance;
 see `vtscore.state.detector_beta` ([state.md](state.md)).
+
+---
+
+## Label-vector cache
+
+`vtscore/detectors/label_vector_cache.py` (#5762) keeps a registered
+detector's label vectors on disk, so they can be read back instead of
+resolved from origins and embedded again. It is the one place vectors are
+written beside a detector, under the second exception to the "No Persisted
+Vectors or MLPs" rule in `CLAUDE.md`; the design is
+`docs/plans/detector-vector-cache.md`.
+
+An entry is one labelset element (`stable_element_id`) in one concrete
+embedder, and holds up to three parts, each exactly as computed, dtype
+included: the training vector with the `region_box` it is final for, a patch
+detector's score-row stack, and a structural detector's local features. A hit
+is bit-identical to what was written.
+
+```
+<detectors_dir>/vector_cache/<detector id>.lock
+<detectors_dir>/vector_cache/<detector id>/<embedder>/manifest.json
+<detectors_dir>/vector_cache/<detector id>/<embedder>/<element hash>.npz
+```
+
+- **Keyed by registry id**, never the name slug, so `rename_detector` moves
+  nothing. A detector that is not in the registry gets no cache: a write
+  returns `0`.
+- **Per embedder.** Each embedder has its own manifest (`created_at`,
+  `expires_at`, `dim`), so two embedders' caches age off on their own dates.
+- **No pickle.** Entries are `.npz` files read with `allow_pickle=False`,
+  written atomically under the detector's cross-process `file_lock`.
+- **Validated on read.** An entry whose stored element id, embedder or vector
+  width disagrees, or that cannot be read, is deleted and misses. A cache
+  whose width is not the live `dim`, or whose `expires_at` has passed, is
+  deleted whole.
+- **Age-off.** `expires_at` is the first write's time plus the
+  `max_age_days` the caller passes (`None` is never); later writes and reads
+  do not extend it, and a write after it passed starts a new cache.
+- **Deleted with the detector.** `unregister_detector` calls
+  `delete_cache`.
+
+```python
+from vtscore.detectors import label_vector_cache as cache
+
+cache.write_vectors(det_id, "dinov3_vitb16", {eid: (vec, box)}, dim=768, max_age_days=30)
+cache.write_score_rows(det_id, "dinov3_vitb16", {eid: rows}, dim=768, max_age_days=30)
+hits = cache.read_entries(det_id, "dinov3_vitb16", element_ids, dim=768)  # {eid: CachedLabelEntry}
+cache.prune(det_id, live_element_ids)   # entries no longer in the labelset, every embedder
+cache.delete_expired(det_id)            # aged-off embedders' caches; the detector stays
+```
+
+`write_local_features` takes `StructuralFeatures`, and
+`CachedLabelEntry.local_features` gives them back. `dim` is the embedder's
+vector width (`vtscore.embedding.binding.expected_dim_for_embedder`), or
+`None` for an embedder that declares none: a read then only checks each entry
+against its manifest. Each write, prune and delete stores
+`cache_summary(det_id)`, per embedder `{"expires_at", "entries"}`, on the
+registry entry.
 
 ---
 
@@ -1007,6 +1070,10 @@ settings, so `clipper_matches` compares the two exactly.
   scores. Every load re-derives the head from origins. A kept test
   verdict sits beside the labelset as ids, labels and range numbers, and
   is checked against the labels by digest, not by any stored vector.
+  The one copy of label vectors on disk is the
+  [label-vector cache](#label-vector-cache): keyed by registry id, checked
+  on every read, aged off and deleted with the detector, and never more
+  than a shortcut past re-deriving them.
 - **Origins are stable across datasets.** `stable_element_id` is
   computed from origin / md5 fields, so the same training label
   identifies the same source file no matter which dataset is loaded.

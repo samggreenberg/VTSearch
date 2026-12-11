@@ -430,11 +430,21 @@ The wiring check (`scripts/screenshots/wiring-check.py`, a `run-tests.sh` gate) 
 This rule applies to all detector code:
 
 - Detector JSON files store `LabeledElement`s with origin info, never embeddings or model weights.
-- In-memory caches are fine and encouraged: `DetectorContext.label_embeddings`, `DetectorContext.model`, etc.: they live for the lifetime of the process and are repopulated from origins on the next start.
-- New features that cache vectors must use a process-scoped data structure (e.g. a field on `DetectorContext`), not a file or settings key.
-- Embedder version drift is impossible by construction because every load resolves+re-embeds against the active embedder.
+- In-memory caches are fine and encouraged: `DetectorContext.label_embeddings`, `DetectorContext.model`, etc.: they live for the lifetime of the process and are repopulated from origins (or the label-vector cache below) on the next start.
+- New features that cache vectors must use a process-scoped data structure (e.g. a field on `DetectorContext`), not a file or settings key, unless they fit one of the two exceptions below.
+- Embedder version drift is impossible by construction because every load resolves+re-embeds against the active embedder (the label-vector cache below is keyed by embedder name and vector width, and ages off).
 
-The single exception is **dataset pickle files**, which are by design a snapshot of media + their embeddings; they ARE the dataset, not a cache. That exception extends to **derived caches of a pickle's own contents, written beside that pickle** — today the `<stem>.embmat.npy` / `<stem>.embids.npy` embedding-matrix sidecar (`vtscore/embedding/matrix.py`) and the coverage atlas cached inside the pickle itself. These put nothing on disk that the pickle does not already hold durably, and they only qualify when all four hold: the payload is a pure function of the pickle's medias, it is validated against the live id set on read (a mismatch rebuilds rather than being adopted), it is swept with the pickle by `registry.unregister_dataset`, and losing it costs only time. A cache that fails any of those is a persisted vector, not a derived cache.
+There are two exceptions. The first is **dataset pickle files**, which are by design a snapshot of media + their embeddings; they ARE the dataset, not a cache. That exception extends to **derived caches of a pickle's own contents, written beside that pickle** — today the `<stem>.embmat.npy` / `<stem>.embids.npy` embedding-matrix sidecar (`vtscore/embedding/matrix.py`) and the coverage atlas cached inside the pickle itself. These put nothing on disk that the pickle does not already hold durably, and they only qualify when all four hold: the payload is a pure function of the pickle's medias, it is validated against the live id set on read (a mismatch rebuilds rather than being adopted), it is swept with the pickle by `registry.unregister_dataset`, and losing it costs only time. A cache that fails any of those is a persisted vector, not a derived cache.
+
+The second is **a detector's label-vector cache** (`vtscore/detectors/label_vector_cache.py`, under `data/detectors/vector_cache/`): the vectors its labels resolved to, kept so a Load reads them instead of resolving and embedding every origin again. It qualifies only while all five hold:
+
+- **It is a pure function of the labelset.** Each entry is what resolving one labelset element in one named embedder produced (the training vector and its `region_box`, a patch label's score-row stack, a structural label's local features), and nothing else: no head, no threshold, no vector of a media that is not a label.
+- **It is validated on read.** An entry is used only when its element id, embedder name and vector width match the live ones and its age-off date has not passed. Any other entry is deleted and resolved again.
+- **It is deleted with its detector.** `registry.unregister_detector` deletes it, and age-off deletes it on its date.
+- **Losing it costs only time.** Everything that reads it can re-derive the same vectors from origins.
+- **It never leaves the server.** Export, sharing, portable bundles and label sources carry origins only.
+
+Trained heads, thresholds and calibration are not covered: they stay in memory.
 
 If a feature seems to require persisting a vector or a trained head, push back: either re-derive on demand, or change the design.
 

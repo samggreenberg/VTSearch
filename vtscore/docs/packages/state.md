@@ -163,7 +163,11 @@ canonical persisted form.
 Everything in this table is in-memory only. `model`,
 `label_embeddings`, `label_local_features`
 and the region stacks are all re-derived from the labelset's origins on
-the next process start.
+the next process start. The one on-disk copy of any of them is a registered
+detector's label-vector cache, which holds `label_embeddings`, region-stack
+and `label_local_features` entries by registry id, with age-off, so they can
+be read back instead of re-derived; `model` and the rest stay in memory
+([detectors.md](detectors.md#label-vector-cache)).
 
 The two-tier `(good_votes, bad_votes)` + `(labelset_good_count,
 labelset_bad_count)` arrangement is what lets a detector trained on
