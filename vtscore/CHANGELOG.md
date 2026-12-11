@@ -12,6 +12,20 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Changed
 
+- **Labelset passes read and write the detector label-vector cache** (issue #5763).
+  `populate_label_embeddings` and `populate_label_local_features` now read a label's training vector, score-row
+  stack and local features from `vtscore.detectors.label_vector_cache` after the scored and other loaded datasets
+  miss it and before its origin is fetched and embedded, and write back every part they resolve that the cache does
+  not already hold. A completed pass prunes the entries of elements no longer in the labelset. The cache is
+  addressed by the new `DetectorContext.label_cache_id` (a keyword argument, default `""`), never by `detector_id`;
+  a context without one, as every context built before this change is, neither reads nor writes, so the eval
+  harness sees no change. A new cache's age-off comes from `get_setting("dataset_max_age_days")`. The new
+  `vtscore.detectors.labelset_vector_cache` holds one pass's view of the cache (`LabelVectorDiskCache`) and the
+  helpers that find a registry id for it (`cache_id_for_registry_id`, `cache_id_for_detector_name`) and count
+  cached labels (`cached_vector_element_ids`). The private resolvers take an optional `disk=`; without it they
+  behave as before. `resolve_or_train_detector` and the CLI's autodetect now use the cache for a registered
+  detector.
+
 - **The labelset tier borrows label vectors from every loaded dataset** (issue #5761).
   `populate_label_embeddings` and `populate_label_local_features` now look a label up in the other loaded datasets
   (`vtscore.state.list_loaded_dataset_ids`) after it misses the `snap` they are given and before its origin is
@@ -1726,8 +1740,7 @@ instead, since every commit on `dev` is effectively a new app release.)
   `expires_at`, which is the first write's time plus the `max_age_days` the caller passes. `prune` deletes entries
   no longer in the labelset and `delete_expired` the aged-off caches. `registry.unregister_detector` now deletes the
   detector's cache, and the new `registry.record_vector_cache_summary` keeps a per-embedder summary
-  (`expires_at`, entry count) on the entry under `registry.VECTOR_CACHE_KEY`. Nothing reads or writes the cache
-  yet; a labelset pass that does is later work.
+  (`expires_at`, entry count) on the entry under `registry.VECTOR_CACHE_KEY`.
 
 - **A background embedder warm-up can be narrowed to named embedders** (issue #5747).
   `vtscore.embedding.smart_preload_in_background` takes an optional `embedder_names`; given, it warms only those

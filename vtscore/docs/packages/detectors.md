@@ -40,6 +40,7 @@ Every module in the package, grouped by what it is for.
 | `vtscore/detectors/labelset_training.py`     | Train and score from the saved labelset (cross-dataset)             |
 | `vtscore/detectors/labelset_embeddings.py`   | Resolve the labelset into the label-embedding caches                |
 | `vtscore/detectors/labelset_borrow.py`       | Borrow a label's stored vectors from the other loaded datasets      |
+| `vtscore/detectors/labelset_vector_cache.py` | One labelset pass's reads and writes of the label-vector cache      |
 | `vtscore/detectors/labelset_matrix.py`       | Training rows from those caches; which labelled media a snap holds  |
 | `vtscore/detectors/labelset_structural.py`   | Cross-dataset local features and the labelset's structural re-rank  |
 | `vtscore/detectors/labelset_heads.py`        | The heads the label quota gives: the Goods' centroid, a typed query |
@@ -375,6 +376,45 @@ cache.prune(det_id, live_element_ids)   # entries no longer in the labelset, eve
 cache.delete_expired(det_id)            # aged-off embedders' caches; the detector stays
 ```
 
+### How the labelset passes use it
+
+`vtscore/detectors/labelset_vector_cache.py` (#5763) is the cache as one
+labelset pass sees it. `populate_label_embeddings` and
+`populate_label_local_features` build a `LabelVectorDiskCache` for the pass's
+keying embedder and consult it after the dataset being scored and the other
+loaded datasets, before an origin file; see
+[`populate_label_embeddings`](#populate_label_embeddingsdet_ctx-labelset--media_type-snap-on_progressnone).
+Those two come first so a label they hold keeps the vector they hold: the
+cache changes when a vector is computed, never what it is.
+
+- **Addressed by `DetectorContext.label_cache_id`**, never `detector_id`.
+  The detector Load sets it to the registry id, so a re-embed and a learned
+  sort on the loaded context use it too. Find's, AutoFind's and portable
+  export's throwaway contexts keep `detector_id` empty (so
+  `record_detector_embedder` stays a no-op) and set `label_cache_id` to the
+  registry id (`cache_id_for_registry_id`). The CLI sets it when the
+  detector's name maps to a registry entry in the same data directory
+  (`cache_id_for_detector_name`). A context without one, the eval harness's
+  and a bare test context included, neither reads nor writes.
+- **Reads are lazy.** An element's entry is read the first time a label
+  misses the loaded datasets, once per pass.
+- **Writes are batched and deduplicated.** A part is written only when the
+  cache does not already hold it bit for bit, so a label the scored dataset
+  holds is written once, not on every pass. A training vector is written
+  only when it is final for the element's own box, so a failed patch pool
+  is retried rather than kept. A pass that ends early (cancelled, or an
+  error) still writes what it resolved.
+- **Pruned when a pass completes**: entries of elements no longer in the
+  labelset go, in every embedder.
+- **Stamped from the host's age-off.** A new cache's `expires_at` is set
+  from `get_setting("dataset_max_age_days")`.
+- **Never fails a pass.** A cache that cannot be read or written is logged
+  and the pass carries on without it.
+
+`cached_vector_element_ids(detector_id, element_ids)` answers which labels
+have a cached vector in any embedder; `POST /api/find/check-labels` counts
+those as resolved instead of fetching and embedding them.
+
 `write_local_features` takes `StructuralFeatures`, and
 `CachedLabelEntry.local_features` gives them back. `dim` is the embedder's
 vector width (`vtscore.embedding.binding.expected_dim_for_embedder`), or
@@ -649,10 +689,17 @@ populated:
    grid yields its patch. The detector's registry `trained_on` datasets are
    tried first. The score-row stack and a structural detector's local
    features (`populate_label_local_features`) borrow the same way.
-3. Otherwise, resolve the element's origin to a file via
+3. Otherwise, when `det_ctx.label_cache_id` names a registered detector,
+   read the vector its [label-vector cache](#label-vector-cache) holds for
+   the element in this embedder, final for the element's own `region_box`
+   (`labelset_vector_cache.LabelVectorDiskCache`). The score-row stack and
+   the local features read the cache the same way.
+4. Otherwise, resolve the element's origin to a file via
    `resolve_file_context` and embed it with the active dataset's
    embedder.
-4. Cache the result on `det_ctx.label_embeddings`.
+5. Cache the result on `det_ctx.label_embeddings`, and write every vector
+   steps 1, 2 and 4 produced to the label-vector cache when it does not
+   hold it already.
 
 If the active dataset's embedder name differs from
 `det_ctx.embedder`, the cache is cleared first - mixing vectors from

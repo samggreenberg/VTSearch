@@ -123,11 +123,12 @@ def _live_dim(embedder_name: str, snap: dict[int, dict[str, Any]] | None) -> int
     Read off a media of *snap* that holds a vector in this embedder, which is
     what the pass trains beside (only the first few are looked at: a dataset
     bound to the embedder holds it on every media); else the embedder's
-    declared :attr:`~vtscore.media.embedder.MediaEmbedder.embedding_dim`; else
-    ``None``, which checks each entry only against its own cache's manifest.
+    declared width (:func:`~vtscore.embedding.binding.expected_dim_for_embedder`);
+    else ``None``, which checks each entry only against its own cache's manifest.
     """
     from itertools import islice  # noqa: PLC0415
 
+    from vtscore.embedding.binding import expected_dim_for_embedder  # noqa: PLC0415
     from vtscore.embedding.media_vectors import media_embedding  # noqa: PLC0415
 
     for media in islice((snap or {}).values(), _DIM_PROBE):
@@ -135,13 +136,7 @@ def _live_dim(embedder_name: str, snap: dict[int, dict[str, Any]] | None) -> int
         if vec is not None:
             shape = np.shape(vec)
             return int(shape[-1]) if shape else None
-    from vtscore.media import get_embedder  # noqa: PLC0415
-
-    try:
-        declared = get_embedder(embedder_name).embedding_dim
-    except (KeyError, ValueError):
-        return None
-    return int(declared) if isinstance(declared, int) and not isinstance(declared, bool) else None
+    return expected_dim_for_embedder(embedder_name)
 
 
 def _same_array(a: np.ndarray | None, b: np.ndarray | None) -> bool:

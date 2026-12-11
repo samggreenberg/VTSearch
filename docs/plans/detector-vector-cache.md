@@ -107,22 +107,9 @@ It takes the max age as an argument, so the wiring passes the effective
 
 ### When it is read and written
 
-- **Read** after the in-memory caches and the dataset being scored, and before
-  the origin path. Steps 1 and 2 stay first because they cost no I/O.
-- **Written** whenever step 2 or step 3 produces a vector. Writing the step-2
-  vectors is what turns "the vectors are right there in the training dataset"
-  into a saving. A label is cached the first time a labelset pass (a Load, a
-  learned sort, a Find) resolves it in any dataset. After that, scoring another
-  dataset never sends it down the origin path.
-- **Pruned** at the end of each full pass: entries whose element is no longer in
-  the labelset are deleted.
-
-The cache is found by the **registry detector id, passed in explicitly**, not
-read off `DetectorContext.detector_id`. The throwaway contexts in Find, AutoFind
-and export leave that id empty on purpose, so `record_detector_embedder` cannot
-write a foreign embedder into the registry. The CLI names its contexts after the
-detector rather than giving them a registry id. Code that has no registry id,
-the eval harness included, gets no cache and behaves exactly as it does today.
+Every labelset pass reads the cache before the origin path and
+writes back what it resolves. How, and which entry points address it, is in
+[`vtscore/docs/packages/detectors.md`](../../vtscore/docs/packages/detectors.md#how-the-labelset-passes-use-it).
 
 ### Age-off
 

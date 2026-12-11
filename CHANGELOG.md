@@ -22,6 +22,14 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Changed
 
+- **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and
+  re-embedded every label the active dataset does not hold, and did it again after every Unload or restart; Find,
+  AutoFind, export and the command-line autodetect did it on every run. The vectors are now kept on disk beside the
+  detector, per embedder, and read back the next time, so a detector's second Load and a repeated Find skip the
+  "Embedding labels…" work for labels already embedded. The kept vectors age off on the server's dataset age-off
+  (`dataset_max_age_days`) and are deleted with the detector; the detector itself never ages off. The Find
+  pre-check counts a label whose vector is kept as resolved.
+
 - **A detector reuses its labels' vectors from any loaded dataset** (issue #5761). Loading a detector, a learned
   sort, Find and AutoFind fetched and re-embedded every label the dataset being scored does not hold, even while
   the dataset those labels came from was loaded too. They now take that dataset's stored vectors when it uses the

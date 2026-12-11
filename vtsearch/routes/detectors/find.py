@@ -513,6 +513,7 @@ def _cold_detector_context(dc: dict):
     dataset resolves to a different space, which is exactly the case where the
     vectors are not reusable.
     """
+    from vtscore.detectors.labelset_vector_cache import cache_id_for_registry_id  # noqa: PLC0415
     from vtscore.state.core import DetectorContext  # noqa: PLC0415
 
     ctx = dc.get("cold_ctx")
@@ -522,7 +523,7 @@ def _cold_detector_context(dc: dict):
             name=dc["name"],
             media_type=dc["detector_data"].get("media_type", "") or "",
             embedder_type=dc.get("embedder_type", "") or "",
-            label_cache_id=dc.get("detector_id", "") or "",
+            label_cache_id=cache_id_for_registry_id(dc.get("detector_id", "") or ""),
         )
         dc["cold_ctx"] = ctx
     return ctx
