@@ -14,8 +14,8 @@ first:
 
 1. the context's in-memory caches (`DetectorContext.label_embeddings` and the
    region caches beside it);
-2. the dataset being scored, when the element resolves to one of its medias (no
-   I/O);
+2. the dataset being scored, when the element resolves to one of its medias,
+   then any other loaded dataset that holds it in the same embedder (no I/O);
 3. otherwise the **origin path**: resolve the element's file through its
    importer and run the embedder on it. On a patch detector that is two
    resolutions and two forward passes per label, one for the training vector and
@@ -24,17 +24,12 @@ first:
    (`vtscore/detectors/labelset_structural.py`).
 
 Step 3 is what takes minutes. A few dozen labels, each needing an importer fetch
-and one or two forward passes, run one after another. Three things make it
+and one or two forward passes, run one after another. Two things make it
 happen again and again:
 
 - **Nothing survives an Unload or a restart.** The step-1 caches are in memory
   only, under the "No Persisted Vectors or MLPs" rule, so the first Load after a
   restart always starts at step 3.
-- **Step 2 sees one dataset.** A detector's labels usually come from the dataset
-  it was trained on (the registry entry's `trained_on`), and that dataset's
-  pickle already holds their vectors. Running the detector on any *other*
-  dataset still sends every label to step 3, even when the training dataset is
-  loaded in the same process.
 - **Find, AutoFind and export start cold every time.** Find scores through a
   throwaway `DetectorContext` (`_cold_detector_context` in
   `vtsearch/routes/detectors/find.py`), and AutoFind and portable export train a

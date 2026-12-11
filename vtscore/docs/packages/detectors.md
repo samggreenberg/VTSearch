@@ -38,6 +38,7 @@ Every module in the package, grouped by what it is for.
 | `vtscore/detectors/training_calibration.py`  | The bag-aware fold context, the Train/Calibrate split, the line     |
 | `vtscore/detectors/labelset_training.py`     | Train and score from the saved labelset (cross-dataset)             |
 | `vtscore/detectors/labelset_embeddings.py`   | Resolve the labelset into the label-embedding caches                |
+| `vtscore/detectors/labelset_borrow.py`       | Borrow a label's stored vectors from the other loaded datasets      |
 | `vtscore/detectors/labelset_matrix.py`       | Training rows from those caches; which labelled media a snap holds  |
 | `vtscore/detectors/labelset_structural.py`   | Cross-dataset local features and the labelset's structural re-rank  |
 | `vtscore/detectors/labelset_heads.py`        | The heads the label quota gives: the Goods' centroid, a typed query |
@@ -576,10 +577,19 @@ populated:
    from the source `patch_grid` every pass - the cache is keyed by
    stable element id (origin/md5), intentionally stable across region
    edits.
-2. Otherwise, resolve the element's origin to a file via
+2. Otherwise, if it resolves in another loaded dataset, make the same read
+   there (`labelset_borrow.LoadedDatasetBorrow`, zero I/O). The gate is the
+   concrete embedder name the pass keys on: a vector is borrowed only from
+   `media["embeddings"][name]`, and a `patch_grid` only from a media whose
+   patch slot is that embedder, so a `clip` dataset never lends to a
+   `siglip` pass. A boxed label on a patch detector is borrowed only when the
+   grid yields its patch. The detector's registry `trained_on` datasets are
+   tried first. The score-row stack and a structural detector's local
+   features (`populate_label_local_features`) borrow the same way.
+3. Otherwise, resolve the element's origin to a file via
    `resolve_file_context` and embed it with the active dataset's
    embedder.
-3. Cache the result on `det_ctx.label_embeddings`.
+4. Cache the result on `det_ctx.label_embeddings`.
 
 If the active dataset's embedder name differs from
 `det_ctx.embedder`, the cache is cleared first - mixing vectors from

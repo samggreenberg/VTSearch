@@ -12,6 +12,16 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Changed
 
+- **The labelset tier borrows label vectors from every loaded dataset** (issue #5761).
+  `populate_label_embeddings` and `populate_label_local_features` now look a label up in the other loaded datasets
+  (`vtscore.state.list_loaded_dataset_ids`) after it misses the `snap` they are given and before its origin is
+  fetched and embedded. A vector is borrowed only from `media["embeddings"][<keying embedder>]`, and a `patch_grid`
+  or `local_features` only from a media whose patch or structural slot is that embedder, so two embedders of one
+  type never lend to each other. A detector whose registry entry lists `trained_on` datasets tries those first.
+  The new `vtscore.detectors.labelset_borrow.LoadedDatasetBorrow` holds one pass's view of the loaded datasets,
+  and the private resolvers it plugs into take an optional `borrow=`; without it they behave as before. A caller
+  with no dataset contexts registered (the eval harness) sees no change.
+
 - **Image signposts are switched off** (issue #5741). `vtscore.projection.signpost_texts.provider_for("image")` now
   answers `None`, outranking the registered image providers, a `register_signpost_text_provider("image", …)` or
   `register_signpost_captioner("image", …)` call, the `signpost_captioner` opt-in and a custom `signpost_vocab`
