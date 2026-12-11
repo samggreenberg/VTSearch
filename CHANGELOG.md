@@ -20,6 +20,15 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Changed
+
+- **A detector reuses its labels' vectors from any loaded dataset** (issue #5761). Loading a detector, a learned
+  sort, Find and AutoFind fetched and re-embedded every label the dataset being scored does not hold, even while
+  the dataset those labels came from was loaded too. They now take that dataset's stored vectors when it uses the
+  same embedder, so a detector scored on a new dataset skips most of its "Embedding labels…" step as long as the
+  dataset it was trained on stays loaded. A dataset bound to a different embedder, even one of the same kind,
+  still re-embeds.
+
 ## 2026-12-08
 
 ### Fixed

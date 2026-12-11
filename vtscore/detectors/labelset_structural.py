@@ -2,7 +2,9 @@
 
 A saved structural (SIFT-VLAD) detector sorted against a loaded dataset
 re-derives its labelset's local features - from the active snapshot when an
-element is loaded, else from its origin file - caches them on
+element is loaded there, else from another loaded dataset whose structural slot
+is the same embedder (:mod:`~vtscore.detectors.labelset_borrow`), else from its
+origin file - caches them on
 :attr:`~vtscore.state.core.DetectorContext.label_local_features`, and
 geometrically re-ranks the Stage-1 shortlist against the templates they give
 (:func:`maybe_labelset_structural_rerank`).  A no-op for every non-structural
@@ -15,6 +17,7 @@ import logging
 from typing import Any
 
 from vtscore.datasets.labelset import LabeledElement, LabelSet
+from vtscore.detectors.labelset_borrow import LoadedDatasetBorrow
 from vtscore.detectors.labelset_embeddings import _lookups_for_snap
 from vtscore.embedding.binding import keying_embedder_for_snap
 
@@ -28,11 +31,14 @@ def _resolve_uncached_local_features(
     *,
     embedder,
     lookups: tuple[dict[str, list[int]], dict[str, list[int]], dict[str, list[int]]] | None = None,
+    borrow: LoadedDatasetBorrow | None = None,
 ) -> Any | None:
     """Re-derive *elem*'s :class:`StructuralFeatures`, not consulting the cache.
 
     Tries the in-dataset path first: when *elem* resolves to a cid in the
     active *snap* that already carries ``local_features``, reuse them (no I/O).
+    Then *borrow*: the same read on another loaded dataset whose structural
+    slot is this embedder (:meth:`LoadedDatasetBorrow.local_features`).
     Otherwise resolve the origin to a file via its importer and run the
     embedder's ``local_features_forward`` to detect features freshly.  The
     **full** (unfiltered) feature set is returned; any ``region_box`` is applied
@@ -53,6 +59,11 @@ def _resolve_uncached_local_features(
             feats = snap[cid].get("local_features")
             if isinstance(feats, StructuralFeatures) and feats.count > 0:
                 return feats
+
+    if borrow is not None:
+        borrowed = borrow.local_features(elem)
+        if borrowed is not None:
+            return borrowed
 
     with resolve_file_context(elem.origin, elem.origin_name, elem.filename) as file_path:
         if file_path is None:
@@ -84,8 +95,9 @@ def populate_label_local_features(
     (``supports_geometric_verification``) - non-structural detectors never need
     local features.  For a structural detector it re-derives the
     :class:`~vtscore.media.structural.StructuralFeatures` for each good/bad
-    element (reusing the active dataset's stored features when the element is
-    loaded, resolving the origin file otherwise) and caches them on
+    element (reusing the stored features of the active dataset, else of another
+    loaded dataset bound to the same structural embedder, resolving the origin
+    file otherwise) and caches them on
     ``det_ctx.label_local_features`` keyed by ``stable_element_id``.  The
     embedder-switch invalidation in
     :func:`~vtscore.detectors.labelset_embeddings._maybe_clear_cache_on_embedder_switch`
@@ -116,13 +128,14 @@ def populate_label_local_features(
     # Build the origin/md5/name lookup tables once and thread them through,
     # so this pass is O(N + labels) instead of O(labels × N).
     lookups = _lookups_for_snap(snap)
+    borrow = LoadedDatasetBorrow(embedder_name, detector_id=getattr(det_ctx, "detector_id", "") or "")
     for elem in labelset.elements:
         if elem.label not in ("good", "bad"):
             continue
         eid = stable_element_id(elem)
         if eid in cache:
             continue
-        feats = _resolve_uncached_local_features(elem, snap, embedder=embedder, lookups=lookups)
+        feats = _resolve_uncached_local_features(elem, snap, embedder=embedder, lookups=lookups, borrow=borrow)
         if feats is not None:
             cache[eid] = feats
     return len(cache)
