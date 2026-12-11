@@ -249,6 +249,10 @@ GET /api/medias/{media_id}/image
 
 → Image binary stream (`image/jpeg`, `image/png`, `image/gif`, `image/webp`, or
 `image/bmp` based on filename extension).
+A source in a format browsers cannot draw (TIFF, Netpbm, JPEG 2000, …) is
+served instead as a lossless `image/png` of the same pixels, upright and
+within the usual decode budget; bytes the server cannot decode either are
+served as they are.
 For a non-image media type the route delegates to that type's
 `image_response` hook, so audio serves its waveform PNG, video its
 mid-frame, and a PDF document its first page.

@@ -10,6 +10,15 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ## [Unreleased]
 
+### Added
+
+- **`vtscore.media.image.display`** (issue #5771). `browser_display_bytes(data)` returns a lossless PNG stand-in,
+  `(png_bytes, "image/png")`, for an image in a format browsers cannot draw (TIFF, Netpbm, JPEG 2000, …): the
+  first frame, upright, within `MAX_DECODE_PIXELS`. It returns `None` for the formats in `BROWSER_FORMATS` and for
+  bytes Pillow cannot read either, which the caller serves as they are. `to_eight_bit(img)` scales a 16-bit integer
+  image (`I;16*`, `I`) to 8-bit `L` instead of letting `convert` clip it; `make_image_thumbnail` now applies it,
+  so a 16-bit image's thumbnail is no longer white.
+
 ### Changed
 
 - **Labelset passes read and write the detector label-vector cache** (issue #5763).
