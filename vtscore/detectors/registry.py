@@ -45,6 +45,12 @@ SYNC_MODE_FORKED = "forked"
 #: Every legal ``sync_mode``.
 SYNC_MODES = frozenset({SYNC_MODE_LOCAL, SYNC_MODE_LINKED, SYNC_MODE_FORKED})
 
+#: The entry key holding a summary of the detector's label-vector cache, per
+#: embedder: ``{embedder: {"expires_at": float | None, "entries": int}}``.
+#: Absent while nothing is cached.  Written by
+#: :mod:`vtscore.detectors.label_vector_cache`, never by hand.
+VECTOR_CACHE_KEY = "vector_cache"
+
 _T = TypeVar("_T")
 
 # Guards the process-local state below: the ``_entries`` cache and the
@@ -144,6 +150,27 @@ def _read_modify_write(mutator: Callable[[list[dict[str, Any]]], _T]) -> _T:
             global _entries_stamp
             _entries_stamp = _manifest_stamp()
     return result
+
+
+def _read_modify_write_if_changed(mutator: Callable[[list[dict[str, Any]]], bool]) -> bool:
+    """:func:`_read_modify_write` for a *mutator* that says whether it changed anything.
+
+    The registry is saved only when it did, so a writer that usually finds its
+    value already stored (an embedder stamped on every training cycle, a
+    cache summary re-stated after each write) does not rewrite the file.
+    Returns what *mutator* returned.
+    """
+    global _entries, _entries_stamp
+    with file_lock(REGISTRY_PATH):
+        entries = _load()
+        changed = mutator(entries)
+        if changed:
+            _save(entries)
+        with _lock:
+            _entries = entries
+            # Stamp what we just read or wrote, so the next read does not re-parse it.
+            _entries_stamp = _manifest_stamp()
+    return changed
 
 
 # ---------------------------------------------------------------------------
@@ -318,7 +345,14 @@ def free_detector_name(base: str) -> str:
 
 
 def unregister_detector(detector_id: str) -> bool:
-    """Remove a detector from the registry. Returns ``True`` if found."""
+    """Remove a detector from the registry, and its label-vector cache. Returns ``True`` if found.
+
+    The cache goes here rather than in the delete route so that every caller
+    that removes a detector removes its vectors too (see
+    :func:`vtscore.detectors.label_vector_cache.delete_cache`).  It goes after
+    the entry, so a cache writer that takes the lock later finds the detector
+    gone and writes nothing.
+    """
 
     def mutate(entries: list[dict[str, Any]]) -> bool:
         for i, entry in enumerate(entries):
@@ -330,6 +364,12 @@ def unregister_detector(detector_id: str) -> bool:
     removed = _read_modify_write(mutate)
     with _lock:
         _loaded_ids.discard(detector_id)
+    try:
+        from vtscore.detectors.label_vector_cache import delete_cache  # noqa: PLC0415 - it imports this module
+
+        delete_cache(detector_id)
+    except Exception as exc:
+        logger.warning("Failed to delete the label-vector cache of detector %s: %s", detector_id, exc)
     return removed
 
 
@@ -438,28 +478,47 @@ def record_detector_embedder(detector_id: str, embedder_name: str) -> None:
     """
     if not detector_id or not embedder_name:
         return
-    global _entries, _entries_stamp
+
+    # An already-stamped embedder skips the disk write - this runs on every
+    # training cycle.
+    def mutate(entries: list[dict[str, Any]]) -> bool:
+        for entry in entries:
+            if entry["id"] == detector_id:
+                if entry.get("embedder") != embedder_name:
+                    entry["embedder"] = embedder_name
+                    return True
+                return False
+        return False
+
     try:
-        # Inline read-modify-write (not the shared helper) so an already-stamped
-        # embedder skips the disk write - this runs on every training cycle.
-        with file_lock(REGISTRY_PATH):
-            entries = _load()
-            changed = False
-            for entry in entries:
-                if entry["id"] == detector_id:
-                    if entry.get("embedder") != embedder_name:
-                        entry["embedder"] = embedder_name
-                        changed = True
-                    break
-            if changed:
-                _save(entries)
-            with _lock:
-                _entries = entries
-                # Same reason as in `_read_modify_write`: stamp what we just
-                # read/wrote so the next read does not re-parse it.
-                _entries_stamp = _manifest_stamp()
+        _read_modify_write_if_changed(mutate)
     except Exception as exc:
         logger.warning("Failed to persist embedder for detector %s: %s", detector_id, exc)
+
+
+def record_vector_cache_summary(detector_id: str, summary: dict[str, dict[str, Any]]) -> bool:
+    """Store *summary* as the entry's :data:`VECTOR_CACHE_KEY`; an empty one removes the key.
+
+    Called by :mod:`vtscore.detectors.label_vector_cache` after each write,
+    prune and delete, with the summary it read off disk, so a listing can show
+    the cache without reading it.  The registry is rewritten only when the
+    summary changed.  Returns whether it did; ``False`` for an unknown id.
+    """
+
+    def mutate(entries: list[dict[str, Any]]) -> bool:
+        for entry in entries:
+            if entry["id"] != detector_id:
+                continue
+            if (entry.get(VECTOR_CACHE_KEY) or {}) == summary:
+                return False
+            if summary:
+                entry[VECTOR_CACHE_KEY] = {name: dict(info) for name, info in summary.items()}
+            else:
+                entry.pop(VECTOR_CACHE_KEY, None)
+            return True
+        return False
+
+    return _read_modify_write_if_changed(mutate)
 
 
 def find_by_name(name: str) -> dict[str, Any] | None:

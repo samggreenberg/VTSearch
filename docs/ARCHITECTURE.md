@@ -859,7 +859,13 @@ summary; the field-by-field tables are in
 
 Every cached vector on either context is **in-memory only** — see the
 "No Persisted Vectors or MLPs" rule in `CLAUDE.md`.  Origins are the persisted
-form; the caches are rebuilt from them.
+form; the caches are rebuilt from them.  The rule's one detector-side
+exception is the **label-vector cache** (`vtscore/detectors/label_vector_cache.py`):
+a registered detector's label vectors kept under `data/detectors/vector_cache/`
+by registry id and embedder, validated on read, aged off on a fixed date and
+deleted with the detector, so `label_embeddings` and its siblings can be
+refilled from disk instead of from origins.  Trained heads are never written
+([vtscore/docs/packages/detectors.md](../vtscore/docs/packages/detectors.md#label-vector-cache)).
 
 The module-level names (`medias`, `good_votes`, etc.) are **proxy
 objects** (`_ProxyDict` / `_ProxyList`) that call

@@ -72,22 +72,8 @@ faster (parallel, deduplicated resolution); this plan makes step 3 rare.
 
 ### What the exception allows
 
-The CLAUDE.md rule gains a second exception, worded like the test for the
-dataset-pickle derived caches. A detector's label-vector cache qualifies only
-while all of these hold:
-
-- **It is a pure function of the labelset.** Each entry is what resolving one
-  labelset element in one named embedder produced, and nothing else: no head,
-  no threshold, no vector of a media that is not a label.
-- **It is validated on read.** An entry is used only when its element id,
-  embedder name and vector dimension match the live ones and its age-off date
-  has not passed. Any other entry is deleted and resolved again.
-- **It is deleted with its detector.** Deleting a detector deletes its cache,
-  and age-off deletes it on the server's schedule.
-- **Losing it costs only time.** Everything that reads the cache can re-derive
-  the same vectors from origins.
-- **It never leaves the server.** Export, sharing, portable bundles and label
-  sources carry origins only.
+The five conditions are now in the "No Persisted Vectors or MLPs" rule in
+`CLAUDE.md`, as its second exception.
 
 ### What is cached
 
@@ -113,18 +99,11 @@ detector therefore needs 15 to 30 MB; a 50-label SigLIP detector needs under 1 M
 
 ### Where it lives
 
-The cache lives under `data/detectors/`, in a directory keyed first by the
-registry's detector id and then by the embedder name. It is never keyed by the
-name slug the labelset file uses, so renaming a detector moves nothing. The
-file format is the implementer's choice, within these limits:
-
-- one file per element, so a new label is a small write rather than a rewrite
-  of the whole cache, plus a small per-embedder manifest holding `created_at`,
-  `expires_at` and the vector dimension;
-- numpy arrays loaded with `allow_pickle=False`, and no pickle anywhere in the
-  cache;
-- atomic writes, under the same cross-process `file_lock` discipline the
-  detector registry uses.
+The store is `vtscore/detectors/label_vector_cache.py` (#5762): layout,
+validation, age-off stamping, prune and deletion are in its docstring and in
+[`vtscore/docs/packages/detectors.md`](../../vtscore/docs/packages/detectors.md#label-vector-cache).
+It takes the max age as an argument, so the wiring passes the effective
+`dataset_max_age_days`.
 
 ### When it is read and written
 

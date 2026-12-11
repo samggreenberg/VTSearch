@@ -1716,6 +1716,19 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Added
 
+- **A detector's label vectors can be kept on disk, with age-off** (issue #5762). The new
+  `vtscore.detectors.label_vector_cache` stores, per registered detector, per concrete embedder and per
+  `stable_element_id`, the training vector with its `region_box`, a patch label's score-row stack and a structural
+  label's local features, each exactly as computed (`write_vectors`, `write_score_rows`, `write_local_features`;
+  `read_entries` / `read_entry` give a `CachedLabelEntry` back). It lives under `<detectors_dir>/vector_cache/`,
+  keyed by registry id so a rename moves nothing, as `.npz` files read with `allow_pickle=False`. A read deletes an
+  entry whose element id, embedder or vector width disagrees, and a whole cache that is of another width or past its
+  `expires_at`, which is the first write's time plus the `max_age_days` the caller passes. `prune` deletes entries
+  no longer in the labelset and `delete_expired` the aged-off caches. `registry.unregister_detector` now deletes the
+  detector's cache, and the new `registry.record_vector_cache_summary` keeps a per-embedder summary
+  (`expires_at`, entry count) on the entry under `registry.VECTOR_CACHE_KEY`. Nothing reads or writes the cache
+  yet; a labelset pass that does is later work.
+
 - **A background embedder warm-up can be narrowed to named embedders** (issue #5747).
   `vtscore.embedding.smart_preload_in_background` takes an optional `embedder_names`; given, it warms only those
   (unregistered names are skipped), and omitted, it warms every predicted embedder as before. The new
