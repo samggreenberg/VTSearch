@@ -15,6 +15,7 @@ import json
 
 import numpy as np
 import pytest
+from numpy.typing import DTypeLike
 
 import vtscore.config as config
 from vtscore.detectors import label_vector_cache as cache
@@ -40,7 +41,7 @@ def det_id() -> str:
     return registry.register_detector(name="Dog barks", media_type="image")["id"]
 
 
-def _vec(seed: int, dim: int = 8, dtype=np.float32) -> np.ndarray:
+def _vec(seed: int, dim: int = 8, dtype: DTypeLike = np.float32) -> np.ndarray:
     return np.random.default_rng(seed).standard_normal(dim).astype(dtype)
 
 

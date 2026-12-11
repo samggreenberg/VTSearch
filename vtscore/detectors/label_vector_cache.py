@@ -335,7 +335,11 @@ def _to_entry(arrays: Mapping[str, np.ndarray], element_id: str, embedder_name: 
 
 def _write_arrays(path: Path, arrays: Mapping[str, np.ndarray]) -> None:
     buf = io.BytesIO()
-    np.savez(buf, **arrays)
+    # ``allow_pickle=False`` refuses an object array here rather than leaving
+    # one for a read to reject.  (``Any`` because savez types its ``**kwds``
+    # against its own keyword parameters.)
+    named: dict[str, Any] = dict(arrays)
+    np.savez(buf, allow_pickle=False, **named)
     atomic_write_bytes(path, buf.getvalue())
 
 
