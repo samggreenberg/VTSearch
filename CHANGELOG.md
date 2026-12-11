@@ -20,6 +20,14 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Added
+
+- **The detector table shows when a detector's kept label vectors age off** (issue #5764). On a server with a dataset
+  age-off, the Dashboard's detector table gains an **Age-Off** column like the dataset table's: the date the label
+  vectors a detector keeps on disk are deleted, **Never** for vectors kept before the server set an age-off, and
+  **—** while none are kept. Listing the detectors now deletes vectors past their date, as listing the datasets
+  deletes an expired dataset; the detector and its labels stay, and its next Load embeds the labels again.
+
 ### Changed
 
 - **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and

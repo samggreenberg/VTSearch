@@ -2076,7 +2076,15 @@ with bulk-action and per-card controls.
   remaining actions (**Browse dataset**, **Run AutoFind**, **Stats**, and -
   on multi-user deployments - access controls) live behind a **⋯** <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-overflow.dark.webp" /><img src="assets/icon-overflow.light.webp" alt="The ⋯ row menu" height="24" /></picture> overflow
   menu.
-- **Detectors** - every saved detector, split across two tabs:
+- **Detectors** - every saved detector. Each row shows **Type**,
+  **# Training**, **Last Trained** and **Created**, and **Creator** /
+  **Readers** where people log in. On a server that deletes old datasets,
+  **Age-Off** says when the label vectors the detector keeps on disk are
+  deleted too. They spare a Load from embedding the labels again; once they
+  go, the detector and its labels stay, and its next Load embeds them anew.
+  The cell says **Never** for vectors kept from before the server set an
+  age-off, and **—** while none are kept yet. The detectors are split across
+  two tabs:
   - **Drafts** holds detectors you're still building or evaluating.
     Like datasets, the name carries a **Rename** pencil and **Delete**
     is inline; the **⋯** overflow menu holds the rest, including

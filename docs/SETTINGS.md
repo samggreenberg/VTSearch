@@ -94,6 +94,8 @@ through their CLI flag or environment variable.
   family (`"converters"`, `"embedders"`, … as `--list-plugins` prints them) to
   a list of names and is *unioned* with the flag/env hides;
   `dataset_max_age_days: null` (the default) means datasets never expire;
+  the same age-off applies to a detector's cached label vectors, never to the
+  detector itself;
   `support_email` defaults to the built-in project address. For the others a
   flag or env var overrides the persisted value for the process lifetime
   (`semantic_only` can only be switched *on* that way). None of them is
