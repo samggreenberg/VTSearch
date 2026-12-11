@@ -60,7 +60,9 @@ def _fresh_status(client, headers) -> dict:
 
 
 def test_sorts_that_land_after_the_poll_are_plotted(client):
-    detector_id = setup_trainable_model_in_registry("late-sort-5773", good_ids=GOOD, bad_ids=BAD, snap=snapshot_medias())
+    detector_id = setup_trainable_model_in_registry(
+        "late-sort-5773", good_ids=GOOD, bad_ids=BAD, snap=snapshot_medias()
+    )
     load_detector_and_wait(client, detector_id)
     ds_b = _second_dataset()
     set_thread_dataset_context(ds_b)
