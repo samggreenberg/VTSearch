@@ -40,10 +40,20 @@ Tests that share files under the session data dir then ran on several workers at
 once, and one test's cleanup removed the files another was reading.  The
 conftests' ``pytest_collection_modifyitems`` calls
 :func:`restore_xdist_group_suffix`, which writes the suffix where pytest reads it.
+
+pytest-xdist 3.9.0 stopped touching nodeids at all: a worker sends each test's
+group name beside its nodeid, and the controller's ``LoadGroupScheduling``
+appends the suffix to its own copy.  There the restorer must do nothing.  Writing
+the suffix too would schedule ``<nodeid>@<group>@<group>``, and on pytest < 9.2,
+which has no ``item._id``, the write raised ``AttributeError`` during collection
+and ended every run in an ``INTERNALERROR`` before a test ran.
+:func:`xdist_groups_in_scheduler` tells the two protocols apart by the
+scheduler's signature rather than a version number.
 """
 
 from __future__ import annotations
 
+import inspect
 import os
 import sys
 import threading
@@ -103,6 +113,16 @@ class CrashSafeLoadGroupScheduling(LoadGroupScheduling):
                     self._reschedule(node)
 
 
+def xdist_groups_in_scheduler() -> bool:
+    """Whether pytest-xdist groups ``xdist_group`` tests in the controller, leaving nodeids alone.
+
+    True from pytest-xdist 3.9.0, whose ``LoadGroupScheduling.add_node_collection``
+    takes the workers' ``group_names`` and builds the ``@<group>`` scope itself.
+    False on 3.8.0, which groups by the suffix its workers write into each nodeid.
+    """
+    return "group_names" in inspect.signature(LoadGroupScheduling.add_node_collection).parameters
+
+
 def restore_xdist_group_suffix(config, items) -> None:
     """Give each ``xdist_group`` test the ``@<group>`` nodeid suffix ``--dist loadgroup`` schedules by.
 
@@ -113,8 +133,14 @@ def restore_xdist_group_suffix(config, items) -> None:
     The name is built the way pytest-xdist 3.8.0 builds it: every group the test
     is marked with, sorted and joined with ``_``.  Call it before anything that
     matches items by nodeid (the pass cache records the suffixed form).
+
+    A no-op under a pytest-xdist that groups in the controller
+    (:func:`xdist_groups_in_scheduler`): there the nodeid stays pytest's own, and
+    the scheduler adds the suffix to its copy.
     """
     if not getattr(config.option, "loadgroup", False):
+        return
+    if xdist_groups_in_scheduler():
         return
     for item in items:
         names = {
