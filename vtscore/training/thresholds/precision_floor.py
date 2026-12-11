@@ -228,12 +228,15 @@ def fit_posterior(x: np.ndarray, y: np.ndarray, fit: str = "logistic") -> Callab
         from sklearn.exceptions import ConvergenceWarning  # noqa: PLC0415
         from sklearn.linear_model import LogisticRegression  # noqa: PLC0415
 
+        from vtscore.training.logreg import logreg_strength_params  # noqa: PLC0415
+
         mu, sd = float(x.mean()), float(x.std()) or 1.0
+        model = LogisticRegression(max_iter=2000).set_params(**logreg_strength_params(1e4))
         with warnings.catch_warnings():
             # Near-separable votes are the *good* case here; the fit still
             # returns a usable (steep) posterior when lbfgs stops on its cap.
             warnings.simplefilter("ignore", ConvergenceWarning)
-            model = LogisticRegression(C=1e4, max_iter=2000).fit(((x - mu) / sd)[:, None], y)
+            model.fit(((x - mu) / sd)[:, None], y)
         return lambda v: model.predict_proba(((np.asarray(v, dtype=np.float64) - mu) / sd)[:, None])[:, 1]
     if fit == "isotonic":
         from sklearn.isotonic import IsotonicRegression  # noqa: PLC0415

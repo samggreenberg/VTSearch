@@ -19,6 +19,8 @@ Autopilot loop can measure it.  It is not reachable from the app.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import warnings
 from typing import Any
 
@@ -35,6 +37,26 @@ LOGREG_HEAD_C: float = 1.0
 #: so the in-loop arm is the fit Stage A measured.
 LOGREG_HEAD_MAX_ITER: int = 20000
 LOGREG_HEAD_TOL: float = 1e-6
+
+
+@functools.cache
+def _sklearn_logreg_takes_alpha() -> bool:
+    from sklearn.linear_model import LogisticRegression  # noqa: PLC0415
+
+    return "alpha" in inspect.signature(LogisticRegression.__init__).parameters
+
+
+def logreg_strength_params(C: float) -> dict[str, float]:
+    """The ``LogisticRegression`` keyword for inverse L2 strength *C*, on any scikit-learn.
+
+    scikit-learn 1.10 deprecates ``C`` (removed in 1.14) for ``alpha``, documented
+    as ``C = 1 / alpha``, and releases before 1.10 have no ``alpha``.  Hand the
+    result to ``set_params``: it names whichever keyword the installed release
+    takes, so a fit regularises the same on both sides of the change.
+    """
+    if _sklearn_logreg_takes_alpha():
+        return {"alpha": 1.0 / C}
+    return {"C": C}
 
 
 def fit_linear_logreg_head(
@@ -78,12 +100,12 @@ def fit_linear_logreg_head(
         raise ValueError(f"X has {X64.shape[1]} columns but input_dim is {input_dim}")
 
     clf = LogisticRegression(
-        C=LOGREG_HEAD_C,
         class_weight=None if sample_weight is not None else "balanced",
         max_iter=LOGREG_HEAD_MAX_ITER,
         tol=LOGREG_HEAD_TOL,
         random_state=seed,
     )
+    clf.set_params(**logreg_strength_params(LOGREG_HEAD_C))
     with warnings.catch_warnings():
         # At a tolerance this tight lbfgs can stop a hair short on a separable
         # set; the weight vector is already on the path, which is the point.
