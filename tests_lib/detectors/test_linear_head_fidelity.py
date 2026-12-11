@@ -110,7 +110,7 @@ def _head_scores(
 def _sklearn_scores(X_train: np.ndarray, y_train: np.ndarray, X_score: np.ndarray) -> np.ndarray:
     from sklearn.linear_model import LogisticRegression  # noqa: PLC0415
 
-    clf = LogisticRegression(C=1.0, class_weight="balanced", max_iter=10000).fit(X_train, y_train)
+    clf = LogisticRegression(class_weight="balanced", max_iter=10000).fit(X_train, y_train)
     return clf.predict_proba(X_score)[:, 1]
 
 
@@ -247,7 +247,7 @@ class TestConvergedLogregFidelity:
     def _converged(X_train, y_train, X_score) -> np.ndarray:
         from sklearn.linear_model import LogisticRegression  # noqa: PLC0415
 
-        clf = LogisticRegression(C=1.0, class_weight="balanced", max_iter=100000, tol=1e-10)
+        clf = LogisticRegression(class_weight="balanced", max_iter=100000, tol=1e-10)
         clf.fit(X_train.astype(np.float64), y_train.astype(int))
         return clf.predict_proba(X_score.astype(np.float64))[:, 1]
 
