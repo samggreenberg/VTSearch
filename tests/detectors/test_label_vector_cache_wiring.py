@@ -135,10 +135,12 @@ class TestFind:
         source.update(labels)
         from vtscore.detectors.registry import get_detector
 
+        entry = get_detector(detector_id)
+        assert entry is not None
         monkeypatch.setattr(find_mod, "_load_find_dataset_medias", lambda ds: dict(snap))
         with app_module.app.test_request_context("/api/find"):
             for run in range(2):
-                dc = find_mod._build_detector_config(get_detector(detector_id))  # a fresh config per run
+                dc = find_mod._build_detector_config(entry)  # a fresh config per run
                 find_mod._score_dataset({"name": f"run-{run}", "pkl_path": "ignored"}, [dc], 0, 0)
                 assert dc["cold_ctx"].label_cache_id == detector_id
                 assert dc["cold_ctx"].detector_id == "", "record_detector_embedder must stay a no-op"
@@ -246,7 +248,9 @@ class TestCheckLabels:
             return out
 
         monkeypatch.setattr(resolver, "resolve_label_embeddings", _resolve)
-        warning = find_mod._check_detector_warning(get_detector(detector_id), [])
+        entry = get_detector(detector_id)
+        assert entry is not None
+        warning = find_mod._check_detector_warning(entry, [])
 
         assert [lbl["md5"] for lbl in handed[0]] == [_off_dataset_md5(_BAD_IDS[-1])], (
             "check-labels re-resolved labels whose vectors are cached"
