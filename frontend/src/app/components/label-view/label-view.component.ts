@@ -1,10 +1,14 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, OnDestroy, OnInit, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 
-import { Subscription, filter, map, pairwise, switchMap, take } from 'rxjs';
+import { Subscription, combineLatest, filter, map, pairwise, switchMap, take } from 'rxjs';
 import { LeftPanelComponent } from '../left-panel/left-panel.component';
 import { CenterPanelComponent } from '../center-panel/center-panel.component';
 import type { VoteHintId } from '../center-panel/voting-overlay/voting-overlay.component';
+import type { StrayLabel, StrayLabelVote } from '../center-panel/stray-label/stray-label.component';
+import type { DetectorLabelView } from '../../generated/api-client/models/detector-label-view';
+import { MediaTypeCapabilityService } from '../../services/media-type-capability.service';
+import { labelFallbackIcon, withRegionParam } from '../../utils/label-tile';
 import type { NavDirection } from '../../services/keyboard.service';
 import { RightPanelComponent } from '../right-panel/right-panel.component';
 import {
@@ -95,6 +99,7 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   voteState = inject(VoteStateService);
   private voteHistory = inject(VoteHistoryService);
   private labelsetState = inject(LabelsetStateService);
+  private mediaTypeCaps = inject(MediaTypeCapabilityService);
   sortState = inject(SortStateService);
   private settingsState = inject(SettingsStateService);
   /** Public: the template hands the left panel `panelHide.left()`. */
@@ -129,6 +134,63 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    *  Empty when no trainable model is active; the right pane then falls
    *  back to cid-based vote display. */
   readonly trainableModelName = signal<string | null>(null);
+
+  /**
+   * The stored label on screen in the centre whose item is not in this
+   * dataset (#5769), by its labelset element id; null while the centre shows
+   * the selected item. Picked from the Labels pile, and dropped by any pick of
+   * an item, any change of the selection, ↓ / ↑, or a pair switch.
+   */
+  private readonly strayLabelId = signal<string | null>(null);
+
+  /** Every stored label of the detector, as the Labels pile has them. */
+  private readonly labelsetElements = toSignal(
+    combineLatest([this.labelsetState.good$, this.labelsetState.bad$]).pipe(map(([good, bad]) => [...good, ...bad])),
+    { initialValue: [] as DetectorLabelView[] },
+  );
+
+  /**
+   * {@link strayLabelId} as the centre shows it, read from the live labelset,
+   * so a flip shows at once and a removal takes the label off screen, back to
+   * the selected item. Null too once the label resolves into the dataset, where
+   * the item itself is the thing to show. Compared by value: the labelset poll
+   * hands over the same label as a new object every few seconds.
+   */
+  readonly strayLabel = computed<StrayLabel | null>(
+    () => {
+      const id = this.strayLabelId();
+      if (id === null) return null;
+      const elem = this.labelsetElements().find((e) => e.id === id);
+      if (!elem || (elem.cid !== null && elem.cid !== undefined)) return null;
+      const model = this.trainableModelName();
+      const thumbnailUrl =
+        model && this.mediaTypeCaps.usesThumbnails(elem.media_type)
+          ? withRegionParam(this.detectorsCrudApi.labelThumbnailUrl(model, elem.id), elem.region_box)
+          : '';
+      return {
+        id: elem.id,
+        name: elem.name || elem.filename || elem.origin_name,
+        label: elem.label,
+        thumbnailUrl,
+        isAudio: elem.media_type === 'audio',
+        fallbackIcon: labelFallbackIcon(elem.media_type),
+        blurred: elem.blurred ?? false,
+      };
+    },
+    {
+      equal: (a, b) =>
+        a === b ||
+        (a !== null &&
+          b !== null &&
+          a.id === b.id &&
+          a.name === b.name &&
+          a.label === b.label &&
+          a.thumbnailUrl === b.thumbnailUrl &&
+          a.isAudio === b.isAudio &&
+          a.fallbackIcon === b.fallbackIcon &&
+          a.blurred === b.blurred),
+    },
+  );
   /**
    * The active detector is a received, read-only copy: the centre's Good / Bad
    * are disabled with a Fork, a vote from the grids or the Labels panel is
@@ -493,6 +555,14 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     });
     this.destroyRef.onDestroy(() => this.mediaPrefetch.clear());
 
+    // A stray label (#5769) stands in for the selected item only until the
+    // selection moves: whatever moved it (an undo, a re-rank's auto-select)
+    // put an item on screen to be looked at.
+    effect(() => {
+      this.mediaState.selectedId();
+      untracked(() => this.strayLabelId.set(null));
+    });
+
     effect(() => {
       const settings = this.settingsState.settingsSignal();
       if (!settings) return;
@@ -771,6 +841,8 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    *  Re-ranking the new pair is {@link seedRankingIfUnranked}'s job, armed here
    *  and run once the reloaded votes land. */
   private reloadForNewPair(): void {
+    // Labels are per detector and "not in the dataset" per pair.
+    this.strayLabelId.set(null);
     // Supersede → quiesce → clear → reload, in that order and enforced there;
     // see `PairScopeService.resetForNewPair`.
     this.pairScope.resetForNewPair(() => {
@@ -1227,6 +1299,7 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   // --- Media selection ---
 
   onMediaSelect(id: number): void {
+    this.strayLabelId.set(null);
     this.centreProvisional = false;
     this.pickedWhileDone.set(id);
     this.pickedLabel.set(this.labelOf(id));
@@ -1249,6 +1322,12 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   onNavigate(direction: NavDirection): void {
     this.centreProvisional = false;
+    // Off a stray label, ↑ is "back to where I was": the item still selected
+    // underneath it. ↓ walks back from that item as it always does.
+    if (this.strayLabelId() !== null) {
+      this.strayLabelId.set(null);
+      if (direction === 'forward') return;
+    }
     const here = this.centreExhausted() ? null : this.mediaState.selectedId();
     if (direction === 'back') {
       const id = this.voteHistory.stepBack(here);
@@ -1262,6 +1341,22 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.pickedWhileDone.set(null);
     this.advance();
+  }
+
+  /**
+   * A label picked in the Labels pile whose item is not in this dataset
+   * (#5769). The centre shows it from the labelset in place of the selected
+   * item, which stays selected underneath. It is the user acting, so the
+   * entry-time placement stands down, as for any pick.
+   */
+  onStrayLabelSelect(elem: DetectorLabelView): void {
+    this.centreProvisional = false;
+    this.strayLabelId.set(elem.id);
+  }
+
+  /** A vote on the stray label from the centre: it goes to the labelset, as a vote in the pile does. */
+  onStrayLabelVoted(event: StrayLabelVote): void {
+    this.labelsetState.vote(event.id, event.vote);
   }
 
   // --- Right-click media context menu ---
