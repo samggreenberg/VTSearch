@@ -10,7 +10,7 @@
     pointer-events: none;
 
     // Dim individual sections but keep the progress bar bright & visible
-    .dataset-name,
+    .dataset-header,
     .left-tabs,
     .images-header,
     .media-list-container,
@@ -24,16 +24,20 @@
   }
 }
 
-.dataset-name {
+// The dataset's name, and on Train its counts under it (#5772).
+.dataset-header {
   padding: var(--space-sm) var(--space-md) var(--space-xs);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.dataset-name {
   font-size: var(--font-sm);
   font-weight: var(--weight-semibold);
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--border);
 }
 
 // Folder tabs, like the shared `.tab` and `.view-tab` (#4718, #4726): each an
