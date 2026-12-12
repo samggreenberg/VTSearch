@@ -30,6 +30,14 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Changed
 
+- **Autopilot stops at Done** (issue #5774). Reaching **Done!** used to change a step on the left panel and raise a
+  hint from Toasty that the next vote sent away, while Autopilot went on serving items, so a fast run of clicks
+  carried straight past it. Now the middle of the Train view says **Your detector is trained** in place of the next
+  item, the **Good** / **Bad** buttons and keys stop, and the way on is **Go to Dashboard**, or **Keep labeling in
+  Manual** to label more by hand (Dashboard only under `autopilot_only`). Every run that reaches Done stops, so
+  opening Train in Autopilot on a detector that is already trained lands on the stop too. A label can still be
+  changed by picking its item from the **Labels** panel.
+
 - **Train shows the dataset's and the labelset's counts under the dataset name** (issue #5772). On both the Manual
   and Autopilot tabs, the left panel now says how many items the dataset holds, how many labels the detector's
   labelset holds across every dataset, and how many of those are from this dataset. That last count was
@@ -96,6 +104,11 @@ what is on `dev` but not yet on `main`; each release dates that section
   window's **Dropped items** row still lists each one.
 
 ### Fixed
+
+- **Enrico and AG News load where GitHub's file server is blocked.** Both demos download a file from
+  raw.githubusercontent.com: Enrico's screen labels and AG News's articles. On a network that blocks or cannot reach
+  that host, they failed with "Couldn't reach raw.githubusercontent.com". They now switch to a copy on the jsDelivr
+  CDN, and Enrico's labels can also come from Statically. Each copy was checked against the original, byte for byte.
 
 - **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
   Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the

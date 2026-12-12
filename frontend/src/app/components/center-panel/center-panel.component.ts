@@ -108,6 +108,18 @@ export class CenterPanelComponent implements OnDestroy {
       'change the sort, or export your labels.',
   );
   /**
+   * The {@link exhausted} pane is Autopilot's stop at Done (#5774), not a queue
+   * run dry: the detector is trained, so the Dashboard, where it is put to work,
+   * is the primary way on.
+   */
+  readonly trainedStop = input(false);
+  /**
+   * Offer "Keep labeling in Manual" on the {@link exhausted} pane, which emits
+   * {@link manualRequested}. Train's Done stop only, and not under the
+   * Autopilot-only lock, which has no Manual tab.
+   */
+  readonly manualOffered = input(false);
+  /**
    * The line under "Select a media item to view". The host knows what the list
    * beside the pane actually is — a ranking to label, or a work queue to verify
    * — so it names the way out rather than leaving the pane to imply one (#4028).
@@ -164,6 +176,9 @@ export class CenterPanelComponent implements OnDestroy {
 
   /** The read-only line's Fork (see {@link readOnly}); the host makes the copy. */
   readonly forkRequested = output<void>();
+
+  /** "Keep labeling in Manual" on the Done stop (see {@link manualOffered}); the host switches tabs. */
+  readonly manualRequested = output<void>();
 
   readonly audioPlayer = viewChild(AudioPlayerComponent);
   readonly imageViewer = viewChild(ImageViewerComponent);

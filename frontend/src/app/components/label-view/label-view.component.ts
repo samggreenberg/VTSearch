@@ -179,21 +179,46 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /**
    * The centre pane has nothing left to show and should say so, for any of the
-   * three reasons below. They are one input because the pane renders one
+   * four reasons below. They are one input because the pane renders one
    * message; they are kept apart in {@link exhaustedHeading} /
    * {@link exhaustedDetail} because the way out differs — a finished ranking
-   * has "load more", a finished dataset has only undo and export. Never while
-   * the Spot Check step runs: its picks are the next items, whatever the
-   * ranking's window holds (#5136).
+   * has "load more", a finished dataset has only undo and export, and
+   * Autopilot's stop at Done has the Dashboard and Manual. Never while the Spot
+   * Check step runs: its picks are the next items, whatever the ranking's
+   * window holds (#5136).
    */
   readonly centreExhausted = computed(
-    () => (this.autopilotExhausted() || this.datasetExhausted() || this.queueExhausted())
+    () => (this.autopilotDoneStop() || this.autopilotExhausted() || this.datasetExhausted() || this.queueExhausted())
       && !this.viewingPick()
       && this.spotCheck() === null,
   );
 
   /** Autopilot's run state as a signal, for the hint below. */
   private readonly autopilotRun = toSignal(this.autopilotStateService.state$, { requireSync: true });
+
+  /**
+   * Autopilot has reached Done and stops there (#5774): the centre pane says
+   * the detector is trained in place of a next item, and the vote buttons and
+   * keys go inert. Done used to be a step on the panel and a hint under the
+   * Dashboard button that the next vote cleared, so a user clicking at speed
+   * voted on through it and was never told to stop. Labeling on is Manual's
+   * job, a click away on the pane.
+   *
+   * Every run that reaches Done stops, the one that trained the detector or a
+   * later one on a detector already trained. Done stays done (#4621): the stop
+   * holds until the run ends (Manual, or leaving the view) or votes are undone
+   * back into Autopilot's opening. Picking an item from a list still shows it,
+   * so a vote can be changed ({@link viewingPick}); undo works too.
+   */
+  readonly autopilotDoneStop = computed(() => {
+    const run = this.autopilotRun();
+    return run.phase !== 'idle' && run.doneReached;
+  });
+
+  /** The Done stop offers Manual, unless the Autopilot-only lock has none or nothing is left to label. */
+  readonly manualOffered = computed(
+    () => this.autopilotDoneStop() && !this.autopilotOnly() && !this.wholeDatasetDone(),
+  );
 
   /**
    * Toasty's one hint on the Train view's panes (#4680, #4807), or `null`.
@@ -223,7 +248,7 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
       this.viewingPick() &&
       picked !== null &&
       this.labelOf(selected.id) === picked &&
-      !(this.autopilotExhausted() || this.datasetExhausted() || this.queueExhausted())
+      !(this.autopilotDoneStop() || this.autopilotExhausted() || this.datasetExhausted() || this.queueExhausted())
     ) {
       return 'revote';
     }
@@ -307,11 +332,24 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     () => this.autopilotExhausted() || this.datasetExhausted(),
   );
 
-  readonly exhaustedHeading = computed(() =>
-    this.wholeDatasetDone() ? 'Nothing left to label' : 'Nothing left in this ranking',
-  );
+  readonly exhaustedHeading = computed(() => {
+    if (this.autopilotDoneStop()) return 'Your detector is trained';
+    return this.wholeDatasetDone() ? 'Nothing left to label' : 'Nothing left in this ranking';
+  });
 
   readonly exhaustedDetail = computed(() => {
+    // Autopilot's stop at Done (#5774). What said Done is on the panel's Done
+    // step; here, only where to go next.
+    if (this.autopilotDoneStop()) {
+      if (this.wholeDatasetDone()) {
+        return 'Autopilot has finished, and every item in this dataset is labeled. '
+          + 'Go to the Dashboard to put your detector to work.';
+      }
+      return this.manualOffered()
+        ? 'Autopilot has finished. Go to the Dashboard to put your detector to work, '
+          + 'or switch to Manual to keep labeling this dataset yourself.'
+        : 'Autopilot has finished. Go to the Dashboard to put your detector to work.';
+    }
     // Deliberately one sentence for both halves of `wholeDatasetDone`. The
     // pane used to credit Autopilot by name here, but `autopilotExhausted`
     // tracks the phase machine whether or not Autopilot is the thing the user
@@ -449,11 +487,13 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     // The check before Done: the phase machine reaches `spot` once every light
     // is green, and the step runs unless the server says a check ended moments
     // ago, or the line has none to run (`done_check_due`). Read once the sort
-    // has settled, so the balance is this line's.
+    // has settled, so the balance is this line's. Not past Done, which stops
+    // Autopilot (#5774): a run that reached Done with every item labeled, then
+    // had one undone, comes back here unchecked, and goes on to Done unchecked.
     effect(() => {
       const run = this.autopilotRun();
       if (run.phase !== 'spot' || run.spotCheck !== null || this.sortState.sortBusy || this.awaitingLine()) return;
-      const due = this.sortRunner.askBalance?.doneCheckDue ?? false;
+      const due = (this.sortRunner.askBalance?.doneCheckDue ?? false) && !run.doneReached;
       untracked(() => {
         if (due) this.autopilotStateService.beginSpotCheck('done');
         else this.autopilotStateService.skipDoneCheck();
@@ -1193,6 +1233,8 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   private runDueCheck(): void {
     if (!this.autopilotStateService.running) return;
     if (AUTOPILOT_OPENING.has(this.autopilotStateService.state.phase)) return;
+    // Past Done Autopilot has stopped (#5774): a check would deal picks over the stop.
+    if (this.autopilotStateService.state.doneReached) return;
     if (this.spotCheck() !== null || this.showResortPrompt()) return;
     this.autopilotStateService.beginSpotCheck('weak');
   }
@@ -1779,6 +1821,14 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onAutopilotRefocus(): void {
     this.advance();
+  }
+
+  /**
+   * "Keep labeling in Manual" on Autopilot's Done stop (#5774): the same as
+   * clicking the Manual tab, which stops Autopilot and remembers the choice.
+   */
+  onKeepLabelingManual(): void {
+    this.leftPanel()?.setTab('manual');
   }
 
   /** Fold or open a side (#4673). The grid swaps the column between the
