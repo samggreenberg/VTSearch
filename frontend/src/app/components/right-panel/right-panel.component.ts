@@ -76,6 +76,12 @@ export class RightPanelComponent implements OnInit, OnDestroy {
   readonly unverifiedGoodCount = input(0);
   readonly unverifiedBadCount = input(0);
   readonly mediaSelected = output<number>();
+  /**
+   * Labelset mode: a label was picked whose item is not in the loaded dataset
+   * (#5769), so there is no media id to select. The host shows it from the
+   * labelset instead.
+   */
+  readonly strayLabelSelected = output<DetectorLabelView>();
   readonly mediaVoted = output<{
     id: number;
     vote: 'good' | 'bad';
@@ -230,13 +236,15 @@ export class RightPanelComponent implements OnInit, OnDestroy {
     this.mediaVoted.emit(event);
   }
 
-  /** Right-pane element click in labelset mode.  Focus the matching cid
-   *  on the left when the element resolves into the active dataset;
-   *  otherwise the element exists only in the labelset (e.g. trained on a
-   *  different dataset) and there's nothing to focus. */
+  /** Right-pane element click in labelset mode. Focus the matching cid
+   *  when the element resolves into the active dataset; otherwise the element
+   *  exists only in the labelset (e.g. voted on another dataset), and the host
+   *  shows what the labelset has of it (#5769). */
   onLabelsetElementSelected(elem: DetectorLabelView): void {
     if (elem.cid !== null && elem.cid !== undefined) {
       this.mediaSelected.emit(elem.cid);
+    } else {
+      this.strayLabelSelected.emit(elem);
     }
   }
 

@@ -1001,7 +1001,12 @@ Once a dataset is loaded, VTSearch shows three panels left to right:
   voting** - see "Region voting on images" below.
 - **Right panel** - your **vote piles**. Everything you've voted good
   or bad is stacked here, most-recent first, so you can scan your
-  work, un-vote, or re-vote.
+  work, un-vote, or re-vote. A label whose item is not in the dataset you
+  have open (one you voted on another dataset, say) has a blue outline.
+  Click it and the centre shows its thumbnail, with a note saying that is
+  all it can show. Its **Good** and **Bad** buttons still work, but removing
+  its label asks you to press again first: an item outside this dataset
+  can't be labeled again from here.
 
 The dividers between panels can be dragged to resize them. The app
 remembers your layout per media type.
