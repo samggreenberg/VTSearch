@@ -91,6 +91,11 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Enrico and AG News load where GitHub's file server is blocked.** Both demos download a file from
+  raw.githubusercontent.com: Enrico's screen labels and AG News's articles. On a network that blocks or cannot reach
+  that host, they failed with "Couldn't reach raw.githubusercontent.com". They now switch to a copy on the jsDelivr
+  CDN, and Enrico's labels can also come from Statically. Each copy was checked against the original, byte for byte.
+
 - **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
   Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the
   default M. It now opens at the saved size.
