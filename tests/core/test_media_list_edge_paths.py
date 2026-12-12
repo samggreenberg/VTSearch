@@ -419,6 +419,27 @@ class TestImageRoute:
         assert resp.status_code == 200
         assert resp.content_type == "image/jpeg"
 
+    def test_tiff_is_served_as_a_png_the_browser_can_draw(self, client):
+        # Chrome cannot decode a TIFF: served as-is, the viewer painted the
+        # broken-image glyph and the filename instead of the picture (#5771).
+        # A content-id name, as service-style importers give, has no suffix.
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 48), (200, 40, 40)).save(buf, format="TIFF")
+        mid = _inject(media_type="image", filename="a7f3c9e2", media_bytes=buf.getvalue())
+        resp = client.get(f"/api/medias/{mid}/image")
+        assert resp.status_code == 200
+        assert resp.content_type == "image/png"
+        with Image.open(io.BytesIO(resp.data)) as shown:
+            assert shown.format == "PNG"
+            assert shown.size == (64, 48)
+        assert f"media_{mid}.png" in resp.headers.get("Content-Disposition", "")
+        assert "_display" not in "".join(medias[mid])  # nothing memoised on the media
+
+        # The ETag hashes the stand-in, which is the same on every request, so
+        # a revalidation still short-circuits to a 304.
+        again = client.get(f"/api/medias/{mid}/image", headers={"If-None-Match": resp.headers["ETag"]})
+        assert again.status_code == 304
+
     def test_unregistered_non_image_type_returns_400(self, client):
         # A non-image type with no registered MediaType at all: there is no
         # instance to ask for an image_response, so nothing to serve.

@@ -254,6 +254,12 @@ def media_image(query: dict, media_id: int):
     waveforms, video frames), which returns ``None`` for a type with no
     paintable form.
 
+    A source in a format browsers cannot draw (TIFF, Netpbm, JPEG 2000, …)
+    is served as a lossless ``image/png`` of the same pixels instead, so the
+    viewer shows the picture rather than a broken image (#5771). Browser
+    formats, and anything the server cannot decode either, are served as
+    they are.
+
     The response is cacheable like the thumbnail's: an ``ETag`` over the bytes
     served (for audio and video, the hook's picture, not the media's own
     bytes), a 304 on a matching ``If-None-Match``, and a day's ``max-age``
@@ -261,7 +267,16 @@ def media_image(query: dict, media_id: int):
     reviewers' prefetch (``MediaPrefetchService``) warms the browser's HTTP
     cache with these URLs rather than holding the bytes itself.
     """
+    from vtscore.media.image.display import browser_display_bytes  # noqa: PLC0415
+
     data, mimetype, download_name = _resolve_display_image(media_id)
+    # Not memoised on the media, as the video route's transcode is: a review
+    # session would pin a full-size PNG per item viewed, and the response is
+    # cached by the browser for a day anyway.
+    stand_in = browser_display_bytes(data)
+    if stand_in is not None:
+        data, mimetype = stand_in
+        download_name = f"{Path(download_name).stem}.png"
     return cached_image_response(data, download_name, mimetype)
 
 

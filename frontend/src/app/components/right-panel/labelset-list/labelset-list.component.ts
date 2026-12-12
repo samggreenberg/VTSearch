@@ -7,6 +7,7 @@ import { DetectorsCrudApiService } from '../../../services/detectors-crud-api.se
 import { MediaTypeCapabilityService } from '../../../services/media-type-capability.service';
 import { VoteGridComponent, VoteGridEntry } from '../vote-grid/vote-grid.component';
 import { sortListEntries } from '../../../utils/sort-list-entries';
+import { labelFallbackIcon, withRegionParam } from '../../../utils/label-tile';
 
 interface SortedElement extends DetectorLabelView, VoteGridEntry {
   confidence: number;
@@ -50,7 +51,7 @@ export class LabelsetListComponent {
       key: e.id,
       confidence: e.score >= 0 ? (this.label() === 'good' ? e.score : 1 - e.score) : -1,
       thumbnailUrl: this.buildThumbnailUrl(e),
-      fallbackIcon: e.media_type === 'audio' ? '♫' : e.media_type === 'text' ? '¶' : '□',
+      fallbackIcon: labelFallbackIcon(e.media_type),
       missing: e.cid === null || e.cid === undefined,
       // Audio waveforms are theme-agnostic alpha masks (issue #2369); flag them
       // so vote-grid tints them via a CSS mask instead of a plain <img>.
@@ -68,16 +69,7 @@ export class LabelsetListComponent {
   private buildThumbnailUrl(entry: DetectorLabelView): string {
     const modelName = this.modelName();
     if (!modelName || !this.mediaTypeCaps.usesThumbnails(entry.media_type)) return '';
-    let url = this.detectorsCrudApi.labelThumbnailUrl(modelName, entry.id);
-    // The route crops to the element's stored region box server-side; fold the
-    // box into the URL so a re-vote with a different box busts the cached tile
-    // (the box coords aren't otherwise part of the URL).
-    const box = entry.region_box;
-    if (box && box.length === 4) {
-      const sep = url.includes('?') ? '&' : '?';
-      url += `${sep}region=${box.map((v) => v.toFixed(4)).join(',')}`;
-    }
-    return url;
+    return withRegionParam(this.detectorsCrudApi.labelThumbnailUrl(modelName, entry.id), entry.region_box);
   }
 
   onEntrySelected(entry: VoteGridEntry): void {

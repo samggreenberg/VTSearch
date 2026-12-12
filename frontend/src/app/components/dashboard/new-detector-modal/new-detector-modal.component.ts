@@ -1364,7 +1364,7 @@ export class NewDetectorModalComponent implements OnInit {
 
   private mediaTypeFromFilename(name: string): string {
     const ext = name.toLowerCase().split('.').pop() || '';
-    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) return 'image';
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff'].includes(ext)) return 'image';
     if (['wav', 'mp3', 'ogg', 'flac', 'm4a', 'aac'].includes(ext)) return 'audio';
     if (['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(ext)) return 'video';
     return '';

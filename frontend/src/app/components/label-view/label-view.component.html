@@ -78,6 +78,7 @@
          queue, so it has to keep working here. -->
     <vt-center-panel
       [media]="mediaState.selectedMedia"
+      [strayLabel]="strayLabel()"
       [exhausted]="centreExhausted()"
       [exhaustedHeading]="exhaustedHeading()"
       [exhaustedDetail]="exhaustedDetail()"
@@ -89,6 +90,7 @@
       (mediaVoted)="onMediaVoted($event)"
       (navigateRequested)="onNavigate($event)"
       (forkRequested)="onFork()"
+      (strayLabelVoted)="onStrayLabelVoted($event)"
       (manualRequested)="onKeepLabelingManual()"
     />
   </div>
@@ -111,6 +113,7 @@
         [focusMode]="focusModeRight"
         [trainableModelName]="trainableModelName()"
         (mediaSelected)="onMediaSelect($event)"
+        (strayLabelSelected)="onStrayLabelSelect($event)"
         (mediaVoted)="onHoverVote($event)"
       />
     }

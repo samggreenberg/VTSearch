@@ -5,6 +5,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { RightPanelComponent } from './right-panel.component';
 import { VoteStateService } from '../../services/vote-state.service';
 import { CORRECTIONS_READ_ONLY_HINT } from '../../utils/detector-sharing';
+import type { DetectorLabelView } from '../../generated/api-client/models/detector-label-view';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import { settleResource, settleZoneless } from '../../testing/settle-resource';
 import { provideHttpTesting } from '../../testing/test-providers';
@@ -182,6 +183,27 @@ describe('RightPanelComponent', () => {
     vi.spyOn(component.mediaSelected, 'emit');
     component.onMediaSelected(42);
     expect(component.mediaSelected.emit).toHaveBeenCalledWith(42);
+    cleanup();
+  });
+
+  // #5769: a stored label outside the loaded dataset has no media id to
+  // select, so the pick goes to the host as the label itself.
+  it('hands a label not in the dataset to the host, and selects one that is', async () => {
+    await flushInit();
+    const selected: number[] = [];
+    const stray: DetectorLabelView[] = [];
+    component.mediaSelected.subscribe((id) => selected.push(id));
+    component.strayLabelSelected.subscribe((elem) => stray.push(elem));
+    const elem: DetectorLabelView = {
+      id: 'e1', filename: 'a.jpg', name: 'a.jpg', origin_name: 'a.jpg', label: 'good',
+      md5: 'm', media_type: 'image', score: -1, time: 1,
+    };
+
+    component.onLabelsetElementSelected({ ...elem, cid: null });
+    component.onLabelsetElementSelected({ ...elem, cid: 7 });
+
+    expect(stray.map((e) => e.id)).toEqual(['e1']);
+    expect(selected).toEqual([7]);
     cleanup();
   });
 

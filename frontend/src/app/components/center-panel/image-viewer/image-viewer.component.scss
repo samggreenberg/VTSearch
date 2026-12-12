@@ -47,7 +47,8 @@
   user-select: none;
   -webkit-user-drag: none;
 
-  &.image-loading {
+  &.image-loading,
+  &.image-failed {
     visibility: hidden;
   }
 
@@ -67,6 +68,14 @@
       transition: filter 1.5s ease-out;
     }
   }
+}
+
+// In place of a picture the browser could not show (`loadFailed`): the shared
+// `.empty-state`, laid over the wrap so the pane keeps its size.
+.image-error {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .region-stage {

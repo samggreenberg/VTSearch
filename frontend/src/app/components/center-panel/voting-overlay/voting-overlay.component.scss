@@ -16,7 +16,12 @@
   flex-shrink: 0;
 }
 
-.vote-buttons > button {
+// The pair only, not the read-only line's Fork link. The container is in
+// `:where()` so the rule weighs what a bare `button` does: as
+// `.vote-buttons > button` it outranked `.btn-good` / `.btn-bad` and their
+// `.voted` fill below, so a voted button lost its fill and its border colour
+// and read as blank (white on white in the light theme).
+:where(.vote-buttons) > button {
   min-width: 120px;
   padding: var(--space-md) var(--space-2xl);
   border: 2px solid;

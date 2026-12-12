@@ -30,6 +30,7 @@
       [alt]="media().filename || 'Image media'"
       class="image-element"
       [class.image-loading]="!imageReady()"
+      [class.image-failed]="loadFailed()"
       [class.image-blurred]="blurred()"
       [class.image-peek]="peeking()"
       [style.--image-blur-radius]="blurRadiusCss()"
@@ -40,6 +41,12 @@
       fetchpriority="high"
     />
   </div>
+  @if (loadFailed()) {
+    <div class="empty-state image-error" role="status">
+      <span class="empty-state__icon" aria-hidden="true"><vt-icon type="warning" [size]="32" /></span>
+      <p class="empty-state__message">This image can't be displayed.</p>
+    </div>
+  }
   @if (highlightVisible && renderedW() > 0 && renderedH() > 0) {
     <div
       class="region-stage"

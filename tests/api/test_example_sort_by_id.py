@@ -210,3 +210,46 @@ class TestExampleFaceHardView:
         assert client.get("/api/server-media-files/nope.png/face-hard-view").status_code == 404
         assert client.get("/api/server-media-files/clip.wav/face-hard-view").status_code == 404
         assert client.get("/api/server-media-files/..%2F..%2Fx.png/face-hard-view").status_code == 400
+
+
+class TestExampleImage:
+    """``GET /api/server-media-files/<filename>/image`` (#5642, #5771)."""
+
+    @pytest.fixture
+    def example_dir(self, tmp_path, monkeypatch):
+        import vtscore.security.path_validation as paths_mod
+
+        root = tmp_path / "example_media"
+        root.mkdir()
+        monkeypatch.setattr(paths_mod, "example_media_dir", lambda: root)
+        return root
+
+    def test_a_tiff_example_is_served_as_a_png(self, client, example_dir):
+        # The Face compare layout draws the example in an <img>, which cannot
+        # decode a TIFF; the route hands it the same pixels as a PNG.
+        import io
+
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (40, 30), (10, 200, 90)).save(buf, format="TIFF")
+        (example_dir / "scan.tif").write_bytes(buf.getvalue())
+        resp = client.get("/api/server-media-files/scan.tif/image")
+        assert resp.status_code == 200
+        assert resp.content_type == "image/png"
+        with Image.open(io.BytesIO(resp.data)) as shown:
+            assert shown.format == "PNG"
+            assert shown.size == (40, 30)
+
+    def test_a_browser_format_is_served_as_it_is(self, client, example_dir):
+        import io
+
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8), (1, 2, 3)).save(buf, format="PNG")
+        (example_dir / "a.png").write_bytes(buf.getvalue())
+        resp = client.get("/api/server-media-files/a.png/image")
+        assert resp.status_code == 200
+        assert resp.content_type == "image/png"
+        assert resp.data == buf.getvalue()

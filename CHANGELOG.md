@@ -22,6 +22,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Added
 
+- **A label from another dataset opens in the centre** (issue #5769). Clicking a label in the Labels panel whose
+  item is not in the open dataset (its tile outlined in blue, "not in the current dataset") did nothing. The centre
+  now shows that label's thumbnail, with a note saying the item isn't in the current dataset, and its Good and Bad
+  buttons work: the other button flips the label at once, and the label's own button, which removes it, asks for a
+  second press first, since an item outside the dataset can't be labeled again from there. Picking an item, `↓`,
+  or `↑` (back to the item you were on) leaves it.
 - **The detector table shows when a detector's kept label vectors age off** (issue #5764). On a server with a dataset
   age-off, the Dashboard's detector table gains an **Age-Off** column like the dataset table's: the date the label
   vectors a detector keeps on disk are deleted, **Never** for vectors kept before the server set an age-off, and
@@ -37,6 +43,12 @@ what is on `dev` but not yet on `main`; each release dates that section
   Manual** to label more by hand (Dashboard only under `autopilot_only`). Every run that reaches Done stops, so
   opening Train in Autopilot on a detector that is already trained lands on the stop too. A label can still be
   changed by picking its item from the **Labels** panel.
+
+- **Train shows the dataset's and the labelset's counts under the dataset name** (issue #5772). On both the Manual
+  and Autopilot tabs, the left panel now says how many items the dataset holds, how many labels the detector's
+  labelset holds across every dataset, and how many of those are from this dataset. That last count was
+  Autopilot's vote counter, which moves here from the top of the open Autopilot panel; the folded strip still
+  shows it.
 
 - **No domain-shift warning on Train** (issue #5770). Training a detector on a dataset unlike the one it learned
   from raised a warning there, `Tune it to check its calls on "Caltech-256 (S)".`, with a **Tune it** button, as
@@ -61,12 +73,24 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **A voted Good or Bad button is filled again** (issue #5769). Since the read-only detector work (#5578), the
+  centre's button for the answer already given lost its fill but kept a filled button's text colour, white on white
+  in the light theme, so an item you had voted on looked unvoted and its button looked blank.
 - **Smart and Stable count a retrain that finishes after the indicators refresh** (issue #5773). The indicators
   refresh every 2 seconds and each refresh records the vote just cast, with the detector its retrain produced. A
   retrain that took longer than that (a big labelset, or a detector carried over from another dataset, which
   trains on every dataset's labels) finished after the vote had been recorded without it, and was never counted.
   Retraining such a detector in Autopilot left both lights stuck short of green for hundreds of votes, with no
   Smart dot for any of them. A retrain that finishes late is now counted against its own vote.
+
+- **TIFF images show in the viewer** (issue #5771). An image in a format the browser cannot decode, such as TIFF,
+  imported and thumbnailed normally but showed in the main viewer as a tiny broken-image icon in the top-left
+  corner with the file's name beside it. The server now sends such an image to the browser as a lossless PNG of the
+  same pixels, so it fills the viewer like any other; the same goes for the Browse map's large cells, the bin
+  preview and the face views. 16-bit images are scaled to the display's range instead of showing up white, in the
+  viewer and in their thumbnails. An image that still cannot be shown now says so in the viewer rather than
+  printing its file name there. Folder and file imports now take `.tif` and `.tiff` files as images too, where
+  before they skipped them, and a TIFF can be a detector's example picture.
 
 ## 2026-12-08
 

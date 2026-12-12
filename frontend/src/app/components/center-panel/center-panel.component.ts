@@ -30,6 +30,7 @@ import { BlurToggleComponent } from './blur-toggle/blur-toggle.component';
 import { TextViewerComponent } from './text-viewer/text-viewer.component';
 import { DocumentViewerComponent } from './document-viewer/document-viewer.component';
 import { VoteHintId, VotingOverlayComponent } from './voting-overlay/voting-overlay.component';
+import { StrayLabel, StrayLabelComponent, StrayLabelVote } from './stray-label/stray-label.component';
 import { CopyDetailButtonComponent } from '../copy-detail-button/copy-detail-button.component';
 import { IconComponent } from '../icon/icon.component';
 import { prefersReducedMotion } from '../../utils/reduced-motion';
@@ -60,6 +61,7 @@ const OWN_VIEWER_TYPES: ReadonlySet<string> = new Set<CenterViewer>(['audio', 'i
     TextViewerComponent,
     DocumentViewerComponent,
     VotingOverlayComponent,
+    StrayLabelComponent,
     CopyDetailButtonComponent,
     IconComponent,
     SourcePhotoModalComponent,
@@ -86,6 +88,16 @@ export class CenterPanelComponent implements OnDestroy {
 
   readonly media = input<Media | null>(null);
   readonly disabled = input(false);
+
+  /**
+   * A stored label whose item is not in the loaded dataset, picked from the
+   * Good / Bad pile (#5769). While set, the pane shows it in place of
+   * {@link media} (which stays selected underneath, so dropping it returns
+   * there): its thumbnail, since there are no bytes to view, a line saying
+   * why, and a live vote row whose votes go to {@link strayLabelVoted}. Ahead
+   * of {@link exhausted}: picking a label is the user asking to see it.
+   */
+  readonly strayLabel = input<StrayLabel | null>(null);
 
   /**
    * The host has nothing left to show: every item its queue knows about is
@@ -180,6 +192,10 @@ export class CenterPanelComponent implements OnDestroy {
   /** "Keep labeling in Manual" on the Done stop (see {@link manualOffered}); the host switches tabs. */
   readonly manualRequested = output<void>();
 
+  /** A vote on the {@link strayLabel}: the host sends it to the labelset by element id. */
+  readonly strayLabelVoted = output<StrayLabelVote>();
+
+  readonly strayView = viewChild(StrayLabelComponent);
   readonly audioPlayer = viewChild(AudioPlayerComponent);
   readonly imageViewer = viewChild(ImageViewerComponent);
   readonly videoPlayer = viewChild(VideoPlayerComponent);
@@ -445,9 +461,10 @@ export class CenterPanelComponent implements OnDestroy {
     this.keyboard.action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((action) => {
       switch (action.type) {
         case 'vote':
-          if (this.media() && action.direction && !this.disabled() && !this.exhausted() && !this.readOnly()) {
-            this.castVote(action.direction);
-          }
+          if (!action.direction || this.disabled() || this.readOnly()) break;
+          // The stray label on screen takes the keys, as its buttons do.
+          if (this.strayLabel()) this.strayView()?.vote(action.direction);
+          else if (this.media() && !this.exhausted()) this.castVote(action.direction);
           break;
         case 'volume':
           this.adjustVolume(action.volumeDelta ?? 0);
