@@ -1485,6 +1485,22 @@ class TestMirrorFallback:
                 assert dl_core._host(mirror) != dl_core._host(canonical), mirror
                 assert urlparse(mirror).path.rsplit("/", 1)[-1] == name, mirror
 
+    def test_every_raw_github_download_has_a_mirror_off_github(self):
+        """Some networks block raw.githubusercontent.com (Enrico's labels failed
+        on all 6 attempts there), so a demo file served from it also needs a
+        copy on a host outside GitHub."""
+        from vtscore.datasets.downloader import core as dl_core
+
+        raw = [
+            v
+            for v in vars(dl_core).values()
+            if isinstance(v, str) and v.startswith("https://raw.githubusercontent.com/")
+        ]
+        assert dl_core.ENRICO_TOPICS_URL in raw and dl_core.AG_NEWS_URL in raw
+        for url in raw:
+            hosts = {dl_core._host(m) for m in dl_core._MIRRORS.get(url, ())}
+            assert hosts - {"raw.githubusercontent.com", "github.com"}, url
+
     def test_every_kth_action_has_its_own_mirror(self):
         """KTH's per-action URLs are built at call time, so the table must hold
         exactly the strings ``download_kth`` builds."""

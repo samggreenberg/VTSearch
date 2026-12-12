@@ -419,6 +419,15 @@ export class DetectorCardComponent {
     return formatTimestamp(timestamp);
   }
 
+  /** The Age-Off cell: when this detector's cached label vectors age off,
+   *  "Never" for a cache stamped while the server had no age-off, and "—"
+   *  while nothing is cached (the next Load embeds the labels). */
+  get ageOffLabel(): string {
+    const detector = this.detector();
+    if (!detector?.vectors_cached) return '—';
+    return detector.vectors_expires_at != null ? this.formatDate(detector.vectors_expires_at) : 'Never';
+  }
+
   /** The Type cell's icon, as the media-type registry serves it (the
    *  dashboard loads it), so every type gets one, not a hardcoded few (#5178). */
   get typeIcon(): string {

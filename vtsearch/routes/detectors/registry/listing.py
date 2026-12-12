@@ -85,6 +85,55 @@ def _fill_type_and_examples(entry: dict) -> None:
         logger.warning("Failed to persist %s for detector %s: %s", sorted(learned), entry["id"], exc)
 
 
+def _aged_off(info: object, now: float) -> bool:
+    """Whether one embedder's cache summary says its date has passed (the store's own test)."""
+    if not isinstance(info, dict):
+        return False
+    expires_at = info.get("expires_at")
+    return isinstance(expires_at, (int, float)) and not isinstance(expires_at, bool) and now > expires_at
+
+
+def _age_off_vector_cache(entry: dict, now: float) -> None:
+    """Delete *entry*'s aged-off label-vector caches, then set its two Age-Off fields.
+
+    The detector's sweep of ``GET /api/datasets/registry``, which unregisters
+    an expired dataset: here only the cached vectors age off, never the
+    detector, whose labels hold no vectors
+    (:mod:`vtscore.detectors.label_vector_cache`).  The registry entry's cache
+    summary says whether any embedder's date has passed, so a listing touches
+    the disk only for a detector that has one to delete.
+
+    ``vectors_cached`` is whether any label's vectors are kept, in any
+    embedder.  ``vectors_expires_at`` is when the cache of the detector's
+    ``embedder`` ages off, else the earliest date among its other caches;
+    ``None`` when that cache never ages off, and when nothing is cached.
+    """
+    from vtscore.detectors import label_vector_cache
+    from vtscore.detectors.registry import VECTOR_CACHE_KEY
+
+    summary = entry.get(VECTOR_CACHE_KEY)
+    if not isinstance(summary, dict):
+        summary = {}
+    if any(_aged_off(info, now) for info in summary.values()):
+        try:
+            label_vector_cache.delete_expired(entry["id"], now=now)
+            summary = label_vector_cache.cache_summary(entry["id"])
+        except Exception as exc:
+            # A listing must not fail over a cache it could not delete.  A read
+            # treats an aged-off cache as a miss and deletes it, so leaving it
+            # out here shows what a Load would find.
+            logger.warning("Failed to delete the aged-off vector cache of detector %s: %s", entry["id"], exc)
+            summary = {name: info for name, info in summary.items() if not _aged_off(info, now)}
+    cached = {name: info for name, info in summary.items() if isinstance(info, dict) and (info.get("entries") or 0) > 0}
+    entry["vectors_cached"] = bool(cached)
+    current = cached.get(entry.get("embedder") or "")
+    if current is not None:
+        entry["vectors_expires_at"] = current.get("expires_at")
+    else:
+        dates = [info["expires_at"] for info in cached.values() if info.get("expires_at") is not None]
+        entry["vectors_expires_at"] = min(dates) if dates else None
+
+
 #: The sharing binding's keys a listing may show: everything about the
 #: container, none of the binding's field values.
 _SHARING_STATE_KEYS = ("source_name", "remote_ref", "remote_owner", "last_synced", "integrity", "sync_error")
@@ -113,7 +162,9 @@ def list_registered_detectors():
     ``linked`` for a received read-only copy, ``forked``), ``sharing`` (the
     container it mirrors or owns, without the binding's field values),
     ``sharing_note`` (why that container is not in use here, when it is not)
-    and ``forked_from``.
+    and ``forked_from``.  A label-vector cache past its age-off is deleted
+    on the way out (the detector stays), and every entry carries
+    ``vectors_cached`` and ``vectors_expires_at``, the dashboard's Age-Off.
     """
     from vtscore.detectors.line_verdicts import verdict_summaries
     from vtscore.detectors.registry import get_loaded_detector_ids, list_detectors_for_user
@@ -134,6 +185,7 @@ def list_registered_detectors():
     loaded_ids = get_loaded_detector_ids()
     autofind_names = set(get_autofind_detectors())
     default_source = deployment_default_labelset_source()
+    now = time.time()
     for entry in entries:
         # Where the detector's labels sync to (#4913) - status only, never the
         # binding's field values, which the entry's ``labelset_source`` holds.
@@ -166,6 +218,7 @@ def list_registered_detectors():
             entry["embedder"] = ctx_emb or entry.get("embedder", "") or ""
         else:
             entry["embedder"] = entry.get("embedder", "") or ""
+        _age_off_vector_cache(entry, now)
         _fill_type_and_examples(entry)
         if entry["autofind"]:
             latest = verdict_summaries(_read_detector(_detector_path(entry.get("name", ""))), latest_only=True)

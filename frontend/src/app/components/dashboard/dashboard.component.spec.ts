@@ -1913,6 +1913,43 @@ describe('DashboardComponent', () => {
     });
   });
 
+  describe('the Age-Off columns (#5764)', () => {
+    /** Load settings with `dataset_max_age_days` set to `days` (or unset), then repaint. */
+    async function loadAgeOff(days: number | null): Promise<void> {
+      TestBed.inject(SettingsStateService).load();
+      TestBed.tick();
+      httpMock.expectOne('/api/settings').flush({ dataset_max_age_days: days });
+      await settleResource();
+      fixture.changeDetectorRef.markForCheck();
+      TestBed.tick();
+    }
+
+    const headers = (col: string) =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(`th[data-col="${col}"]`));
+
+    beforeEach(() => {
+      flushInitialRequests([{ id: 'd1', name: 'A', media_type: 'image' }], [{ id: 'm1', name: 'M', media_type: 'image' }]);
+    });
+
+    it('drops the detector column with the dataset one when the server sets no age-off', async () => {
+      await loadAgeOff(null);
+      expect(component.serverSetsAgeOff()).toBe(false);
+      expect(component.visibleDatasetColumns).not.toContain('expires_at');
+      expect(component.visibleDetectorColumns).not.toContain('vectors_expires_at');
+      expect(headers('vectors_expires_at')).toHaveLength(0);
+    });
+
+    it('shows the detector column after Created when the server ages datasets off', async () => {
+      await loadAgeOff(14);
+      expect(component.visibleDatasetColumns).toContain('expires_at');
+      const cols = component.visibleDetectorColumns;
+      expect(cols.indexOf('vectors_expires_at')).toBe(cols.indexOf('created_at') + 1);
+      const [th] = headers('vectors_expires_at');
+      expect(th.textContent).toContain('Age-Off');
+      expect(th.getAttribute('title')).toContain('the detector and its labels stay');
+    });
+  });
+
   describe('onLabel', () => {
     // Phase 2: onLabel just navigates to the URL-encoded pair; the
     // `activeContextGuard` owns the dataset/detector load and any

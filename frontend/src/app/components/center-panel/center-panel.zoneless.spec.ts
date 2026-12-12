@@ -1107,6 +1107,35 @@ describe('CenterPanelComponent', () => {
       expect(navigate).toHaveBeenCalledWith(['/dashboard']);
     });
 
+    /**
+     * Autopilot's stop at Done (#5774): the detector is trained, so the
+     * Dashboard is the primary way on, and Manual the way to label more.
+     */
+    it("leads with the Dashboard on Autopilot's Done stop, and offers Manual when asked", async () => {
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      fixture.componentRef.setInput('trainedStop', true);
+      exhaust();
+      const buttons = () =>
+        Array.from(fixture.nativeElement.querySelectorAll('.exhausted-pane button')) as HTMLButtonElement[];
+      expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Go to Dashboard']);
+      expect(buttons()[0].classList).toContain('btn--primary');
+
+      fixture.componentRef.setInput('manualOffered', true);
+      TestBed.tick();
+      expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Go to Dashboard', 'Keep labeling in Manual']);
+      const manual = vi.fn();
+      component.manualRequested.subscribe(manual);
+      buttons()[1].click();
+      await settleZoneless(fixture);
+      expect(manual).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
+
+      buttons()[0].click();
+      await settleZoneless(fixture);
+      expect(navigate).toHaveBeenCalledWith(['/dashboard']);
+    });
+
     it('keeps the way out to itself — the placeholder is not a dead end', () => {
       // Nothing selected is a "pick one" state, not a finished one: the grid
       // beside the pane is full of items, so an exit button there would compete

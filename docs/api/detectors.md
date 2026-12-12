@@ -313,6 +313,17 @@ are never listed.
 `sync_mode`, `sharing`, `sharing_note` and `forked_from` are the detector's
 sharing state: whether it is shared, received or forked, and its container
 (see [Detector sharing](#detector-sharing)).
+`vectors_cached` and `vectors_expires_at` describe the label vectors the
+detector keeps on disk, so a Load need not embed its labels again (the
+server's `dataset_max_age_days` ages them off; see
+[CLI.md](../CLI.md#web-server-modes)). `vectors_cached` is whether any
+label's vectors are kept, in any embedder. `vectors_expires_at` is when the
+cache of the detector's `embedder` ages off, else the earliest date among its
+other embedders' caches; it is `null` when that cache never ages off, and
+when nothing is cached. A cache past its date is deleted on the way out,
+as an expired dataset is unregistered by
+[`GET /api/datasets/registry`](datasets.md#list-registered-datasets). The
+detector and its labels stay.
 
 `name` is what the on-disk labelset file is looked up by; the file itself is
 `data/detectors/<slug-of-name>.json`. The head is trained on demand from the

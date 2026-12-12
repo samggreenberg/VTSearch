@@ -355,6 +355,34 @@ describe('DetectorCardComponent', () => {
     expect(component.formatDate(null)).toBe('-');
   });
 
+  describe('the Age-Off cell (#5764)', () => {
+    /** The text of the Age-Off cell, the one middle column shown: after the select and name cells. */
+    async function ageOffCell(detector: Record<string, unknown>): Promise<string | undefined> {
+      fixture.componentRef.setInput('detector', { ...mockDetector, ...detector });
+      fixture.componentRef.setInput('columnOrder', ['vectors_expires_at']);
+      await settleZoneless(fixture);
+      const cells = Array.from((fixture.nativeElement as HTMLElement).children).filter((el) => el.tagName === 'TD');
+      expect(cells).toHaveLength(4);
+      return cells[2].textContent?.trim();
+    }
+
+    it('shows the date the cached vectors age off', async () => {
+      const text = await ageOffCell({ vectors_cached: true, vectors_expires_at: 1800000000 });
+      expect(text).toBe(component.formatDate(1800000000));
+      expect(text).toMatch(/^\d{4}-\d{2}-\d{2}/);
+    });
+
+    it('shows "Never" for a cache stamped while the server had no age-off', async () => {
+      expect(await ageOffCell({ vectors_cached: true, vectors_expires_at: null })).toBe('Never');
+    });
+
+    it('shows "—" while nothing is cached, whatever the date says', async () => {
+      expect(await ageOffCell({ vectors_cached: false, vectors_expires_at: null })).toBe('—');
+      // An entry from before the listing set the fields has neither.
+      expect(await ageOffCell({})).toBe('—');
+    });
+  });
+
   it('should apply selected class via host binding', async () => {
     fixture.componentRef.setInput('selected', true);
     await settleZoneless(fixture);

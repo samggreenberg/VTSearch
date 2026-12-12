@@ -426,7 +426,9 @@ _REGISTRY: tuple[AdminOverride, ...] = (
         help=(
             "Stamp every dataset created by this server process with an "
             "expiry DAYS days after creation; expired datasets are aged off "
-            "from the registry. Applies to all users and overrides any "
+            "from the registry. Detectors' cached label vectors age off the "
+            "same way; the detectors themselves stay. Applies to all users "
+            "and overrides any "
             "persisted dataset_max_age_days in the settings file for the "
             "lifetime of the process; the value is not editable via the "
             "settings API. Must be a positive integer. Omit to use the "

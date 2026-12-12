@@ -3244,6 +3244,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "vectors_cached": {
+            "type": "boolean"
+          },
+          "vectors_expires_at": {
+            "nullable": true,
+            "type": "number"
           }
         },
         "required": [
@@ -12633,7 +12640,7 @@
     },
     "/api/detectors/registry": {
       "get": {
-        "description": "Detectors are user-shared like datasets: each entry is the creator's plus\nanyone the creator added to ``readers`` (or everyone via ``\"*\"``). The\nresponse also carries ``created_by``, ``readers``, and ``is_owner`` so the\ndashboard can render the access column and gate the security button.\nAn AutoFind detector also carries ``test_verdict``, the newest test\nverdict it keeps (#4526), for the AutoFind tab to show beside it; drafts\nleave it out, so the listing reads no detector file it does not need.\nEvery entry carries its sharing state: ``sync_mode`` (``local``,\n``linked`` for a received read-only copy, ``forked``), ``sharing`` (the\ncontainer it mirrors or owns, without the binding's field values),\n``sharing_note`` (why that container is not in use here, when it is not)\nand ``forked_from``.",
+        "description": "Detectors are user-shared like datasets: each entry is the creator's plus\nanyone the creator added to ``readers`` (or everyone via ``\"*\"``). The\nresponse also carries ``created_by``, ``readers``, and ``is_owner`` so the\ndashboard can render the access column and gate the security button.\nAn AutoFind detector also carries ``test_verdict``, the newest test\nverdict it keeps (#4526), for the AutoFind tab to show beside it; drafts\nleave it out, so the listing reads no detector file it does not need.\nEvery entry carries its sharing state: ``sync_mode`` (``local``,\n``linked`` for a received read-only copy, ``forked``), ``sharing`` (the\ncontainer it mirrors or owns, without the binding's field values),\n``sharing_note`` (why that container is not in use here, when it is not)\nand ``forked_from``.  A label-vector cache past its age-off is deleted\non the way out (the detector stays), and every entry carries\n``vectors_cached`` and ``vectors_expires_at``, the dashboard's Age-Off.",
         "operationId": "list_registered_detectors",
         "responses": {
           "200": {

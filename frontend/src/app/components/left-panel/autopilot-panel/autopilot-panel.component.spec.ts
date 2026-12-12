@@ -490,11 +490,11 @@ describe('AutopilotPanelComponent', () => {
       expect(step.stepNumber).toBe(6);
       expect(step.detail).toBe('All indicators green');
       expect(step.light!.color).toBe('green');
-      // The user may vote on, but nothing asks them to: no "keep labeling for
-      // more accuracy", which names no point at which to stop.
-      expect(step.intent).toContain('You can stop here');
-      expect(step.intent).toContain('more votes are optional');
-      expect(step.intent).not.toMatch(/keep labeling|keep improving|sharpen/i);
+      // Autopilot stops at Done (#5774), and says where to go: no "keep
+      // labeling for more accuracy", which names no point at which to stop.
+      expect(step.intent).toContain('Autopilot has stopped here');
+      expect(step.intent).toContain('switch to Manual');
+      expect(step.intent).not.toMatch(/keep labeling|keep improving|sharpen|optional/i);
 
       const el: HTMLElement = fixture.nativeElement;
       expect(el.querySelectorAll('.ap-step').length).toBe(6);
@@ -518,10 +518,12 @@ describe('AutopilotPanelComponent', () => {
       expect(step.detail).toBe('Detector trained');
       expect(step.light!.color).toBe('green');
       expect(step.light!.title).toContain('Done stays done');
-      expect(step.light!.title).toContain('More votes are optional');
-      expect(step.detailTitle).toContain('near the cutoff');
+      expect(step.light!.title).not.toMatch(/optional/i);
+      // Autopilot offers nothing past Done (#5774), so the step names no picks.
+      expect(step.detailTitle).toContain('Autopilot has stopped here');
+      expect(step.detailTitle).not.toContain('near the cutoff');
       expect(step.intent).not.toContain('All quality indicators');
-      expect(step.intent.match(/votes are optional/gi)).toHaveLength(1);
+      expect(step.intent.match(/Autopilot has stopped here/g)).toHaveLength(1);
       const el: HTMLElement = fixture.nativeElement;
       expect(el.querySelectorAll('.ap-step').length).toBe(6);
       expect(el.querySelectorAll('.ap-light').length).toBe(0);
@@ -545,7 +547,7 @@ describe('AutopilotPanelComponent', () => {
       expect(active().phase).toBe('done');
       expect(active().detail).toBe('Detector trained');
       expect(active().light!.color).toBe('green');
-      expect(active().detailTitle).toContain('do not cover yet');
+      expect(active().detailTitle).toContain('Done stays done');
 
       fixture.componentRef.setInput('labelingStatus', status('red', 'red', 'red'));
       await settleZoneless(fixture);
@@ -555,7 +557,8 @@ describe('AutopilotPanelComponent', () => {
       expect(fixture.nativeElement.querySelectorAll('.ap-light').length).toBe(0);
     });
 
-    it('says a spot check is running past Done, and why, without leaving Done', async () => {
+    it('stays on Done if a spot check starts past Done', async () => {
+      // The Train view starts none past Done (#5774); the panel holds Done whatever the phase.
       reachDone();
       await settleZoneless(fixture);
 
@@ -564,8 +567,14 @@ describe('AutopilotPanelComponent', () => {
       expect(component.state.phase).toBe('spot');
       expect(active().phase).toBe('done');
       expect(active().detail).toBe('Detector trained');
-      expect(active().light!.title).toContain('because your Good and Bad labels overlap');
-      expect(active().light!.title).not.toContain('off green');
+    });
+
+    it('names no Manual tab at Done under the Autopilot-only lock (#5774)', async () => {
+      settings.set({ ...settings(), autopilot_only: true });
+      reachDone();
+      await settleZoneless(fixture);
+      expect(active().intent).toContain('Autopilot has stopped here: export your results from the Dashboard.');
+      expect(active().intent).not.toContain('Manual');
     });
 
     it('shows Done in the collapsed rail', async () => {

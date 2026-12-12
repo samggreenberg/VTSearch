@@ -334,8 +334,8 @@ see `vtscore.state.detector_beta` ([state.md](state.md)).
 detector's label vectors on disk, so they can be read back instead of
 resolved from origins and embedded again. It is the one place vectors are
 written beside a detector, under the second exception to the "No Persisted
-Vectors or MLPs" rule in `CLAUDE.md`; the design is
-`docs/plans/detector-vector-cache.md`.
+Vectors or MLPs" rule in `CLAUDE.md`; why it is shaped as it is comes
+[below](#why-it-is-shaped-this-way).
 
 An entry is one labelset element (`stable_element_id`) in one concrete
 embedder, and holds up to three parts, each exactly as computed, dtype
@@ -422,6 +422,50 @@ vector width (`vtscore.embedding.binding.expected_dim_for_embedder`), or
 against its manifest. Each write, prune and delete stores
 `cache_summary(det_id)`, per embedder `{"expires_at", "entries"}`, on the
 registry entry.
+
+### Age-off in the app
+
+A read deletes an aged-off cache and misses. `GET /api/detectors/registry`
+also sweeps them, as `GET /api/datasets/registry` unregisters an expired
+dataset: the registry summary says whether any embedder's date has passed,
+so a listing calls `delete_expired` only for a detector that has one. Each
+listed detector carries `vectors_cached` and `vectors_expires_at` (its own
+embedder's date, else the earliest), which the Dashboard's detector
+**Age-Off** column shows, under the same `dataset_max_age_days` gate as the
+dataset column. A detector is then *cold* (nothing cached: a Load embeds),
+*warm* (vectors on disk, not in memory: a Load reads them) or *loaded*.
+
+### Why it is shaped this way
+
+A label the loaded datasets do not hold goes down the origin path: an
+importer fetch and one or two forward passes each (a patch label needs its
+training vector and its score-row stack, a structural label its local
+features). A few dozen of those, one after another, take minutes, and without
+a disk cache nothing survives an Unload or a restart, while Find, AutoFind,
+export and the CLI start cold on every run. A dataset never pays this, because
+its vectors live in its pickle.
+
+- **Age-off removes the vectors, never the detector.** A detector's labels are
+  the user's work and hold no vectors; datasets age off to limit how long
+  vectors sit on disk, and dropping the cache meets that goal. There is one
+  setting, the server's `dataset_max_age_days`, with no detector-specific
+  one, and a date is fixed when a cache starts: use does not renew it.
+- **Heads, thresholds and calibration stay in memory.** Training on a few
+  dozen cached vectors is quick, so persisting a head would gain little.
+- **Per embedder.** A detector that meets a dataset whose embedder of its type
+  differs re-embeds in that embedder (`maybe_start_label_reembed`, in
+  `embedder_sync.py`). Each embedder keeps its own cache, so switching back
+  costs nothing, and each ages off on its own date.
+- **Size.** The score-row stack dominates: a DINOv3 patch label is 197 rows of
+  768, about 300 KB at float16 or 600 KB at float32, so a 50-label patch
+  detector needs 15 to 30 MB; a 50-label SigLIP detector needs under 1 MB.
+- **Not done:** one store shared by every detector (two detectors that label
+  the same media each cache it; deduplicate only if disk use becomes a
+  problem); reading vectors out of an unloaded `trained_on` dataset's pickle
+  (unpickling a whole dataset costs more than embedding a few dozen labels);
+  and freshness checks beyond the width, which datasets do not make either.
+  Making the origin path itself faster is
+  [`scalability.md` § S11](../../../docs/plans/scalability.md#s11-cross-dataset-label-population--serial-io-on_labels).
 
 ---
 
