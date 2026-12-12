@@ -22,6 +22,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Added
 
+- **A label from another dataset opens in the centre** (issue #5769). Clicking a label in the Labels panel whose
+  item is not in the open dataset (its tile outlined in blue, "not in the current dataset") did nothing. The centre
+  now shows that label's thumbnail, with a note saying the item isn't in the current dataset, and its Good and Bad
+  buttons work: the other button flips the label at once, and the label's own button, which removes it, asks for a
+  second press first, since an item outside the dataset can't be labeled again from there. Picking an item, `↓`,
+  or `↑` (back to the item you were on) leaves it.
 - **The detector table shows when a detector's kept label vectors age off** (issue #5764). On a server with a dataset
   age-off, the Dashboard's detector table gains an **Age-Off** column like the dataset table's: the date the label
   vectors a detector keeps on disk are deleted, **Never** for vectors kept before the server set an age-off, and
@@ -54,6 +60,9 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **A voted Good or Bad button is filled again** (issue #5769). Since the read-only detector work (#5578), the
+  centre's button for the answer already given lost its fill but kept a filled button's text colour, white on white
+  in the light theme, so an item you had voted on looked unvoted and its button looked blank.
 - **Smart and Stable count a retrain that finishes after the indicators refresh** (issue #5773). The indicators
   refresh every 2 seconds and each refresh records the vote just cast, with the detector its retrain produced. A
   retrain that took longer than that (a big labelset, or a detector carried over from another dataset, which

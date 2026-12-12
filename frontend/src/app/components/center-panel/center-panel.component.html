@@ -1,10 +1,18 @@
 <div
   class="center-panel"
-  [class.empty]="!media() && !exhausted()"
+  [class.empty]="!strayLabel() && !media() && !exhausted()"
   [class.region-draw]="regionDrawActive"
   (mousedown)="onPanelMouseDown($event)"
 >
-  @if (exhausted()) {
+  @if (strayLabel(); as stray) {
+    <vt-stray-label
+      [label]="stray"
+      [disabled]="disabled()"
+      [readOnly]="readOnly()"
+      (voted)="strayLabelVoted.emit($event)"
+      (fork)="forkRequested.emit()"
+    />
+  } @else if (exhausted()) {
     <div class="exhausted-pane empty-state" role="status">
       <span class="empty-state__icon" aria-hidden="true"><vt-icon type="check" [size]="32"></vt-icon></span>
       <p class="exhausted-heading">{{ exhaustedHeading() }}</p>

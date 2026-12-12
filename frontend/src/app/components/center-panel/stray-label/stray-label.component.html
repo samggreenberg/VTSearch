@@ -1,0 +1,46 @@
+<div class="stray-pane" role="group" [attr.aria-label]="label().name + ' (not in the current dataset)'">
+  <div class="stray-thumb-frame">
+    @if (showThumbnail()) {
+      @if (label().isAudio) {
+        <span
+          class="stray-wave waveform-mask"
+          [style.-webkit-mask-image]="maskImage()"
+          [style.mask-image]="maskImage()"
+        ></span>
+      } @else {
+        <img
+          class="stray-thumb"
+          [src]="label().thumbnailUrl"
+          [alt]="label().name"
+          [vtBlur]="null"
+          [vtBlurFallback]="label().blurred"
+          (error)="onThumbnailError()"
+        />
+      }
+    } @else {
+      <span class="stray-icon" aria-hidden="true">{{ label().fallbackIcon }}</span>
+    }
+  </div>
+  <p class="stray-name" [title]="label().name">{{ label().name }}</p>
+  <p class="stray-note" role="note">
+    Showing only its thumbnail: this item isn't in the current dataset.
+  </p>
+</div>
+
+@if (removeArmed()) {
+  <div class="stray-confirm-hint" role="status" aria-live="polite">
+    This item isn't in the current dataset, so once its label is removed it can't be labeled again from here.
+    Press {{ removeKey() }} (or {{ removeButton() }}) again to remove it, or Esc to keep it.
+  </div>
+}
+
+<vt-voting-overlay
+  [isGood]="label().label === 'good'"
+  [isBad]="label().label === 'bad'"
+  [disabled]="disabled()"
+  [readOnly]="readOnly()"
+  [spinningVote]="null"
+  [hint]="null"
+  (voted)="vote($event)"
+  (fork)="fork.emit()"
+></vt-voting-overlay>
