@@ -37,6 +37,13 @@ what is on `dev` but not yet on `main`; each release dates that section
   Manual** to label more by hand (Dashboard only under `autopilot_only`). Every run that reaches Done stops, so
   opening Train in Autopilot on a detector that is already trained lands on the stop too. A label can still be
   changed by picking its item from the **Labels** panel.
+
+- **No domain-shift warning on Train** (issue #5770). Training a detector on a dataset unlike the one it learned
+  from raised a warning there, `Tune it to check its calls on "Caltech-256 (S)".`, with a **Tune it** button, as
+  though training on it were the wrong move. Labelling that dataset is the fix the warning asks for, so Train now
+  shows none, and opening Train takes down one already up for the same detector and dataset (from the Dashboard,
+  say). Everywhere else it warns as before.
+
 - **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and
   re-embedded every label the active dataset does not hold, and did it again after every Unload or restart; Find,
   AutoFind, export and the command-line autodetect did it on every run. The vectors are now kept on disk beside the

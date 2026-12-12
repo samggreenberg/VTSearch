@@ -91,6 +91,7 @@ _SHARED_CONFTEST_NAMES = (
     "add_group_markers",
     "print_summary_and_exit",
     "isolate_data_dir",
+    "unsign_test_commits",
     "make_crash_safe_scheduler",
     "set_worker_timeout_timer",
     "configure_pass_cache",
