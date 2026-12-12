@@ -157,6 +157,15 @@ export const STOP_CAP_VOTES = 200;
  */
 export const TYPICAL_DONE_VOTES = 50;
 
+/**
+ * The vote counter's tooltip (#5539). No step can say how many votes are left,
+ * since nobody knows how many a detector will need, so the counter says how
+ * many it tends to take, and the most Autopilot ever asks for. Shared by the
+ * Train header's "from this dataset" count (#5772) and Autopilot's folded strip.
+ */
+export const VOTE_COUNT_TITLE = `Your votes on this dataset. Most detectors are trained within ${TYPICAL_DONE_VOTES} votes, `
+  + `and Autopilot never asks for more than ${STOP_CAP_VOTES}.`;
+
 /** The phases before the first learned sort: no trained detector yet. */
 const OPENING_PHASES: readonly AutopilotPhase[] = ['good', 'bad', 'more'];
 

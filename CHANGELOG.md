@@ -22,6 +22,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Changed
 
+- **Train shows the dataset's and the labelset's counts under the dataset name** (issue #5772). On both the Manual
+  and Autopilot tabs, the left panel now says how many items the dataset holds, how many labels the detector's
+  labelset holds across every dataset, and how many of those are from this dataset. That last count was
+  Autopilot's vote counter, which moves here from the top of the open Autopilot panel; the folded strip still
+  shows it.
+
 - **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and
   re-embedded every label the active dataset does not hold, and did it again after every Unload or restart; Find,
   AutoFind, export and the command-line autodetect did it on every run. The vectors are now kept on disk beside the

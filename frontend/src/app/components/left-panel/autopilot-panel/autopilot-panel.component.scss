@@ -19,17 +19,7 @@
 .autopilot-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-
-// The vote counter (#5539): every vote so far on this dataset, left of the
-// toggle and lined up with the step rows' lights.
-.ap-vote-count {
-  padding-left: var(--space-md);
-  font-size: var(--font-xs);
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-  cursor: help;
+  justify-content: flex-end;
 }
 
 // `.collapse-toggle` (the ◀ / ▶) is shared: `scss/_components.scss`.
