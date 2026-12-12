@@ -20,6 +20,15 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Added
+
+- **A label from another dataset opens in the centre** (issue #5769). Clicking a label in the Labels panel whose
+  item is not in the open dataset (its tile outlined in blue, "not in the current dataset") did nothing. The centre
+  now shows that label's thumbnail, with a note saying the item isn't in the current dataset, and its Good and Bad
+  buttons work: the other button flips the label at once, and the label's own button, which removes it, asks for a
+  second press first, since an item outside the dataset can't be labeled again from there. Picking an item, `↓`,
+  or `↑` (back to the item you were on) leaves it.
+
 ### Changed
 
 - **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and
@@ -36,6 +45,12 @@ what is on `dev` but not yet on `main`; each release dates that section
   same embedder, so a detector scored on a new dataset skips most of its "Embedding labels…" step as long as the
   dataset it was trained on stays loaded. A dataset bound to a different embedder, even one of the same kind,
   still re-embeds.
+
+### Fixed
+
+- **A voted Good or Bad button is filled again** (issue #5769). Since the read-only detector work (#5578), the
+  centre's button for the answer already given lost its fill but kept a filled button's text colour, white on white
+  in the light theme, so an item you had voted on looked unvoted and its button looked blank.
 
 ## 2026-12-08
 

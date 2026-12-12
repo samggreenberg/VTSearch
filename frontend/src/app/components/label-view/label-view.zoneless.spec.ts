@@ -25,6 +25,9 @@ import { ToastService } from '../../services/toast.service';
 import { PairRecoveryService } from '../../services/pair-recovery.service';
 import { MediaPrefetchService } from '../../services/media-prefetch.service';
 import { KeyboardService } from '../../services/keyboard.service';
+import { LabelsetStateService } from '../../services/labelset-state.service';
+import { MediaTypeCapabilityService } from '../../services/media-type-capability.service';
+import type { DetectorLabelView } from '../../generated/api-client/models/detector-label-view';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import { settleResource, settleZoneless } from '../../testing/settle-resource';
 import { provideHttpTesting } from '../../testing/test-providers';
@@ -521,6 +524,110 @@ describe('LabelViewComponent', () => {
       TestBed.tick();
       expect(component.mediaState.selectedId()).toBe(1);
       expect(component.centreExhausted()).toBe(false);
+    });
+  });
+
+  describe('a label not in the dataset (#5769)', () => {
+    const label = (over: Partial<DetectorLabelView> = {}): DetectorLabelView => ({
+      id: 'e1',
+      cid: null,
+      filename: 'sunset.jpg',
+      name: 'sunset.jpg',
+      origin_name: 'sunset.jpg',
+      label: 'good',
+      md5: 'm',
+      media_type: 'image',
+      score: -1,
+      time: 1,
+      blurred: true,
+      ...over,
+    });
+
+    /** Answer every labelset read in flight with *labels*. */
+    function flushLabelset(...labels: DetectorLabelView[]): void {
+      httpMock.match((r) => r.url.includes('/labels-detail')).forEach((req) =>
+        req.flush({
+          good: labels.filter((l) => l.label === 'good'),
+          bad: labels.filter((l) => l.label === 'bad'),
+          media_type: 'image',
+        }),
+      );
+      TestBed.tick();
+    }
+
+    /** Detector `Det` holds *labels*, read as the Labels pile reads them. */
+    async function holding(...labels: DetectorLabelView[]): Promise<void> {
+      flushInitialRequests();
+      await settleResource();
+      component.trainableModelName.set('Det');
+      TestBed.inject(LabelsetStateService).setModel('Det');
+      TestBed.tick();
+      flushLabelset(...labels);
+    }
+
+    it('shows the label in the centre, drawn as its pile tile is', async () => {
+      await holding(label({ region_box: [0.1, 0.2, 0.5, 0.6] }));
+      // The spec's media-type registry is empty; images draw thumbnails in the app.
+      vi.spyOn(TestBed.inject(MediaTypeCapabilityService), 'usesThumbnails').mockReturnValue(true);
+      component.onStrayLabelSelect(label());
+
+      const stray = component.strayLabel();
+      expect(stray).toMatchObject({ id: 'e1', name: 'sunset.jpg', label: 'good', isAudio: false, blurred: true });
+      expect(stray!.thumbnailUrl).toContain('/api/detectors/Det/labels/e1/thumbnail');
+      expect(stray!.thumbnailUrl).toContain('region=0.1000,0.2000,0.5000,0.6000');
+      // A tick, not a settle: the thumbnail's blur state is a read left in flight.
+      TestBed.tick();
+      expect(fixture.nativeElement.querySelector('vt-center-panel vt-stray-label')?.textContent).toContain('sunset.jpg');
+    });
+
+    it('shows nothing of its own for a label whose item is in the dataset', async () => {
+      await holding(label({ cid: 2 }));
+      component.onStrayLabelSelect(label({ cid: 2 }));
+      expect(component.strayLabel()).toBeNull();
+    });
+
+    it('sends its votes to the labelset: a flip shows at once, a removal takes it off screen', async () => {
+      await holding(label());
+      component.onStrayLabelSelect(label());
+
+      component.onStrayLabelVoted({ id: 'e1', vote: 'bad' });
+      const flip = httpMock.expectOne((r) => r.url.includes('/labels/e1/vote'));
+      expect(flip.request.body).toEqual({ target: 'bad' });
+      expect(component.strayLabel()?.label).toBe('bad');
+      flip.flush({});
+      TestBed.tick();
+      flushLabelset(label({ label: 'bad' }));
+
+      component.onStrayLabelVoted({ id: 'e1', vote: 'bad' });
+      const removal = httpMock.expectOne((r) => r.url.includes('/labels/e1/vote'));
+      expect(removal.request.body).toEqual({ target: 'remove' });
+      expect(component.strayLabel()).toBeNull();
+    });
+
+    it('steps aside for a pick of an item, and ↑ returns to the item underneath', async () => {
+      await holding(label());
+      component.onMediaSelect(1);
+      TestBed.tick();
+      component.onStrayLabelSelect(label());
+      TestBed.tick();
+      expect(component.strayLabel()).not.toBeNull();
+
+      component.onNavigate('forward');
+      expect(component.strayLabel()).toBeNull();
+      expect(component.mediaState.selectedId()).toBe(1);
+
+      component.onStrayLabelSelect(label());
+      component.onMediaSelect(2);
+      expect(component.strayLabel()).toBeNull();
+    });
+
+    it('steps aside when something else moves the selection', async () => {
+      await holding(label());
+      component.onStrayLabelSelect(label());
+      TestBed.tick();
+      component.mediaState.selectMedia(2);
+      TestBed.tick();
+      expect(component.strayLabel()).toBeNull();
     });
   });
 

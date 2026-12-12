@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CenterPanelComponent } from './center-panel.component';
 import { EmbedderInfo, Media } from '../../models/api.models';
 import { RegionBox } from './image-viewer/image-viewer.component';
+import type { StrayLabelVote } from './stray-label/stray-label.component';
 import { ANIMATIONS_OFF_CLASS, ANIMATIONS_ON_CLASS } from '../../utils/reduced-motion';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import { settleZoneless } from '../../testing/settle-resource';
@@ -131,6 +132,50 @@ describe('CenterPanelComponent (zoneless keyboard canary)', () => {
     component.forkRequested.subscribe(() => forked++);
     (votingOverlay().querySelector('.fork-btn') as HTMLButtonElement).click();
     expect(forked).toBe(1);
+  });
+
+  // #5769: a stored label whose item is not in the dataset is shown in place
+  // of the item, ahead of the "nothing left" pane, and the vote keys go to it:
+  // a flip at once, a removal only on the second press.
+  it('routes the vote keys to a stray label, never to the item underneath', async () => {
+    const strayVotes: StrayLabelVote[] = [];
+    component.strayLabelVoted.subscribe((v) => strayVotes.push(v));
+    fixture.componentRef.setInput('exhausted', true);
+    fixture.componentRef.setInput('strayLabel', {
+      id: 'e1',
+      name: 'sunset.jpg',
+      label: 'good',
+      thumbnailUrl: '',
+      isAudio: false,
+      fallbackIcon: '\u25A1',
+      blurred: false,
+    });
+    await settleZoneless(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('vt-stray-label')?.textContent).toContain('sunset.jpg');
+    expect(el.querySelector('.exhausted-pane')).toBeNull();
+    expect(el.querySelector('vt-document-viewer')).toBeNull();
+    expect(el.querySelector('.metadata-tray')).toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    await settleZoneless(fixture);
+    expect(strayVotes).toEqual([{ id: 'e1', vote: 'bad' }]);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await settleZoneless(fixture);
+    expect(strayVotes).toHaveLength(1);
+    expect(el.querySelector('.stray-confirm-hint')).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await settleZoneless(fixture);
+    expect(strayVotes).toEqual([{ id: 'e1', vote: 'bad' }, { id: 'e1', vote: 'good' }]);
+    httpMock.expectNone('/api/medias/1/vote');
+
+    // Dropped, the pane goes back to what it showed before.
+    fixture.componentRef.setInput('exhausted', false);
+    fixture.componentRef.setInput('strayLabel', null);
+    await settleZoneless(fixture);
+    expect(el.querySelector('vt-stray-label')).toBeNull();
+    expect(el.querySelector('vt-document-viewer')).not.toBeNull();
   });
 
   it('shows the undo toast after a keyboard Cmd/Ctrl-Z, with no manual detectChanges', async () => {
