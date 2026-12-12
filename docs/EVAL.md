@@ -321,7 +321,7 @@ Metrics are still recorded at every trainable step in both modes — fidelity ch
 
 #### Stopping point and stopping cost (issue #3560)
 
-A study's headline number is its **final cost** — the metric at the last click of `CALIB_MAX_STEPS` (usually 150). Nobody in the app is asking that question. The app has *stopping rules*: when the Smart, Stable and Span indicators are all green (or, since #4878, when the labels line expects `STOP_LEVEL` of F-beta at the balance; or, since #4903, at `STOP_CAP` votes) the phase becomes `done` and the panel says *"All quality indicators are green. You can continue labeling or export your results."* (or quotes the F-beta it expects). The number a user leaves with is the metric **there**, at a click count they did not pick in advance. So every simulated-user study owes two more numbers:
+A study's headline number is its **final cost** — the metric at the last click of `CALIB_MAX_STEPS` (usually 150). Nobody in the app is asking that question. The app has *stopping rules*: when the Smart, Stable and Span indicators are all green (or, since #4878, when the labels line expects `STOP_LEVEL` of F-beta at the balance; or, since #4903, at `STOP_CAP` votes) the phase becomes `done` and the panel says *"All quality indicators are green. Autopilot has stopped here."* (or quotes the F-beta it expects), and since #5774 Autopilot serves nothing past it: labeling on takes a switch to Manual. The number a user leaves with is the metric **there**, at a click count they did not pick in advance. So every simulated-user study owes two more numbers:
 
 | | what it is | column it comes from |
 |---|---|---|
