@@ -369,20 +369,14 @@ def invalidate_progress_cache_from(media_id: int) -> None:
         )
 
         # Keep steps [0, truncate_at); discard the rest.
-        del cache.steps[truncate_at:]
+        _rewind_steps(cache, truncate_at)
 
-        # Restore the running ID sets to the surviving prefix's final state.
-        if cache.steps:
-            last = cache.steps[-1]
-            cache.good_ids = set(last["good_ids"])
-            cache.bad_ids = set(last["bad_ids"])
-        else:
+        if not cache.steps:
             # truncate_at == 0: media was present from the very first step - in
             # the base, or the first event - so the whole prefix is gone and the
             # replay starts again from the base.  No cached step remains to
             # source the Smart / Stable indicators from, so drop the stale
             # snapshot (parity with the old step-0 full-clear path).
-            cache.reset_to_base()
             cache.status_snapshot = None
 
         # Reset the stability prediction chain - it will restart from the
@@ -392,19 +386,67 @@ def invalidate_progress_cache_from(media_id: int) -> None:
         # Clear live models - some may have been trained with the old label.
         cache.live_models.clear()
 
-        # The Smart memo was computed over the discarded suffix's models.
-        cache.smart_memo = None
 
-        # Rewind the coverage-atlas overlay and replay the surviving labels
-        # rather than nulling the atlas (which would force a full hierarchical
-        # k-means rebuild on the next /api/labeling-status poll, starving the
-        # request pool at scale).  The structure is unchanged - only labels
-        # moved - so the atlas object identity survives the invalidate.
-        if cache.coverage_atlas is not None:
-            cache.coverage_atlas.reset_labeled()
-            for mid in cache.good_ids | cache.bad_ids:
-                if mid in cache.coverage_atlas.vector_to_leaf:
-                    cache.coverage_atlas.label(mid, good=mid in cache.good_ids)
+def _rewind_steps(cache: _ProgressCache, t: int) -> None:
+    """Drop *cache*'s steps from *t* on, so the next advance replays them.
+
+    The running label sets go back to the surviving prefix's last step, or to
+    the base when no step survives, and the Smart memo goes with the steps it
+    was computed over.  The coverage-atlas overlay is rewound and the surviving
+    labels replayed onto it, rather than the atlas being nulled, which would
+    force a full hierarchical k-means rebuild on the next
+    ``/api/labeling-status`` poll and starve the request pool at scale.  The
+    structure is unchanged - only labels moved - so the atlas object survives.
+
+    The Stable baseline (``prev_snapshot``) and the live models are the
+    caller's to keep or drop.  Must be called with ``_progress_lock`` held.
+    """
+    del cache.steps[t:]
+    if cache.steps:
+        last = cache.steps[-1]
+        cache.good_ids = set(last["good_ids"])
+        cache.bad_ids = set(last["bad_ids"])
+    else:
+        cache.reset_to_base()
+    cache.smart_memo = None
+    if cache.coverage_atlas is not None:
+        cache.coverage_atlas.reset_labeled()
+        for mid in cache.good_ids | cache.bad_ids:
+            if mid in cache.coverage_atlas.vector_to_leaf:
+                cache.coverage_atlas.label(mid, good=mid in cache.good_ids)
+
+
+def _reopen_step_for_late_model(cache: _ProgressCache, key: tuple[frozenset[int], frozenset[int]]) -> None:
+    """Rewind *cache* to the step a just-injected model belongs to, when that step was built without it (#5773).
+
+    A step looks its model up once, when the ``/api/labeling-status`` worker
+    builds it, and the worker builds a step as soon as its vote is in the
+    history: the 2 s poll does not wait for the learned sort that vote set off.
+    A sort that outlives the poll - a big labelset, or a detector carried over
+    from another dataset, which trains on every dataset's labels - therefore
+    landed after its step was already built without a model, and nothing looked
+    again.  Every step of such a session stayed empty, so Smart and Stable never
+    had a point and Autopilot never left Refine Boundary, while a slower hand
+    (whose poll eases off between votes) got its models.
+
+    Only the tail is reopened: the steps after the last one that carries a
+    model.  Every step there is modelless, so ``prev_snapshot`` is still the
+    baseline the first model in the replay is compared against, and the Stable
+    chain comes out as if the model had landed in time.  A modelless step
+    *before* the last model-bearing one stays a gap: replaying it would re-run
+    detectors already compared against each other without the baseline they
+    were compared against.  Sorts finish in the order they start, so a model
+    landing that late is one the next sort has already superseded.
+
+    Must be called with ``_progress_lock`` held.
+    """
+    steps = cache.steps
+    tail = next((t + 1 for t in range(len(steps) - 1, -1, -1) if steps[t]["model"] is not None), 0)
+    good, bad = key
+    for t in range(tail, len(steps)):
+        if frozenset(steps[t]["good_ids"]) == good and frozenset(steps[t]["bad_ids"]) == bad:
+            _rewind_steps(cache, t)
+            return
 
 
 def inject_live_model(
@@ -420,7 +462,10 @@ def inject_live_model(
 
     Called by the learned-sort route after each live training run.  The model
     is stored on the active pair's cache, keyed by its label set, so
-    ``_ensure_cache`` can look it up instead of retraining from scratch.
+    ``_ensure_cache`` can look it up instead of retraining from scratch.  When
+    the step for that label set was already built without a model (the sort
+    outlived the status poll), the cache is rewound to it so the next advance
+    gives it the model (#5773, :func:`_reopen_step_for_late_model`).
 
     *threshold* is the line the model was served with.  *smart_threshold* is
     deprecated and ignored: Smart reads each model's best F-beta over every cut
@@ -446,7 +491,9 @@ def inject_live_model(
             stacklevel=2,
         )
     with timed_lock(_progress_lock, "_progress_lock/inject_live_model"):
-        _active_cache().live_models[key] = (model, threshold, beta)
+        cache = _active_cache()
+        cache.live_models[key] = (model, threshold, beta)
+        _reopen_step_for_late_model(cache, key)
 
 
 def _active_context_atlas() -> Any:
