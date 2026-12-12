@@ -81,9 +81,8 @@ export interface StepDisplay {
   intent: string;
 }
 
-/** Copy for the completion modal, per terminal phase. */
 /** What the Done step says when every indicator is green and the pool converged. */
-const DONE_HELP = 'All quality indicators are green. You can continue labeling or export your results.';
+const DONE_HELP = 'All quality indicators are green.';
 
 /**
  * The Stable indicator went green on a plateau: the items still changing
@@ -93,7 +92,6 @@ const DONE_HELP = 'All quality indicators are green. You can continue labeling o
  */
 const PLATEAU_NOTE =
   'All quality indicators are green, but some items near the cutoff still change calls between retrains and that is no longer improving: the remaining ambiguity looks irreducible in this embedding.';
-const DONE_PLATEAU_HELP = `${PLATEAU_NOTE} You can continue labeling or export your results.`;
 
 /**
  * What the Done step says on a document dataset, which stops on the dry run
@@ -127,27 +125,27 @@ function doneByCap(st: AutopilotState): boolean {
 const CAP_NOTE = `You have cast ${STOP_CAP_VOTES} votes, as many as Autopilot asks for.`;
 
 /**
- * How the Done step's tooltip ends (#5499): the user can stop, and voting on
- * is allowed but not asked for. "Keep labeling for more accuracy" named no
- * point at which to stop.
+ * How the Done step's text ends (#5499, #5774): Autopilot stops at Done, and
+ * says where to go from there. "Keep labeling for more accuracy" named no
+ * point at which to stop. Manual is named only where there is one: the
+ * Autopilot-only lock has none.
  */
-const STOP_HERE = 'You can stop here and export your results; more votes are optional.';
+function stopHere(manual: boolean): string {
+  return manual
+    ? 'Autopilot has stopped here: export your results from the Dashboard, or switch to Manual to label more.'
+    : 'Autopilot has stopped here: export your results from the Dashboard.';
+}
 
 /**
  * What the Done step says once a run past Done has left the reading that said
  * Done (#4621): Done stands, so the step says the detector is trained rather
  * than quote a reading that no longer holds. Past Done the phase underneath
- * leaves ``done`` for ``hard`` or ``new`` when a vote moved a light off green,
- * and for ``spot`` while a check runs: mostly the one for labels that overlap.
+ * leaves ``done`` for ``hard`` or ``new`` when a vote (a label changed on an
+ * item picked from a list) moved a light off green. No check runs past Done
+ * since Autopilot stops there (#5774).
  */
-function keptNote(st: AutopilotState): string {
-  const why = st.phase !== 'spot'
-    ? 'A vote since then moved a quality indicator off green, as a vote can while the detector takes it in.'
-    : st.spotCheck === 'weak'
-      ? 'Autopilot is spot checking the line because your Good and Bad labels overlap.'
-      : 'Autopilot is spot checking the line.';
-  return `The detector is trained, and Done stays done. ${why}`;
-}
+const KEPT_NOTE = 'The detector is trained, and Done stays done. '
+  + 'A vote since then moved a quality indicator off green, as a vote can while the detector takes it in.';
 
 /**
  * The vote counter's tooltip (#5539). No step can say how many votes are left,
@@ -357,8 +355,10 @@ export class AutopilotPanelComponent implements OnInit {
    * No step follows Done (#5499). One did, Keep Improving, with a light that
    * showed the lowest of the three indicators: after a Done that the level or
    * the click cap said, with a light short of green, it could sit red for the
-   * rest of the session, and a step to be on implied work still owed. Voting
-   * on is allowed, but nothing on the panel asks for it.
+   * rest of the session, and a step to be on implied work still owed. Since
+   * #5774 Autopilot stops at Done: the Train view offers no next item, and
+   * labeling on is Manual's. A vote can still land past Done, changing the
+   * label on an item picked from a list.
    *
    * Not on a document dataset: its Done is the walk running dry, which no
    * later vote undoes, so its step list never bounces.
@@ -371,11 +371,16 @@ export class AutopilotPanelComponent implements OnInit {
 
   /**
    * Past Done, with the phase underneath gone from ``done`` (see
-   * {@link keptNote}): the Done step stays green and says the detector is
+   * {@link KEPT_NOTE}): the Done step stays green and says the detector is
    * trained instead of what said Done.
    */
   private get doneKept(): boolean {
     return this.pastDone && this.state.phase !== 'done';
+  }
+
+  /** How the Done step's text ends: see {@link stopHere}. */
+  private get stopNote(): string {
+    return stopHere(this.settingsState.settingsSignal()?.autopilot_only !== true);
   }
 
   get steps(): StepDisplay[] {
@@ -597,7 +602,7 @@ export class AutopilotPanelComponent implements OnInit {
             : 'Checking the line before Done. The step ends when the check finds where the balance peaks.',
         );
       case 'done':
-        if (this.doneKept) return light('green', `${keptNote(st)} More votes are optional.`);
+        if (this.doneKept) return light('green', KEPT_NOTE);
         if (st.dryRunStop) return light('green', dryRunNote(st.moreDryRun));
         if (doneByLevel(st)) return light('green', levelNote(st));
         return light('green', doneByCap(st) ? CAP_NOTE : 'All quality indicators are green.');
@@ -618,11 +623,14 @@ export class AutopilotPanelComponent implements OnInit {
       case 'new': return 'Explore a broad mix of items the system is less certain about, ensuring nothing important is missed.';
       case 'spot':
         return 'Vote on a few picks drawn at random from bands of the list. They measure where the line falls and teach the detector, and they count as ordinary votes.';
-      case 'done':
-        if (this.state.dryRunStop) return `${dryRunNote(this.state.moreDryRun)} You can continue labeling or export your results.`;
-        if (doneByLevel(this.state)) return `${levelNote(this.state)} You can continue labeling or export your results.`;
-        if (doneByCap(this.state)) return `${CAP_NOTE} You can continue labeling or export your results.`;
-        return this.state.stablePlateau ? DONE_PLATEAU_HELP : DONE_HELP;
+      case 'done': {
+        let why: string;
+        if (this.state.dryRunStop) why = dryRunNote(this.state.moreDryRun);
+        else if (doneByLevel(this.state)) why = levelNote(this.state);
+        else if (doneByCap(this.state)) why = CAP_NOTE;
+        else why = this.state.stablePlateau ? PLATEAU_NOTE : DONE_HELP;
+        return `${why} ${this.stopNote}`;
+      }
       default: return '';
     }
   }
@@ -651,13 +659,13 @@ export class AutopilotPanelComponent implements OnInit {
         return `Phase ${stepNumber}: Spot check the line. Random picks from bands of the list measure how much of it is right; `
           + 'Autopilot runs one before Done, and earlier while your Good and Bad labels still overlap.';
       case 'done':
-        if (this.doneKept) return `Done. ${keptNote(this.state)} ${STOP_HERE}`;
-        if (this.state.dryRunStop) return `Done. ${dryRunNote(this.state.moreDryRun)} ${STOP_HERE}`;
-        if (doneByLevel(this.state)) return `Done. ${levelNote(this.state)} The detector is trained. ${STOP_HERE}`;
-        if (doneByCap(this.state)) return `Done. ${CAP_NOTE} ${STOP_HERE}`;
+        if (this.doneKept) return `Done. ${KEPT_NOTE} ${this.stopNote}`;
+        if (this.state.dryRunStop) return `Done. ${dryRunNote(this.state.moreDryRun)} ${this.stopNote}`;
+        if (doneByLevel(this.state)) return `Done. ${levelNote(this.state)} The detector is trained. ${this.stopNote}`;
+        if (doneByCap(this.state)) return `Done. ${CAP_NOTE} ${this.stopNote}`;
         return this.state.stablePlateau
-          ? `Done. ${PLATEAU_NOTE} You can stop here and export your results: more votes are unlikely to change the result.`
-          : `Done. All quality indicators went green: the detector is trained. ${STOP_HERE}`;
+          ? `Done. ${PLATEAU_NOTE} More votes are unlikely to change the result. ${this.stopNote}`
+          : `Done. All quality indicators went green: the detector is trained. ${this.stopNote}`;
       default:
         return '';
     }
@@ -719,16 +727,8 @@ export class AutopilotPanelComponent implements OnInit {
             : doneByCap(this.state)
               ? `${CAP_NOTE} Ends when the check is done, and Done follows.`
               : 'Every indicator is green. Ends when the check is done, and Done follows.';
-      case 'done': {
-        if (!this.doneKept) return '';
-        // What Autopilot offers if the user votes on: the phase underneath decides it.
-        const offer = this.state.phase === 'hard'
-          ? '; if you vote on, Autopilot offers items near the cutoff'
-          : this.state.phase === 'new'
-            ? '; if you vote on, Autopilot offers items from parts of your collection your votes do not cover yet'
-            : '';
-        return `${keptNote(this.state)} More votes are optional${offer}.`;
-      }
+      case 'done':
+        return this.doneKept ? `${KEPT_NOTE} ${this.stopNote}` : '';
       default:
         return '';
     }

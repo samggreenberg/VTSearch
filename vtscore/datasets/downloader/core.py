@@ -352,6 +352,20 @@ def _hf(repo_path: str) -> str:
     return f"https://huggingface.co/datasets/{repo_path}"
 
 
+def _jsdelivr(repo: str, commit: str, path: str) -> str:
+    """jsDelivr's CDN copy of *path* in GitHub *repo* at *commit*.  It is served
+    from cdn.jsdelivr.net, so it works where raw.githubusercontent.com is down
+    or blocked.  Pinning the commit keeps the bytes fixed if the branch moves."""
+    return f"https://cdn.jsdelivr.net/gh/{repo}@{commit}/{path}"
+
+
+def _statically(repo: str, commit: str, path: str) -> str:
+    """Statically's CDN copy of *path* in GitHub *repo* at *commit*: a second,
+    independent CDN in front of GitHub.  It is slow on large files, so use it
+    only for small ones."""
+    return f"https://cdn.statically.io/gh/{repo}/{commit}/{path}"
+
+
 # Fallback sources for a canonical download URL, tried in order once it fails
 # (unreachable, a dead status, or an HTML page where the archive should be).
 # The canonical host always goes first: a mirror is only ever someone else's
@@ -362,7 +376,9 @@ def _hf(repo_path: str) -> str:
 # Wayback Machine, which is slow (5-15 MB/s) and itself often unavailable.
 # Every entry was checked on 2026-10-22: an HF copy by its LFS sha256 against
 # TFDS's recorded checksum or the canonical file's own; a Wayback copy by the
-# sha1 its capture index records against the canonical file's.
+# sha1 its capture index records against the canonical file's.  The GitHub CDN
+# copies (jsDelivr, Statically) were checked on 2026-12-03 by downloading each
+# and comparing its sha256 with the canonical file's.
 _MIRRORS: dict[str, tuple[str, ...]] = {
     # cs.stanford.edu refused every connection on 2026-10-22.  Five independent
     # HF re-uploads share these LFS sha256s (51c682d2… / 99da1a0d…), and the
@@ -396,6 +412,17 @@ _MIRRORS: dict[str, tuple[str, ...]] = {
     ),
     ROXFORD_GND_URL: (_wayback("20210624021917", ROXFORD_GND_URL),),
     ENRICO_SCREENSHOTS_URL: (_wayback("20240708033546", ENRICO_SCREENSHOTS_URL),),
+    # A user's network could not reach raw.githubusercontent.com on 2026-12-03.
+    # luileito/enrico's master is 2292f72e…; sha256 a3c7d74e…, the canonical's.
+    ENRICO_TOPICS_URL: (
+        _jsdelivr("luileito/enrico", "2292f72ef2604139a2a205e291e688270f132943", "design_topics.csv"),
+        _statically("luileito/enrico", "2292f72ef2604139a2a205e291e688270f132943", "design_topics.csv"),
+    ),
+    # Same host as Enrico's labels.  sha256 76a0a2d2…, the canonical's.  Statically
+    # is too slow to serve this 29 MB file, so it has no entry here.
+    AG_NEWS_URL: (
+        _jsdelivr("mhjabreel/CharCnn_Keras", "555590db4219b1243abb1918effd6a7425a2d75f", "data/ag_news_csv/train.csv"),
+    ),
     BBC_NEWS_URL: (_wayback("20260929074115", BBC_NEWS_URL),),
     REUTERS21578_URL: (
         _hf("ucirvine/reuters21578/resolve/main/data/reuters21578.tar.gz"),  # sha256 3bae43c9…

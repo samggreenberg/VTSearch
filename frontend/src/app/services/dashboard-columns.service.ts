@@ -18,6 +18,7 @@ export type DetectorColumn =
   | 'num_training'
   | 'last_trained_at'
   | 'created_at'
+  | 'vectors_expires_at'
   | 'created_by'
   | 'readers'
   | 'actions';
@@ -41,6 +42,7 @@ const DETECTOR_COLUMNS_DEFAULT: DetectorColumn[] = [
   'num_training',
   'last_trained_at',
   'created_at',
+  'vectors_expires_at',
   'created_by',
   'readers',
 ];
@@ -67,6 +69,11 @@ export const DETECTOR_COL_META: Record<string, ColMeta> = {
   num_training: { label: '# Training', title: 'Number of labeled training examples (click to sort)', sortable: true },
   last_trained_at: { label: 'Last Trained', title: 'When the detector was last trained (click to sort)', sortable: true },
   created_at: { label: 'Created', title: 'When the detector was created (click to sort)', sortable: true },
+  vectors_expires_at: {
+    label: 'Age-Off',
+    title: "When this detector's cached label vectors age off; the detector and its labels stay (click to sort)",
+    sortable: true,
+  },
   created_by: { label: 'Creator', title: 'User who created this detector (click to sort)', sortable: true },
   readers: { label: 'Readers', title: 'Users with access to this detector (click to sort)', sortable: true },
   // Header label intentionally blank: the inline icon buttons (Delete,

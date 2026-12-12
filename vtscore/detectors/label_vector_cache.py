@@ -43,7 +43,8 @@ the entry count) on the detector's registry entry, under
 :data:`~vtscore.detectors.registry.VECTOR_CACHE_KEY`, so a listing can show
 the cache without reading it.
 
-The design and the reasons are in ``docs/plans/detector-vector-cache.md``.
+The reasons for this shape are in ``vtscore/docs/packages/detectors.md``
+(*Label-vector cache*).
 """
 
 from __future__ import annotations

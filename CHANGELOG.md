@@ -20,7 +20,23 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Added
+
+- **The detector table shows when a detector's kept label vectors age off** (issue #5764). On a server with a dataset
+  age-off, the Dashboard's detector table gains an **Age-Off** column like the dataset table's: the date the label
+  vectors a detector keeps on disk are deleted, **Never** for vectors kept before the server set an age-off, and
+  **—** while none are kept. Listing the detectors now deletes vectors past their date, as listing the datasets
+  deletes an expired dataset; the detector and its labels stay, and its next Load embeds the labels again.
+
 ### Changed
+
+- **Autopilot stops at Done** (issue #5774). Reaching **Done!** used to change a step on the left panel and raise a
+  hint from Toasty that the next vote sent away, while Autopilot went on serving items, so a fast run of clicks
+  carried straight past it. Now the middle of the Train view says **Your detector is trained** in place of the next
+  item, the **Good** / **Bad** buttons and keys stop, and the way on is **Go to Dashboard**, or **Keep labeling in
+  Manual** to label more by hand (Dashboard only under `autopilot_only`). Every run that reaches Done stops, so
+  opening Train in Autopilot on a detector that is already trained lands on the stop too. A label can still be
+  changed by picking its item from the **Labels** panel.
 
 - **The domain-shift warning no longer sends you to Tune while you are training** (issue #5770). Picking a detector
   and a dataset unlike the one it learned from on **Train** raised the warning with a **Tune it** button and
@@ -42,6 +58,15 @@ what is on `dev` but not yet on `main`; each release dates that section
   same embedder, so a detector scored on a new dataset skips most of its "Embedding labels…" step as long as the
   dataset it was trained on stays loaded. A dataset bound to a different embedder, even one of the same kind,
   still re-embeds.
+
+### Fixed
+
+- **Smart and Stable count a retrain that finishes after the indicators refresh** (issue #5773). The indicators
+  refresh every 2 seconds and each refresh records the vote just cast, with the detector its retrain produced. A
+  retrain that took longer than that (a big labelset, or a detector carried over from another dataset, which
+  trains on every dataset's labels) finished after the vote had been recorded without it, and was never counted.
+  Retraining such a detector in Autopilot left both lights stuck short of green for hundreds of votes, with no
+  Smart dot for any of them. A retrain that finishes late is now counted against its own vote.
 
 ## 2026-12-08
 
@@ -79,6 +104,11 @@ what is on `dev` but not yet on `main`; each release dates that section
   window's **Dropped items** row still lists each one.
 
 ### Fixed
+
+- **Enrico and AG News load where GitHub's file server is blocked.** Both demos download a file from
+  raw.githubusercontent.com: Enrico's screen labels and AG News's articles. On a network that blocks or cannot reach
+  that host, they failed with "Couldn't reach raw.githubusercontent.com". They now switch to a copy on the jsDelivr
+  CDN, and Enrico's labels can also come from Statically. Each copy was checked against the original, byte for byte.
 
 - **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
   Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the
