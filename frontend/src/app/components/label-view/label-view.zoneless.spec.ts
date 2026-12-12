@@ -25,6 +25,7 @@ import { ToastService } from '../../services/toast.service';
 import { PairRecoveryService } from '../../services/pair-recovery.service';
 import { MediaPrefetchService } from '../../services/media-prefetch.service';
 import { KeyboardService } from '../../services/keyboard.service';
+import { SettingsStateService } from '../../services/settings-state.service';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import { settleResource, settleZoneless } from '../../testing/settle-resource';
 import { provideHttpTesting } from '../../testing/test-providers';
@@ -1012,6 +1013,150 @@ describe('LabelViewComponent', () => {
     await settleResource();
     expect(autopilot.state.phase).toBe('done');
     expect(httpMock.match((req) => req.url === '/api/precision-check/start')).toEqual([]);
+  });
+
+  /**
+   * #5774: Done used to be a step on the panel and a Toasty hint the next vote
+   * cleared, and Autopilot served the next item all the while, so a user
+   * clicking at speed voted on through it. Now the run stops there.
+   */
+  describe("Autopilot's stop at Done (#5774)", () => {
+    const medias = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, media_type: 'audio' }));
+    const labeled = { good: [1, 2, 3], bad: [4, 5, 6, 7], click_times: {}, learned_scores: {} };
+    const ranked = {
+      status: 'done',
+      results: medias.map((m, i) => ({ id: m.id, score: 1 - i / 10 })),
+      threshold: 0.5,
+      balance: wireBalance('checked', { doneCheckDue: false }),
+    };
+    const pane = () => fixture.nativeElement.querySelector('vt-center-panel .exhausted-pane') as HTMLElement | null;
+    const button = (text: string) =>
+      Array.from(pane()?.querySelectorAll('button') ?? []).find((b) => b.textContent!.includes(text)) as
+        | HTMLButtonElement
+        | undefined;
+
+    /** A running Autopilot past its opening, with every light green: Done. */
+    async function reachDone(): Promise<AutopilotStateService> {
+      flushInitialRequests(labeled, medias);
+      await settleResource();
+      const autopilot = TestBed.inject(AutopilotStateService);
+      autopilot.activate();
+      autopilot.checkPhaseTransition(3, 4, 10);
+      TestBed.tick();
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush(ranked));
+      await settleResource();
+      autopilot.updateFromLabelingStatus({ smart: { status: 'green' }, stable: { status: 'yellow' }, span: { status: 'green' } } as unknown as LabelingStatusResponse);
+      autopilot.updateFromLabelingStatus({ smart: { status: 'green' }, stable: { status: 'green' }, span: { status: 'green' } } as unknown as LabelingStatusResponse);
+      autopilot.checkPhaseTransition(3, 4, 10);
+      await settleResource();
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush(ranked));
+      await settleResource();
+      expect(autopilot.state.phase).toBe('done');
+      return autopilot;
+    }
+
+    it('says the detector is trained in place of a next item, and votes nothing', async () => {
+      await reachDone();
+      expect(component.autopilotDoneStop()).toBe(true);
+      expect(component.centreExhausted()).toBe(true);
+      expect(pane()!.querySelector('.exhausted-heading')!.textContent).toContain('Your detector is trained');
+      expect(component.exhaustedDetail()).toContain('switch to Manual');
+      // Nothing about undo: the stop is not a queue run dry.
+      expect(component.exhaustedDetail()).not.toContain('undo');
+      expect(button('Go to Dashboard')!.classList).toContain('btn--primary');
+      expect(button('Keep labeling in Manual')).toBeTruthy();
+
+      // The vote keys and buttons go inert, as on any "nothing left" pane.
+      const center = fixture.debugElement.query(By.directive(CenterPanelComponent))
+        .componentInstance as CenterPanelComponent;
+      const voted = vi.spyOn(center.mediaVoted, 'emit');
+      center.castVote('good');
+      expect(voted).not.toHaveBeenCalled();
+    });
+
+    it('holds when a vote past Done moves a light off green: Done stays done (#4621)', async () => {
+      const autopilot = await reachDone();
+      autopilot.updateFromLabelingStatus({ smart: { status: 'green' }, stable: { status: 'yellow' }, span: { status: 'green' } } as unknown as LabelingStatusResponse);
+      autopilot.checkPhaseTransition(4, 4, 10);
+      await settleResource();
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush(ranked));
+      await settleResource();
+      expect(autopilot.state.phase).toBe('hard');
+      expect(component.autopilotDoneStop()).toBe(true);
+      expect(pane()).toBeTruthy();
+    });
+
+    it('starts no spot check past Done, though the line says one is due', async () => {
+      const autopilot = await reachDone();
+      // A light off green puts the phase underneath back on Boundary, where a
+      // due check would otherwise start (#4496) and deal picks over the stop.
+      autopilot.updateFromLabelingStatus({ smart: { status: 'green' }, stable: { status: 'yellow' }, span: { status: 'green' } } as unknown as LabelingStatusResponse);
+      autopilot.checkPhaseTransition(4, 4, 10);
+      TestBed.tick();
+      expect(autopilot.state.phase).toBe('hard');
+      const due = wireBalance('unchecked', { checkDue: true, separation: 0.7 });
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush({ ...ranked, balance: due }));
+      await settleResource();
+      expect(autopilot.state.spotCheck).toBeNull();
+      expect(httpMock.match((req) => req.url === '/api/precision-check/start')).toEqual([]);
+      expect(pane()).toBeTruthy();
+    });
+
+    it('lets the user pick an item to change its label, then comes back', async () => {
+      await reachDone();
+      component.onMediaSelect(1);
+      TestBed.tick();
+      expect(pane()).toBeNull();
+      expect(component.voteHint()).toBeNull();
+
+      component.onMediaVoted({ id: 1, vote: 'bad' });
+      TestBed.tick();
+      expect(pane()).toBeTruthy();
+    });
+
+    it('keeps labeling in Manual: Autopilot ends, and the next item shows', async () => {
+      const autopilot = await reachDone();
+      button('Keep labeling in Manual')!.click();
+      await settleResource();
+
+      const left = fixture.debugElement.query(By.directive(LeftPanelComponent)).componentInstance as LeftPanelComponent;
+      expect(left.activeTab()).toBe('manual');
+      expect(autopilot.running).toBe(false);
+      expect(component.autopilotDoneStop()).toBe(false);
+      expect(pane()).toBeNull();
+      // The choice is remembered, as a click on the Manual tab's is.
+      const put = httpMock.match((req) => req.url === '/api/settings' && req.method === 'PUT');
+      expect(put.map((req) => req.request.body)).toContainEqual({ autopilot_enabled: false });
+    });
+
+    it('offers only the Dashboard under the Autopilot-only lock', async () => {
+      const settingsState = TestBed.inject(SettingsStateService);
+      await reachDone();
+      settingsState.update({}).subscribe();
+      httpMock
+        .expectOne((req) => req.url === '/api/settings' && req.method === 'PUT')
+        .flush({ volume: 0.8, ...PANELS_OPEN, autopilot_only: true });
+      await settleResource();
+
+      expect(component.manualOffered()).toBe(false);
+      expect(button('Keep labeling in Manual')).toBeUndefined();
+      expect(button('Go to Dashboard')).toBeTruthy();
+      expect(component.exhaustedDetail()).not.toContain('Manual');
+    });
+
+    it('does not stop a run short of Done', async () => {
+      flushInitialRequests(labeled, medias);
+      await settleResource();
+      const autopilot = TestBed.inject(AutopilotStateService);
+      autopilot.activate();
+      autopilot.checkPhaseTransition(3, 4, 10);
+      TestBed.tick();
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush(ranked));
+      await settleResource();
+      expect(autopilot.state.phase).toBe('hard');
+      expect(component.autopilotDoneStop()).toBe(false);
+      expect(pane()).toBeNull();
+    });
   });
 
   it('offers no check of its own on the Threshold control (only Autopilot runs one)', async () => {

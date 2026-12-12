@@ -70,22 +70,26 @@
     (resizeEnd)="onLeftResizeEnd($event)"
   ></div>
   <div class="panel-center">
-    <!-- One pane for all three ways of running out (#4028): Autopilot's terminal
-         phase, a fully-labeled dataset, and a fully-labeled sort window. The
-         Autopilot case used to render its own pane *instead of* the centre
-         panel, which also took the keyboard handler with it — and undo is the
-         way out of an exhausted queue, so it has to keep working here. -->
+    <!-- One pane for every way of running out (#4028): Autopilot's terminal
+         phase, a fully-labeled dataset, a fully-labeled sort window, and
+         Autopilot's stop at Done (#5774). The Autopilot case used to render
+         its own pane *instead of* the centre panel, which also took the
+         keyboard handler with it — and undo is the way out of an exhausted
+         queue, so it has to keep working here. -->
     <vt-center-panel
       [media]="mediaState.selectedMedia"
       [exhausted]="centreExhausted()"
       [exhaustedHeading]="exhaustedHeading()"
       [exhaustedDetail]="exhaustedDetail()"
+      [trainedStop]="autopilotDoneStop()"
+      [manualOffered]="manualOffered()"
       [advancePending]="advancePending()"
       [voteHint]="voteHint()"
       [readOnly]="readOnly()"
       (mediaVoted)="onMediaVoted($event)"
       (navigateRequested)="onNavigate($event)"
       (forkRequested)="onFork()"
+      (manualRequested)="onKeepLabelingManual()"
     />
   </div>
   <div

@@ -30,6 +30,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Changed
 
+- **Autopilot stops at Done** (issue #5774). Reaching **Done!** used to change a step on the left panel and raise a
+  hint from Toasty that the next vote sent away, while Autopilot went on serving items, so a fast run of clicks
+  carried straight past it. Now the middle of the Train view says **Your detector is trained** in place of the next
+  item, the **Good** / **Bad** buttons and keys stop, and the way on is **Go to Dashboard**, or **Keep labeling in
+  Manual** to label more by hand (Dashboard only under `autopilot_only`). Every run that reaches Done stops, so
+  opening Train in Autopilot on a detector that is already trained lands on the stop too. A label can still be
+  changed by picking its item from the **Labels** panel.
 - **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and
   re-embedded every label the active dataset does not hold, and did it again after every Unload or restart; Find,
   AutoFind, export and the command-line autodetect did it on every run. The vectors are now kept on disk beside the

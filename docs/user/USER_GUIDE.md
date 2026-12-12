@@ -1110,15 +1110,21 @@ are left, since nobody knows how many your detector will need, but most
 detectors are trained within 50, and Autopilot never asks for more than
 200. Hover the count for the same reminder.
 
-When the phases are done, Autopilot shows **Done!** and Toasty
-appears under the top bar's **Dashboard** button to say the detector is
-trained: click **Dashboard** to export it or run it over another dataset.
-You can keep voting (your next vote sends Toasty away), but you don't need
-to.
-Nothing happens on its own, and the hint only appears for the run that
-trained the detector - coming back later to refine it further will not
-raise it again. If you label every item before then, Toasty says so instead
-and points you back to the Dashboard. When you open the Train view on a
+When the phases are done, Autopilot shows **Done!** and stops. The
+middle of the screen says **Your detector is trained** where the next item
+would be, and the **Good** / **Bad** buttons and keys do nothing, so a fast
+run of clicks cannot carry you past it. Click **Go to Dashboard** to export
+the detector or run it over another dataset, or **Keep labeling in Manual**
+to go on labeling this dataset yourself (the same as clicking the **Manual**
+tab). Under the server's `autopilot_only` setting there is no Manual tab, so
+the Dashboard is the only way on. Toasty also appears under the top bar's
+**Dashboard** button to say the detector is trained.
+Nothing happens on its own. Toasty's hint only appears for the run that
+trained the detector, but the stop comes at every **Done!**: open the Train
+view in Autopilot on a detector that is already trained and you land on it
+again, so refining a finished detector is Manual's job. If you label every
+item before then, Toasty says so instead and points you back to the
+Dashboard. When you open the Train view on a
 detector with no labels yet, Toasty also stands over the **Good** / **Bad**
 buttons: asking for your first vote, then, through the run that trains the
 detector, saying in a few words what Autopilot is doing at each step, Spot
@@ -1127,13 +1133,14 @@ he also says how long that usually takes: most detectors are trained within
 50 votes, and Autopilot never asks for more than 200. See
 [Toasty's hints](#toastys-hints).
 
-Once **Done!** is reached it stays the current step, checked, for as
-long as you keep labeling: no step follows it. A new vote can knock an
-indicator off green for a while as the detector takes it in. If you vote
-on, Autopilot then offers borderline items or a broad mix until it
-recovers, but the panel does not drop back to Refine Boundary: the line
-under **Done!** reads **Detector trained**, where it otherwise says what
-reached Done.
+Once **Done!** is reached it stays the current step, checked, and
+Autopilot stays stopped until you switch to Manual or leave the Train
+view: no step follows it. You can still change a label: pick the item in
+the **Labels** panel (or press ↓ to walk back through your votes) and vote
+it again, and the stop comes back after. Such a vote can knock an
+indicator off green for a while as the detector takes it in, but the panel
+does not drop back to Refine Boundary: the line under **Done!** reads
+**Detector trained**, where it otherwise says what reached Done.
 
 ### Document collections stop on a dry run
 
@@ -1143,8 +1150,8 @@ After the initial goods and bads, **Find More Goods.** offers the
 detector's own best matches, re-ranked after every vote, with no
 target number of Goods. It ends when **16 of them in a row were not
 good**: the top of the ranking has run dry, and the documents the detector
-can find are likely found. That is **Done!**, with the same hand-off from
-Toasty. There is no Refine Boundary, Explore Diversity or Spot Check
+can find are likely found. That is **Done!**, with the same stop and the
+same hand-off from Toasty. There is no Refine Boundary, Explore Diversity or Spot Check
 phase.
 
 The phase's light counts that run (yellow from 8, green at 16), and a
