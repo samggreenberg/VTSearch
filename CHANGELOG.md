@@ -39,6 +39,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Smart and Stable count a retrain that finishes after the indicators refresh** (issue #5773). The indicators
+  refresh every 2 seconds and each refresh records the vote just cast, with the detector its retrain produced. A
+  retrain that took longer than that (a big labelset, or a detector carried over from another dataset, which
+  trains on every dataset's labels) finished after the vote had been recorded without it, and was never counted.
+  Retraining such a detector in Autopilot left both lights stuck short of green for hundreds of votes, with no
+  Smart dot for any of them. A retrain that finishes late is now counted against its own vote.
+
 - **TIFF images show in the viewer** (issue #5771). An image in a format the browser cannot decode, such as TIFF,
   imported and thumbnailed normally but showed in the main viewer as a tiny broken-image icon in the top-left
   corner with the file's name beside it. The server now sends such an image to the browser as a lossless PNG of the

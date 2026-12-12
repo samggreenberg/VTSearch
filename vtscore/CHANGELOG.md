@@ -3421,6 +3421,13 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Fixed
 
+- **A late learned-sort model reaches its step** (issue #5773). `labeling_progress.inject_live_model` now rewinds the
+  active pair's progress cache to the step its label set names when that step was already built without a model, so
+  the next advance gives it the model. Before, a step looked its model up once, when it was built, and a sort that
+  outlived the status poll left it modelless for good, so Smart and Stable had no points. Only the modelless steps
+  after the last model-bearing one are rewound, so the Stable baseline, and with it every stability entry, comes out
+  as if the model had landed in time.
+
 - **The `server_files` importer judges each text-manifest line on its own** (issue #5561). A line that names no
   existing file or folder is skipped instead of failing the import: before, a line too long to be a filename raised
   `OSError` and a non-UTF-8 byte raised `UnicodeDecodeError` out of `run` / `run_chunked`. Skipped lines go out in
