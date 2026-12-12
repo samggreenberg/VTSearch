@@ -61,6 +61,15 @@ what is on `dev` but not yet on `main`; each release dates that section
   Retraining such a detector in Autopilot left both lights stuck short of green for hundreds of votes, with no
   Smart dot for any of them. A retrain that finishes late is now counted against its own vote.
 
+- **TIFF images show in the viewer** (issue #5771). An image in a format the browser cannot decode, such as TIFF,
+  imported and thumbnailed normally but showed in the main viewer as a tiny broken-image icon in the top-left
+  corner with the file's name beside it. The server now sends such an image to the browser as a lossless PNG of the
+  same pixels, so it fills the viewer like any other; the same goes for the Browse map's large cells, the bin
+  preview and the face views. 16-bit images are scaled to the display's range instead of showing up white, in the
+  viewer and in their thumbnails. An image that still cannot be shown now says so in the viewer rather than
+  printing its file name there. Folder and file imports now take `.tif` and `.tiff` files as images too, where
+  before they skipped them, and a TIFF can be a detector's example picture.
+
 ## 2026-12-08
 
 ### Fixed

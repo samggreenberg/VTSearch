@@ -1,4 +1,4 @@
-"""Image media type - JPEG/PNG/GIF/BMP/WEBP files."""
+"""Image media type - JPEG/PNG/GIF/BMP/WEBP/TIFF files."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ _IMAGE_MIME_TYPES: dict[str, str] = {
     ".gif": "image/gif",
     ".webp": "image/webp",
     ".bmp": "image/bmp",
+    ".tif": "image/tiff",
+    ".tiff": "image/tiff",
 }
 
 
@@ -56,7 +58,10 @@ class ImageMediaType(MediaType):
 
     @property
     def file_extensions(self) -> list:
-        return ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.webp"]
+        # TIFF imports, embeds and thumbnails through Pillow like the rest; no
+        # browser draws one, so the full-size image route serves it as a PNG
+        # (``vtscore.media.image.display``, #5771).
+        return ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.webp", "*.tif", "*.tiff"]
 
     @property
     def folder_import_name(self) -> str:
