@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, OnDestroy, output, Signal, signal, untracked, viewChild } from '@angular/core';
 import { NgStyle } from '@angular/common';
+import { IconComponent } from '../../icon/icon.component';
 import { Media, PayloadVariant } from '../../../models/api.models';
 import { ActiveContextService } from '../../../services/active-context.service';
 import { ActiveDatasetService } from '../../../services/active-dataset.service';
@@ -109,7 +110,7 @@ const OFF_CANVAS_DRAW_EXCLUDED =
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-image-viewer',
   standalone: true,
-  imports: [NgStyle],
+  imports: [NgStyle, IconComponent],
   templateUrl: './image-viewer.component.html',
   styleUrl: './image-viewer.component.scss',
 })
@@ -329,6 +330,10 @@ export class ImageViewerComponent implements OnDestroy, LinkLead, LinkFollower {
   /** Whether the image on screen has loaded, is loading, or failed: what a
    *  {@link link} waits for before it lines a face up. */
   private readonly loadState = signal<'loading' | 'loaded' | 'failed'>('loading');
+  /** The image could not be shown (an error status, or bytes the browser cannot
+   *  decode): the pane says so in place of the broken-image glyph, beside which
+   *  a browser paints the `alt` text, here the file's name (#5771). */
+  readonly loadFailed = computed(() => this.loadState() === 'failed');
   /** Last seen following a lead, so leaving the link resets the view it left. */
   private wasFollowing = false;
 
@@ -539,6 +544,9 @@ export class ImageViewerComponent implements OnDestroy, LinkLead, LinkFollower {
   onImageError(): void {
     this.imageReady.set(true);
     this.loadState.set('failed');
+    // A broken image measures 0×0, which takes down the boxes the last image
+    // drew rather than leaving them over the message.
+    this.recomputeRenderedSize();
   }
 
   ngOnDestroy(): void {
