@@ -133,4 +133,5 @@ class TestToEightBit:
         result = make_image_thumbnail(_encode(Image.fromarray(samples), "TIFF"))
         assert result is not None
         pixel = _decode(result[0]).convert("L").getpixel((0, 0))
+        assert isinstance(pixel, int)
         assert abs(pixel - (20000 >> 8)) <= 2  # JPEG rounding
