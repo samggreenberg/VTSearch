@@ -868,6 +868,9 @@ refilled from disk instead of from origins.  The labelset passes read and write
 it for any context whose `label_cache_id` names a registered detector: a loaded
 one, and the throwaway contexts of Find, AutoFind, export and the CLI.  Trained heads are never written
 ([vtscore/docs/packages/detectors.md](../vtscore/docs/packages/detectors.md#label-vector-cache)).
+Age-off deletes only the cache, never the detector: a read deletes an aged-off
+cache, `GET /api/detectors/registry` sweeps them, and the Dashboard's detector
+table shows the date in its Age-Off column.
 
 The module-level names (`medias`, `good_votes`, etc.) are **proxy
 objects** (`_ProxyDict` / `_ProxyList`) that call

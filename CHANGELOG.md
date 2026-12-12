@@ -20,6 +20,14 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Added
+
+- **The detector table shows when a detector's kept label vectors age off** (issue #5764). On a server with a dataset
+  age-off, the Dashboard's detector table gains an **Age-Off** column like the dataset table's: the date the label
+  vectors a detector keeps on disk are deleted, **Never** for vectors kept before the server set an age-off, and
+  **—** while none are kept. Listing the detectors now deletes vectors past their date, as listing the datasets
+  deletes an expired dataset; the detector and its labels stay, and its next Load embeds the labels again.
+
 ### Changed
 
 - **Train shows the dataset's and the labelset's counts under the dataset name** (issue #5772). On both the Manual
@@ -42,6 +50,15 @@ what is on `dev` but not yet on `main`; each release dates that section
   same embedder, so a detector scored on a new dataset skips most of its "Embedding labels…" step as long as the
   dataset it was trained on stays loaded. A dataset bound to a different embedder, even one of the same kind,
   still re-embeds.
+
+### Fixed
+
+- **Smart and Stable count a retrain that finishes after the indicators refresh** (issue #5773). The indicators
+  refresh every 2 seconds and each refresh records the vote just cast, with the detector its retrain produced. A
+  retrain that took longer than that (a big labelset, or a detector carried over from another dataset, which
+  trains on every dataset's labels) finished after the vote had been recorded without it, and was never counted.
+  Retraining such a detector in Autopilot left both lights stuck short of green for hundreds of votes, with no
+  Smart dot for any of them. A retrain that finishes late is now counted against its own vote.
 
 ## 2026-12-08
 
