@@ -375,6 +375,15 @@ class DetectorRegistryEntrySchema(Schema):
     sharing = fields.Nested(DetectorSharingStateSchema, allow_none=True)
     sharing_note = fields.String(allow_none=True)
     forked_from = fields.Nested(DetectorForkedFromSchema, allow_none=True)
+    # The detector's label-vector cache (vtscore/detectors/label_vector_cache.py),
+    # the dashboard's Age-Off column.  Set by ``GET /api/detectors/registry``,
+    # which first deletes any cache past its age-off; the detector itself never
+    # ages off.  ``vectors_cached`` is whether any label's vectors are kept on
+    # disk; ``vectors_expires_at`` is when the cache of the detector's
+    # ``embedder`` ages off, else the earliest of its other caches' dates,
+    # ``null`` when that cache never ages off or nothing is cached.
+    vectors_cached = fields.Boolean()
+    vectors_expires_at = fields.Float(allow_none=True)
 
     class Meta:
         # Registry entries may carry extension keys (e.g. future per-row

@@ -5,9 +5,9 @@ click of a fixed budget (`CALIB_MAX_STEPS`, usually 150).  That number answers
 "how good is the detector after 150 clicks", which is a question nobody in the
 app is asking.  The app has stopping rules — the Smart / Stable / Span
 indicators, all three green — and when they fire it tells the user *"All quality
-indicators are green. You can continue labeling or export your results."*  The
-number a user actually leaves with is the cost **there**, at a click count they
-did not choose in advance.  Issue #3560.
+indicators are green. Autopilot has stopped here."*, and since #5774 serves
+nothing more.  The number a user actually leaves with is the cost **there**, at a
+click count they did not choose in advance.  Issue #3560.
 
 This module turns the `phase` column every run already emits into that pair:
 

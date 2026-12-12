@@ -28,9 +28,21 @@ what is on `dev` but not yet on `main`; each release dates that section
   buttons work: the other button flips the label at once, and the label's own button, which removes it, asks for a
   second press first, since an item outside the dataset can't be labeled again from there. Picking an item, `↓`,
   or `↑` (back to the item you were on) leaves it.
+- **The detector table shows when a detector's kept label vectors age off** (issue #5764). On a server with a dataset
+  age-off, the Dashboard's detector table gains an **Age-Off** column like the dataset table's: the date the label
+  vectors a detector keeps on disk are deleted, **Never** for vectors kept before the server set an age-off, and
+  **—** while none are kept. Listing the detectors now deletes vectors past their date, as listing the datasets
+  deletes an expired dataset; the detector and its labels stay, and its next Load embeds the labels again.
 
 ### Changed
 
+- **Autopilot stops at Done** (issue #5774). Reaching **Done!** used to change a step on the left panel and raise a
+  hint from Toasty that the next vote sent away, while Autopilot went on serving items, so a fast run of clicks
+  carried straight past it. Now the middle of the Train view says **Your detector is trained** in place of the next
+  item, the **Good** / **Bad** buttons and keys stop, and the way on is **Go to Dashboard**, or **Keep labeling in
+  Manual** to label more by hand (Dashboard only under `autopilot_only`). Every run that reaches Done stops, so
+  opening Train in Autopilot on a detector that is already trained lands on the stop too. A label can still be
+  changed by picking its item from the **Labels** panel.
 - **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and
   re-embedded every label the active dataset does not hold, and did it again after every Unload or restart; Find,
   AutoFind, export and the command-line autodetect did it on every run. The vectors are now kept on disk beside the
@@ -51,6 +63,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 - **A voted Good or Bad button is filled again** (issue #5769). Since the read-only detector work (#5578), the
   centre's button for the answer already given lost its fill but kept a filled button's text colour, white on white
   in the light theme, so an item you had voted on looked unvoted and its button looked blank.
+- **Smart and Stable count a retrain that finishes after the indicators refresh** (issue #5773). The indicators
+  refresh every 2 seconds and each refresh records the vote just cast, with the detector its retrain produced. A
+  retrain that took longer than that (a big labelset, or a detector carried over from another dataset, which
+  trains on every dataset's labels) finished after the vote had been recorded without it, and was never counted.
+  Retraining such a detector in Autopilot left both lights stuck short of green for hundreds of votes, with no
+  Smart dot for any of them. A retrain that finishes late is now counted against its own vote.
 
 ## 2026-12-08
 
@@ -88,6 +106,11 @@ what is on `dev` but not yet on `main`; each release dates that section
   window's **Dropped items** row still lists each one.
 
 ### Fixed
+
+- **Enrico and AG News load where GitHub's file server is blocked.** Both demos download a file from
+  raw.githubusercontent.com: Enrico's screen labels and AG News's articles. On a network that blocks or cannot reach
+  that host, they failed with "Couldn't reach raw.githubusercontent.com". They now switch to a copy on the jsDelivr
+  CDN, and Enrico's labels can also come from Statically. Each copy was checked against the original, byte for byte.
 
 - **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
   Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the

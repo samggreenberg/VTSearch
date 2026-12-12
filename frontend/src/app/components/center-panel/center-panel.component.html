@@ -17,12 +17,31 @@
       <span class="empty-state__icon" aria-hidden="true"><vt-icon type="check" [size]="32"></vt-icon></span>
       <p class="exhausted-heading">{{ exhaustedHeading() }}</p>
       <p class="exhausted-body">{{ exhaustedDetail() }}</p>
-      <button
-        type="button"
-        class="empty-state__action btn btn--secondary"
-        (click)="goToDashboard()"
-        title="Back to the Dashboard, where datasets and detectors are picked"
-      >Return to Dashboard</button>
+      <div class="exhausted-actions">
+        @if (trainedStop()) {
+          <button
+            type="button"
+            class="empty-state__action btn btn--primary"
+            (click)="goToDashboard()"
+            title="Go to the Dashboard to export this detector or run it over another dataset"
+          >Go to Dashboard</button>
+        } @else {
+          <button
+            type="button"
+            class="empty-state__action btn btn--secondary"
+            (click)="goToDashboard()"
+            title="Back to the Dashboard, where datasets and detectors are picked"
+          >Return to Dashboard</button>
+        }
+        @if (manualOffered()) {
+          <button
+            type="button"
+            class="empty-state__action btn btn--secondary"
+            (click)="manualRequested.emit()"
+            title="Switch to the Manual tab to keep labeling this dataset yourself"
+          >Keep labeling in Manual</button>
+        }
+      </div>
     </div>
 
     <!-- The vote row stays put so the panel does not reflow out from under the
