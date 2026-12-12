@@ -21,6 +21,12 @@ from tests_shared.data_dir import isolate_data_dir
 
 isolate_data_dir()
 
+# Commit unsigned in the repos tests make: a signer that hiccups otherwise fails
+# an unrelated test (see tests_shared/git_env.py).
+from tests_shared.git_env import unsign_test_commits
+
+unsign_test_commits()
+
 from pathlib import Path
 from unittest.mock import patch
 

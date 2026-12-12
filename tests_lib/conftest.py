@@ -55,6 +55,12 @@ from tests_shared.data_dir import isolate_data_dir  # noqa: E402
 
 isolate_data_dir()
 
+# Commit unsigned in the repos tests make: a signer that hiccups otherwise fails
+# an unrelated test (see tests_shared/git_env.py).
+from tests_shared.git_env import unsign_test_commits  # noqa: E402
+
+unsign_test_commits()
+
 from unittest.mock import patch  # noqa: E402
 
 import pytest  # noqa: E402

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 
 import type { FindTrainingDomainResponse } from '../generated/api-client/models/find-training-domain-response';
@@ -39,15 +39,18 @@ const NOTHING_TO_COMPARE = report({
 });
 
 describe('TrainingDomainAlertService (#4961)', () => {
-  let toast: { warning: ReturnType<typeof vi.fn> };
+  let toast: { warning: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
   let navigate: ReturnType<typeof vi.fn>;
   let url: string;
   let respond: () => Observable<FindTrainingDomainResponse>;
   let calls: number;
   let context: ActiveContextService;
+  let events: Subject<unknown>;
 
   function start(): TrainingDomainAlertService {
-    toast = { warning: vi.fn() };
+    let nextId = 0;
+    toast = { warning: vi.fn(() => ++nextId), dismiss: vi.fn() };
+    events = new Subject<unknown>();
     navigate = vi.fn(() => Promise.resolve(true));
     url = '/dashboard';
     calls = 0;
@@ -60,6 +63,7 @@ describe('TrainingDomainAlertService (#4961)', () => {
           provide: Router,
           useValue: {
             navigate,
+            events,
             get url() {
               return url;
             },
@@ -178,5 +182,68 @@ describe('TrainingDomainAlertService (#4961)', () => {
     const opts = toast.warning.mock.calls[0][0];
     expect(opts.action).toBeUndefined();
     expect(opts.detail).toBe('"Cats" learned mostly from "Photos". Check its calls on "Screenshots" here, on the Autopilot tab.');
+  });
+
+  describe('on Train (#5770)', () => {
+    /** The router finishing a navigation to *to*, after the guard has made its pair active. */
+    function arrive(to: string): void {
+      url = to;
+      events.next(new NavigationEnd(1, to, to));
+    }
+
+    it('says nothing: the labels being added there are the fix', () => {
+      respond = () => of(report());
+      start();
+      url = '/label/screens/cats';
+      context.setActivePair('screens', 'cats');
+      expect(calls).toBe(1);
+      expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    it('leaves the pair unanswered, so it is asked again when it becomes active elsewhere', () => {
+      respond = () => of(report());
+      start();
+      url = '/label/screens/cats';
+      context.setActivePair('screens', 'cats');
+      url = '/dashboard';
+      respond = () => of(report({ shifted: false }));
+      context.setActivePair('photos', 'cats');
+      respond = () => of(report());
+      context.setActivePair('screens', 'cats');
+      expect(calls).toBe(3);
+      expect(toast.warning).toHaveBeenCalledTimes(1);
+      expect(toast.warning.mock.calls[0][0].action.label).toBe('Tune it');
+    });
+
+    it('takes down the warning already up for the pair it opens on', () => {
+      respond = () => of(report());
+      start();
+      context.setActivePair('screens', 'cats');
+      const id = toast.warning.mock.results[0].value;
+      arrive('/label/screens/cats');
+      expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith(id);
+      // Gone for good: coming back to Train does not reach for it again.
+      arrive('/dashboard');
+      arrive('/label/screens/cats');
+      expect(toast.dismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves another pair's warning up", () => {
+      respond = () => of(report());
+      start();
+      context.setActivePair('screens', 'cats');
+      respond = () => of(report({ shifted: false }));
+      context.setActivePair('photos', 'cats');
+      arrive('/label/photos/cats');
+      expect(toast.dismiss).not.toHaveBeenCalled();
+    });
+
+    it('leaves the warning up when the user goes to Tune instead', () => {
+      respond = () => of(report());
+      start();
+      context.setActivePair('screens', 'cats');
+      arrive('/tune/screens/cats');
+      expect(toast.dismiss).not.toHaveBeenCalled();
+    });
   });
 });
