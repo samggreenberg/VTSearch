@@ -183,6 +183,32 @@ describe('ImageViewerComponent', () => {
     expect(component.imageReady()).toBe(true);
   });
 
+  // #5771: a picture the browser cannot decode (a TIFF, served raw) used to be
+  // left on screen as the broken-image glyph with its `alt` text, the file's
+  // name, beside it. The failed image is hidden and the pane says so instead.
+  it('replaces an image that fails to load with a message, not the broken image and its filename', async () => {
+    const hexName: Media = { ...mockMedia, filename: 'a7f3c9e2d41b' };
+    fixture.componentRef.setInput('media', hexName);
+    await settleZoneless(fixture);
+    const img: HTMLImageElement = fixture.nativeElement.querySelector('img');
+    expect(fixture.nativeElement.querySelector('.image-error')).toBeNull();
+
+    // Production channel: the `<img>`'s own error event, as the browser fires it.
+    img.dispatchEvent(new Event('error'));
+    await settleZoneless(fixture);
+
+    expect(img.classList.contains('image-failed')).toBe(true);
+    const message: HTMLElement | null = fixture.nativeElement.querySelector('.image-error');
+    expect(message?.textContent).toContain("This image can't be displayed.");
+    expect(fixture.nativeElement.textContent).not.toContain('a7f3c9e2d41b');
+
+    // The next item starts afresh: no message, the image is loading again.
+    fixture.componentRef.setInput('media', { ...mockMedia, id: 3, filename: 'next.png' });
+    await settleZoneless(fixture);
+    expect(fixture.nativeElement.querySelector('.image-error')).toBeNull();
+    expect(img.classList.contains('image-failed')).toBe(false);
+  });
+
   it('should render image element', () => {
     fixture.componentRef.setInput('media', mockMedia);
     TestBed.tick();
