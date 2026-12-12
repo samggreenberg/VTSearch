@@ -10,6 +10,7 @@ every browser format alone.
 from __future__ import annotations
 
 import io
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -135,3 +136,23 @@ class TestToEightBit:
         pixel = _decode(result[0]).convert("L").getpixel((0, 0))
         assert isinstance(pixel, int)
         assert abs(pixel - (20000 >> 8)) <= 2  # JPEG rounding
+
+
+class TestTiffIsAnImageFile:
+    """A folder of TIFFs imports as images (#5771): the media type claims the
+    extensions, and ingest reads their size and makes their thumbnail."""
+
+    @pytest.mark.parametrize("ext", [".tif", ".tiff", ".TIF"])
+    def test_the_image_type_claims_the_extension(self, ext):
+        from vtscore.media import get_by_extension
+
+        found = get_by_extension(ext)
+        assert found is not None
+        assert found.type_id == "image"
+
+    def test_ingest_reads_a_tiff(self):
+        from vtscore.media.image.media_type import ImageMediaType
+
+        data = ImageMediaType().load_media_data(Path("scan.tif"), _encode(_RED, "TIFF"))
+        assert (data["width"], data["height"]) == (64, 48)
+        assert data["thumbnail_bytes"]

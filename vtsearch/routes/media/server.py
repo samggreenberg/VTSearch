@@ -40,7 +40,7 @@ media_server_bp = Blueprint(
 )
 
 
-_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff"}
 _AUDIO_EXTS = {".wav", ".mp3", ".ogg", ".flac", ".m4a", ".aac"}
 _VIDEO_EXTS = {".mp4", ".webm", ".mov", ".avi", ".mkv"}
 
@@ -61,6 +61,8 @@ _IMAGE_MIMETYPES = {
     ".gif": "image/gif",
     ".webp": "image/webp",
     ".bmp": "image/bmp",
+    ".tif": "image/tiff",
+    ".tiff": "image/tiff",
 }
 
 
@@ -231,8 +233,12 @@ def server_media_file_image(filename: str):
 
     The thumbnail above is bounded for a row of tiles.  The Face compare layout
     (#5642) puts an example beside the face being voted on, to be compared part
-    by part, which needs every pixel the user uploaded.
+    by part, which needs every pixel the user uploaded.  A format no browser
+    draws (a TIFF) is served as a lossless PNG of the same pixels, as
+    ``/api/medias/<id>/image`` does (#5771).
     """
+    from vtscore.media.image.display import browser_display_bytes  # noqa: PLC0415
+
     media_dir = _get_server_media_dir()
     file_path = media_dir / filename
 
@@ -248,10 +254,17 @@ def server_media_file_image(filename: str):
     if _media_type_from_ext(suffix) != "image":
         abort(404, message=f"Not an image: {suffix}")
 
+    data = file_path.read_bytes()
+    mimetype = _IMAGE_MIMETYPES.get(suffix, "image/jpeg")
+    download_name = file_path.name
+    stand_in = browser_display_bytes(data)
+    if stand_in is not None:
+        data, mimetype = stand_in
+        download_name = f"{file_path.stem}.png"
     return send_file(
-        io.BytesIO(file_path.read_bytes()),
-        mimetype=_IMAGE_MIMETYPES.get(suffix, "image/jpeg"),
-        download_name=file_path.name,
+        io.BytesIO(data),
+        mimetype=mimetype,
+        download_name=download_name,
     )
 
 

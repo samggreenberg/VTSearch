@@ -19,6 +19,10 @@ instead, since every commit on `dev` is effectively a new app release.)
   image (`I;16*`, `I`) to 8-bit `L` instead of letting `convert` clip it; `make_image_thumbnail` now applies it,
   so a 16-bit image's thumbnail is no longer white.
 
+- **The image media type claims TIFF** (issue #5771). `ImageMediaType.file_extensions` adds `*.tif` and `*.tiff`, so
+  folder imports, `get_by_extension` and the converters' source scans take TIFF files as images, and
+  `media_response` serves them as `image/tiff`.
+
 ### Changed
 
 - **Labelset passes read and write the detector label-vector cache** (issue #5763).

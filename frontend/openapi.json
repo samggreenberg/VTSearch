@@ -17934,7 +17934,7 @@
     },
     "/api/server-media-files/{filename}/image": {
       "get": {
-        "description": "The thumbnail above is bounded for a row of tiles.  The Face compare layout\n(#5642) puts an example beside the face being voted on, to be compared part\nby part, which needs every pixel the user uploaded.",
+        "description": "The thumbnail above is bounded for a row of tiles.  The Face compare layout\n(#5642) puts an example beside the face being voted on, to be compared part\nby part, which needs every pixel the user uploaded.  A format no browser\ndraws (a TIFF) is served as a lossless PNG of the same pixels, as\n``/api/medias/<id>/image`` does (#5771).",
         "operationId": "server_media_file_image",
         "responses": {
           "400": {

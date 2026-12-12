@@ -52,7 +52,8 @@ what is on `dev` but not yet on `main`; each release dates that section
   same pixels, so it fills the viewer like any other; the same goes for the Browse map's large cells, the bin
   preview and the face views. 16-bit images are scaled to the display's range instead of showing up white, in the
   viewer and in their thumbnails. An image that still cannot be shown now says so in the viewer rather than
-  printing its file name there.
+  printing its file name there. Folder and file imports now take `.tif` and `.tiff` files as images too, where
+  before they skipped them, and a TIFF can be a detector's example picture.
 
 ## 2026-12-08
 
