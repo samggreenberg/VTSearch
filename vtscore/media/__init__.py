@@ -110,7 +110,7 @@ def get_by_extension(ext: str) -> "MediaType | None":
     for mt in _registry.values():
         for pattern in mt.file_extensions:
             # pattern looks like "*.wav" - extract the extension part
-            if ext == pattern.lstrip("*"):
+            if ext == pattern.lstrip("*").lower():
                 return mt
     return None
 
