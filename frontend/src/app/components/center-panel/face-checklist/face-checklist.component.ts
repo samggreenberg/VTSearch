@@ -31,7 +31,7 @@ interface ShownView {
 }
 
 /**
- * What to compare, most telling first (#5643; `docs/plans/face-vote-helper.md`).
+ * What to compare, most telling first (#5643; `docs/FRONTEND.md`, "Face compare layout").
  *
  * The order is the research's, not the face's: Towler et al. found ears and
  * facial marks the features whose similarity best predicted an examiner's

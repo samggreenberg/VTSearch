@@ -17,7 +17,7 @@ import { Signal, computed, signal } from '@angular/core';
  * eye-to-mouth distances the same length. That takes a resize and a shift of
  * one image against the other, and nothing else: no warp, no stretch along one
  * axis, the aspect ratio kept. Both standards the design follows
- * (`docs/plans/face-vote-helper.md`) allow that much and no more, and the two
+ * (`docs/FRONTEND.md`, "Face compare layout") allow that much and no more, and the two
  * faces stay in their own panes.
  *
  * The candidate's viewer **leads**: its zoom and pan are the shared view, kept
