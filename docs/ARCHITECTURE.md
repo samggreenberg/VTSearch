@@ -173,7 +173,8 @@ VTSearch/
 │   ├── projection/         VTSBrowse canvas backend: UMAP layout, binning, tiles, signposts
 │   ├── concurrency/        Async jobs, load gates, memory budget, progress, SSE channels
 │   │                       (events.py), stall diagnostics, the port lock (single_instance.py)
-│   ├── state/              DatasetContext / DetectorContext and their registries (core.py),
+│   ├── state/              DatasetContext / DetectorContext and their registries (core.py
+│   │                       re-exports the context system; see State submodule organisation),
 │   │                       votes and click times, current user, coverage wiring
 │   ├── timing/             Per-step weights that pace each progress bar
 │   ├── plugins/            PluginBase, PluginField, PluginRegistry; inventory.py (--list-plugins);
