@@ -316,7 +316,7 @@ class FaceEvenOut(TypedDict, total=False):
 
 
 # Every standardization on but the manual "Both in greyscale"
-# (``docs/plans/face-vote-helper.md``, open decisions). The frontend's
+# (``docs/FRONTEND.md``, "Face compare layout"). The frontend's
 # ``EVEN_OUT_DEFAULTS`` (``face-even-out/even-out.ts``) mirrors it.
 FACE_EVEN_OUT_DEFAULTS: FaceEvenOut = {
     "exposure": True,

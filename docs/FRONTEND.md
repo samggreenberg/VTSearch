@@ -391,6 +391,187 @@ boxes).
   `SiblingLoadService`, as Collapse to photos offers it. Nothing else in the
   view needs the sibling.
 
+### Face compare layout (`components/center-panel/face-*`)
+
+On a Face dataset with a detector active, the centre panel, in Train and Tune
+alike, shows the face being voted on (the **candidate**) beside a
+**reference** face of the person being looked for, plus a checklist of what to
+compare between the two (#5642). It is a voting aid only. Nothing in it
+changes a vote, training or scoring, and nothing it does to a picture reaches
+the embedder. What the user sees is in the
+[user guide](user/USER_GUIDE.md#faces-find-a-person-in-a-set-of-photos).
+
+**Where it switches on.** `CenterPanelComponent.compareOn` is
+`compareOffered` (a `face` item in the image viewer, with an active detector)
+and the per-user `face_compare` setting (the **Compare** toggle, on by
+default). While it holds, the stage is a three-column grid
+(`.media-stage--compare`): `vt-face-reference` on the left, the candidate's
+`vt-image-viewer` in the middle and `vt-face-checklist` down the right. The
+reference's host is `display: contents`, so its viewer and its bar are cells
+of the panel's grid. The two faces therefore share a row, and so a height,
+however their bars wrap. The candidate's cell clips the vote swipe.
+
+| Piece | Owns |
+|---|---|
+| `CenterPanelComponent` | The layout and its Compare and Wider toggles; the `ViewLink`; the candidate's even-out measure and tone map; whether the pair is shown grey; the `r` key and the held `o` key (`KeyboardService`'s `reference` and `originals` actions) |
+| `vt-face-reference`, root `FaceReferenceService` | Which reference is shown: the set, its order for this candidate, the step, the pin, Wider; the reference's own measure and tone map |
+| `vt-face-checklist` | The five rows and their zoom buttons, the fitness notice, the "Even out the photos" checkboxes |
+| `image-viewer/face-link.ts` | Face space, and the `ViewLink` that registers the two viewers and links their zoom |
+| `face-checklist/face-regions.ts` | Where a part of a face is in face space: the rows' rectangles, the skin patches, `landmarkTurn` |
+| `face-even-out/even-out.ts`, root `FaceEvenOutService` | Evening out: the pixel arithmetic (pure), then the choices, the held-originals flag and the measure cache |
+
+**The reference set.** `FaceReferenceService.pool` is the Good pile
+(`VoteStateService.goodVotes`) once there is one, and the active detector's
+labeled example pictures before that. An unlabeled seed is never a reference.
+
+- **Order.** The pile is sorted best `Face Quality` first (`orderByQuality`,
+  read off each face's `custom_metadata`, which the service asks
+  `MediaMetadataCacheService` for). Hard views fall last under the same key.
+  With **Reference turned the same way** ticked, `orderByView` then brings
+  the faces turned like the candidate to the front, in bands of `VIEW_STEP`
+  (#5670). The turn is read from the five landmarks by `landmarkTurn`.
+- **Stepping.** Each new candidate starts on the first reference, or on the
+  pinned one. **Next** (or `r`) steps through the rest without moving the
+  candidate. The step is stored by key, not position, so a re-rank as
+  qualities arrive does not jump it. The candidate is never its own
+  reference.
+- **Kept in memory only.** The pin (one per `<dataset>::<detector>`) and the
+  Wider choice last for the page's lifetime and are never written to the
+  detector or the settings. A pin lapses with what it named: a face voted off
+  the pile, or an example taken off the detector.
+- **An example picture is a file, not an item.** The viewer gets a stand-in
+  `Media` (id -1) and the picture through `srcOverride`
+  (`/api/server-media-files/<f>/image`). Its hard-view verdict is asked once
+  a page (`GET /api/server-media-files/<f>/face-hard-view`); a face of the
+  dataset carries `face_hard_view` on its metadata.
+
+**Registration and linked zoom** (`face-link.ts`, #5647). Each face brings a
+coordinate space with it, **face space**. Its origin is the eye midpoint, one
+unit is the distance from there to the mouth midpoint, and its axes are the
+image's own. The converter levels every crop (`align="roll"`), so any two
+faces' axes agree. A `FaceView` is the face-space point at the pane's centre
+plus the pixels one unit is drawn at. The same view on two panes therefore
+puts both faces' eyes and mouths in the same places. That takes a resize and a
+shift of one image, never a warp, and the aspect ratio is kept.
+
+- **Lead and follower.** The centre panel makes one `ViewLink` and hands it to
+  both viewers. The candidate's viewer **leads** (`linkAs` defaults to
+  `lead`): its zoom and pan are the shared view, kept on its own image as
+  always. The reference's viewer **follows** (`linkAs="follow"`). It draws
+  itself from the lead's view at its own scale (`paneViewOf`), and hands every
+  gesture to the lead as a `FaceView` (`applyTransform` calls
+  `showFaceView`). It then shows whatever the lead settled on, since the
+  follower's image has no zoom or pan range of its own. Rotation stays per
+  pane.
+- **When they are linked.** Only while both viewers have a face anchor: five
+  usable `face_landmarks` (served on `POST /api/medias/batch`), the clean
+  payload, which the points were measured on, and no `fitBox`. Otherwise each
+  viewer is on its own. A follower holds still until both images are laid out,
+  and resets its view when it leaves the link.
+
+**The checklist** (#5643). `FACE_CHECKS` holds five rows in diagnostic order:
+marks, ears, nose, eyes and brows, then mouth, chin and outline. They are
+worded from the FISWG feature list, and ordered by which features' similarity
+best predicted the right answer ([Towler, White & Kemp
+2017](https://pubmed.ncbi.nlm.nih.gov/28045276/); [Towler et al.
+2021](https://gwern.net/doc/psychology/vision/2021-towler.pdf)). Under them is
+a line on what not to weigh. The checklist is a prompt, not a form: nothing is
+ticked off or recorded.
+
+- **Zooming to a part.** While the panes are linked (`ViewLink.faces`), a row
+  is a button. `sharedViews` gives the face-space rectangles that hold the
+  part on both faces: one per ear for Ears, minus the far ear of a turned
+  head. Pressing the row asks the lead to `showFaceRect`. A repeat steps to
+  the next view, then back out to the whole face (`homeView`). A row whose
+  part is less than half on either image is greyed. While the panes are not
+  linked, the rows are plain text.
+- **The fitness notice** says when either face is a hard view
+  (`face_hard_view`, `HARD_VIEW_QUALITY`, #5372). It offers no way past the
+  vote, which is Good or Bad.
+
+**Wider** (#5645). The toggle is offered once the Image dataset the faces were
+cut from is loaded (`SourcePhotoService.photosLoaded`), unless the candidate's
+`GET /api/medias/<id>/source` answers 409. It shows each face from its parent
+photo, read from that dataset through `datasetId`, framed on its `source_box`
+scaled by `WIDER_SCALE` through the viewer's `fitBox`. The viewer's zoom cap
+grows with the framing, so a small face can be looked at as closely as its
+crop. `widerView` turns a lookup into what a pane shows: the crop, nothing
+while the lookup is out, or the photo. An example picture has no photo and
+stays as it is. The photos are not levelled, since the converter keeps no roll
+angle, so the landmarks do not land on them and the panes are not linked
+under Wider.
+
+**Evening out** (#5674, #5675). Each pane is drawn through one SVG
+`feComponentTransfer` filter (a `ToneMap`: a gamma curve per channel), then
+through `grayscale(1)` when the pair is grey. The viewer puts this filter on
+the image's layer (`.image-tone`), not on the `<img>`, whose own `filter` is
+its blur alone: a filter list that holds a `url()` does not interpolate, so a
+shared one would make the blur jump rather than fade. Nothing is re-encoded,
+and the overlays are untouched.
+
+- **Measured on the face's skin.** `FaceEvenOutService.measured` draws a
+  picture from its own URL onto a small canvas. Every picture is same-origin,
+  so its pixels can be read. `measurePixels` then reads small patches on the
+  forehead, the nose bridge and each visible cheek (`skinPatches`, placed
+  from the landmarks, or from `TYPICAL_LANDMARKS` for a face without them).
+  The background, hair, eyes and lips never count. Whether a picture is
+  greyscale is read from all of it. Measures are kept in a small
+  most-recently-used cache, and a failed read is not kept.
+- **A face is always measured on its crop**, Wider or not. The map is
+  global, so what the crop says applies unchanged to the photo it was cut
+  from.
+- **Each face moves toward fixed targets**, the median face's
+  (`EXPOSURE_TARGET`, `CONTRAST_TARGET`, `TYPICAL_SKIN`), with every gain
+  capped. Neither face moves toward the other, so each pane's map is a
+  function of its own pixels alone (`toneMap`). The one thing the panes share
+  is the greyscale rule (`greyPair`), which greys both or neither.
+- **The choices** are the per-user `face_even_out` setting: one checkbox each
+  under "Even out the photos", `turn_matched` (the reference order above)
+  included. All start ticked but **Both in greyscale**: each is global and on
+  FISWG's list, and few users would tick a box they had not seen work.
+  `FaceEvenOutService.choices` holds a click as pending until the settings PUT
+  echoes it, as `PanelHideStateService` does. `EVEN_OUT_DEFAULTS` mirrors
+  `FACE_EVEN_OUT_DEFAULTS` in `vtsearch/settings/models.py`, and a stored set
+  that lacks a key reads that key at its default. Holding `o`
+  (`ORIGINALS_KEY`) shows both pictures as taken.
+
+**What it never does.** These limits come from the facial-comparison
+standards the layout was designed against: FISWG's [feature
+list](https://fiswg.org/FISWG_Morph_Analysis_Feature_List_v2.0_20180911.pdf)
+and its [image processing
+guide](https://fiswg.org/fiswg_imag_procssng_tchnqs_for_fac_img_comparison_v1.0_20220617.pdf),
+the [OSAC comparison
+guide](https://www.nist.gov/document/osac-2022-s-0007-standards-guide-facial-comparison-overview-osac-proposed-registry)
+(OSAC 2022-S-0007) and the [ENFSI
+manual](https://www.mvr.bg/upload/19089/enfsi-bpm-di-01.pdf)
+(ENFSI-BPM-DI-01). The comments in `face-link.ts`,
+`face-checklist.component.ts` and `even-out.ts` cite the clauses. Crossing one
+is a decision for the owner, not an implementation detail.
+
+- **No overlay, blink or wipe.** Each face stays in its own pane. ENFSI cites
+  studies in which overlays lowered matching accuracy.
+- **No numbers about a face.** No distances, ratios or angles are shown:
+  photo-anthropometry is the method the standards rule out. `landmarkTurn`
+  and the part rectangles only order the references and frame a view.
+- **Only shape-preserving geometry.** A resize and a shift to register, and
+  quarter turns by hand (`[` and `]`). No stretch, no warp onto landmarks and
+  no frontalizing.
+- **Only global tone changes.** One curve per channel over the whole picture.
+  No local equalization, dodging or relighting. No sharpening, denoising,
+  deblurring, super-resolution or face restoration, which add or invent
+  detail.
+- **Nothing undone that would need what the picture lacks.** A close phone
+  camera's enlarged nose and compression blocking are left as taken: undoing
+  either needs depth or invented detail (ENFSI 5.3.1, Appendix B).
+- **Greyscale both or neither.** A colour face beside a grey one makes people
+  more likely to call a match ([Bobak, Mileva & Hancock
+  2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6646495/)).
+- **The originals one key away.** The stored bytes are never touched.
+
+The arithmetic modules (`face-link.ts`, `face-regions.ts`, `even-out.ts`) are
+pure and have their own specs; `center-panel.face-compare.spec.ts` covers the
+layout. The work still owed is in `docs/plans/face-vote-helper.md`.
+
 ### Shared chrome
 
 `AppComponent`'s header, `context-pulldown` (the dataset and detector

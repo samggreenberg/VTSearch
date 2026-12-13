@@ -8,7 +8,7 @@ import { FaceLandmarks, FaceRect, FaceShape, faceAnchor } from '../image-viewer/
  * placed from the face's five landmarks and from the proportions of a head.
  * A rectangle only frames a view: nothing here is measured against the other
  * face or shown as a number, which the standards the design follows forbid
- * (`docs/plans/face-vote-helper.md`). The rectangles are generous, since five
+ * (`docs/FRONTEND.md`, "Face compare layout"). The rectangles are generous, since five
  * points say roughly where an ear is, not exactly, and a view a little wide
  * still holds the part.
  */
