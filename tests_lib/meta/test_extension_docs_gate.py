@@ -103,11 +103,18 @@ class TestRepoIsClean:
             lines = path.read_text(encoding="utf-8").splitlines()
             assert gate._section_lines(lines, heading) is not None, f"{doc}: no § {heading}"
 
-    def test_both_doc_sets_are_covered(self):
-        """Neither tier may drop out of the config wholesale."""
+    def test_library_doc_set_is_covered(self):
+        """The library guides own the member tables, so they must stay checked."""
         docs = {doc for doc, _, _ in gate.SECTIONS}
-        assert any(d.startswith("docs/EXTENDING-") for d in docs)
         assert any(d.startswith("vtscore/docs/extending/") for d in docs)
+
+    def test_app_doc_set_is_still_policed(self):
+        """The app guides hold no member tables, but invariant 2 still scans them.
+
+        Dropping them from ``DOC_GLOBS`` would let a contract table grow back
+        in an app guide without anything checking its member names.
+        """
+        assert "docs/EXTENDING-*.md" in gate.DOC_GLOBS
 
 
 class TestMemberExtraction:
@@ -246,10 +253,16 @@ class TestHistoricalDrift:
         assert "`_embed_text_impl(text)`" in text
 
     def test_patch_forward_hook_name(self):
-        """`EXTENDING-media.md` named a hook nothing calls."""
-        text = (REPO_ROOT / "docs" / "EXTENDING-media.md").read_text()
-        assert "`_patch_forward(image)" not in text
-        assert "_patch_forward_impl" in text
+        """`EXTENDING-media.md` named a hook nothing calls.
+
+        The embedder tables now live only in the library guide, so that is
+        where the real hook name must appear.
+        """
+        app = (REPO_ROOT / "docs" / "EXTENDING-media.md").read_text()
+        assert "`_patch_forward(image)" not in app
+        lib = (REPO_ROOT / "vtscore" / "docs" / "extending" / "embedders.md").read_text()
+        assert "`_patch_forward(image)" not in lib
+        assert "_patch_forward_impl" in lib
 
     def test_exporter_base_class_name(self):
         """The library index still named the pre-rename alias as the base class.

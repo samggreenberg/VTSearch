@@ -1,11 +1,12 @@
 """Check that the extension guides describe members that actually exist.
 
 The two extension doc sets — ``docs/EXTENDING-*.md`` (app tier) and
-``vtscore/docs/extending/`` (library tier) — both spell out the contract for
-the same plugin ABCs, in their own words. Independent prose over one shared
-class is exactly the thing that rots: each set can drift from the code, and
-from the other, without anything failing. Issue #3442 found three live
-instances at once, each half of a contradicting pair:
+``vtscore/docs/extending/`` (library tier) — both describe the same plugin
+ABCs. The member tables now live only in the library guides, and the app
+guides link to them, but prose about a class rots whichever set it is in: it
+can drift from the code without anything failing. When both sets kept their
+own tables, issue #3442 found three live instances at once, each half of a
+contradicting pair:
 
 * ``embedders.md`` told authors to override ``embed_text``; the real hook is
   ``_embed_text_impl`` (the public method L2-normalizes, so an override there
@@ -59,14 +60,12 @@ PACKAGES = ("vtscore", "vtsearch")
 #: need only exist on one of them.
 SECTIONS: list[tuple[str, str, tuple[str, ...]]] = [
     # --- app tier -------------------------------------------------------
-    # No ``MediaType`` entry here: the member tables live only in the library
-    # guide (``media-types.md``, registered below); ``EXTENDING-media.md`` links
-    # to them rather than restating them (#5263).
-    ("docs/EXTENDING-media.md", "MediaEmbedder abstract interface reference", ("MediaEmbedder",)),
-    ("docs/EXTENDING-media.md", "Embedder capability flags", ("MediaEmbedder",)),
-    ("docs/EXTENDING-media.md", "MediaClipper abstract interface reference", ("MediaClipper",)),
-    ("docs/EXTENDING-media.md", "MediaConverter abstract interface reference", ("MediaConverter",)),
-    ("docs/EXTENDING-media.md", "MediaSource abstract interface reference", ("MediaSource",)),
+    # No ``docs/EXTENDING-*.md`` entries: every plugin ABC's member tables live
+    # only in the library guides registered below, and the app guides link to
+    # them rather than restating them (#5263 for MediaType; #5787 for the
+    # embedder, clipper, converter and media-source tables). A contract heading
+    # added back to an app guide still fails invariant 2 until registered here.
+    #
     # Not an ABC contract: this section spells out how ``dirty_keys`` on
     # ``UserSyncState`` arbitrates between a local write and an upstream pull.
     # It moved with the rest of the settings sync engine's internals to
@@ -105,9 +104,6 @@ DOC_GLOBS = ("docs/EXTENDING-*.md", "vtscore/docs/extending/*.md")
 #: family's vocabulary can never excuse a typo in another's.
 IGNORE: dict[tuple[str, str], frozenset[str]] = {
     # Parameter-dict keys tabulated alongside the `parameters` member.
-    ("docs/EXTENDING-media.md", "MediaClipper abstract interface reference"): frozenset(
-        {"key", "label", "type", "default", "min", "max", "step"}
-    ),
     ("vtscore/docs/extending/clippers.md", "The contract"): frozenset(
         {"key", "label", "type", "default", "min", "max", "step"}
     ),
