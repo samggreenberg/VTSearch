@@ -25,16 +25,19 @@ different readers:
 **Which side owns what.** A mechanism implemented in `vtscore` (field
 normalization and template variables, entry-point packaging, the
 `MediaType` thumbnail hooks, `FetchedItem`) is stated canonically in the
-library guide; the app guide summarises it and links there. App-tier
-wiring (routes, the SPA's forms and pickers, settings sync, auth) lives
-only here. Each side keeps its own contract table per ABC.
+library guide; the app guide summarises it and links there. That includes
+the member tables of the media ABCs (`MediaType`, `MediaEmbedder`,
+`MediaClipper`, `MediaConverter`, `MediaSource`): they live only in the
+library guides, and [EXTENDING-media.md](EXTENDING-media.md) links to them.
+App-tier wiring (routes, the SPA's forms and pickers, settings sync, auth)
+lives only here.
 
-Where the two overlap, they describe one class, so they can contradict
-each other. `scripts/gates/check-extension-docs.py` (a `./run-tests.sh` gate)
-holds them to the code: every member either set names in a contract table
-must exist, and neither may present a public wrapper as the override point
-when the class defines an `_impl` hook behind it. When you change a plugin
-ABC, update both sides and let the gate confirm it.
+`scripts/gates/check-extension-docs.py` (a `./run-tests.sh` gate) holds
+the contract tables to the code: every member a registered contract
+section names must exist, and no table may present a public wrapper as
+the override point when the class defines an `_impl` hook behind it.
+When you change a plugin ABC, update every table that names the member
+and let the gate confirm it.
 
 ## Extension guides
 
