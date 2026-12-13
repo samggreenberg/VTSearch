@@ -326,7 +326,7 @@
             <input id="setting-autopilot-resort" type="number" class="form-input" [ngModel]="settings().autopilot_resort_interval" (ngModelChange)="onNumberChange('autopilot_resort_interval', $event)" min="1" title="Votes in the good-examples phase before autopilot offers to update the sort example" />
           </div>
           <div class="form-group">
-            <label class="form-label" for="setting-autopilot-diversity" title="How many distinct regions of the dataset autopilot's Diversity step asks your votes to cover before Done. 0 (the default) skips the step; 40 was the default before #5473. Whether it helps depends on the model and the data.">Goal diversity:</label>
+            <label class="form-label" for="setting-autopilot-diversity" title="How many distinct regions of the dataset autopilot's Diversity step asks your votes to cover before Done. 0 (the default) skips the step. Whether it helps depends on the model and the data.">Goal diversity:</label>
             <input id="setting-autopilot-diversity" type="number" class="form-input" [ngModel]="settings().autopilot_goal_diversity" (ngModelChange)="onNumberChange('autopilot_goal_diversity', $event)" min="0" title="Regions autopilot's Diversity step covers before Done; 0 skips the step" />
           </div>
           <h4 class="subhead" title="Sorting by a description you type">Text sort</h4>

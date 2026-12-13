@@ -145,7 +145,7 @@ artifact with opt-in columns, where the raw recipe is the point.
 ### Resolve a derived item's source
 
 ```
-GET /api/medias/<id>/source
+GET /api/medias/{media_id}/source
 X-Dataset-Id: <the face dataset's id>
 ```
 
@@ -173,7 +173,7 @@ dir), which is why the source is found as an item: the output's
 | 404 | `not_derived` | The item is no converter output |
 | 404 | `no_source_dataset` | Its dataset has no import group, or no dataset of the group *that you can read* holds the source type |
 | 404 | `source_not_found` | The sibling is loaded but no item in it matches |
-| 409 | `source_not_loaded` | The sibling is registered but not loaded; `dataset_id` names it — load it with `POST /api/datasets/registry/<id>/load` and ask again |
+| 409 | `source_not_loaded` | The sibling is registered but not loaded; `dataset_id` names it — load it with `POST /api/datasets/registry/{dataset_id}/load` and ask again |
 
 A rendered document page has no source item: its source category is the
 Document dataset it sits in.  A sibling you cannot read is reported exactly
@@ -577,7 +577,7 @@ X-Dataset-Id: <the face dataset's id>
 One window of a ranking of face crops **grouped by the photo each face was cut
 from** (issue #4751): the server half of Train and Tune's **Collapse to photos**.
 The photo is found as an item of the Image dataset the same multi-dataset
-import produced, as [`GET /api/medias/<id>/source`](#resolve-a-derived-items-source)
+import produced, as [`GET /api/medias/{media_id}/source`](#resolve-a-derived-items-source)
 finds it. Takes the `sort_token` of any sort, including
 [`/api/find-label`](find.md#find-label-score--label-the-active-dataset)'s; the
 query is as for [`/api/sort/page`](#sort-page), with `offset` / `limit` counting
@@ -603,8 +603,8 @@ rows of the grouped list.
 
 404 as for the page route. **409** with `error_code: source_not_loaded` and
 `dataset_id` when the Image dataset is registered but not loaded, as for
-`/api/medias/<id>/source`: load it with
-`POST /api/datasets/registry/<id>/load` and ask again. A 409 also answers a
+`/api/medias/{media_id}/source`: load it with
+`POST /api/datasets/registry/{dataset_id}/load` and ask again. A 409 also answers a
 window whose Image dataset was unloaded after the grouping was built.
 
 ### Sort line
@@ -762,7 +762,7 @@ Polls a background learned-sort job.
 #### Cancel learned sort
 
 ```
-POST /api/learned-sort/cancel/<job_id>
+POST /api/learned-sort/cancel/{job_id}
 ```
 
 Sets the cancel flag on the job; the training loop polls it cooperatively.

@@ -31,9 +31,9 @@ open it; pointing at **Advanced** names a changed embedder, clipper or cleanup.
    voting on parts of a picture ([Point at the part of the picture that
    matters](vote-on-a-region.md)), and **Instance embedder** one for finding
    one particular object or logo.
-3. **Cleanup** tidies each picture before it is analysed: **EXIF
-   Orientation** turns photos the right way up, and **Edge Trim** cuts off
-   plain borders.
+3. **Cleanup** tidies each picture before it is analysed: **Edge Trim** cuts
+   off plain borders. (**EXIF Orientation** only matters if the stored files
+   go on to other tools: VTSearch already shows every photo the right way up.)
 4. **Build Browse map now** makes the [Browse](explore-with-browse.md) map
    during the import, so it opens straight away later. **Merge
    near-duplicates** keeps one picture of each group of near-copies (resized

@@ -3,8 +3,7 @@
 **What this is:** The single scalability plan — the former brainstorm catalog and
 its separate implementation plan, now consolidated into one file. It catalogs
 what breaks, slows, or explodes in memory as datasets grow, defines the
-stable `S#` IDs referenced from PRs and from
-[`cli-stream-massive-images.md`](cli-stream-massive-images.md), and records the
+stable `S#` IDs referenced from PRs, and records the
 fix direction + implementation sketch for each item still owed.
 
 **Scope:** What breaks as datasets grow to 100 k / 1 M / 10 M items and as
@@ -272,7 +271,7 @@ deserialises the whole pickle once (its own docstring notes this is
 
 **Note:** the *folder* importer's chunked CLI path already enumerates files lazily
 (no full file list in RAM); see
-[`cli-stream-massive-images.md`](cli-stream-massive-images.md). This item is about
+[`docs/CLI.md`](../CLI.md#large-datasets-chunking-and-streaming). This item is about
 the *pickle* loader, which still reads the whole file at once.
 
 ---
@@ -284,7 +283,7 @@ the *pickle* loader, which still reads the whole file at once.
 **Files:** `vtscore/cli/detectors.py` (`_train_detectors_for_first_chunk`, serial
 `for det_name in detector_names:` loop), `vtsearch/routes/detectors/scoring.py`
 
-**Partly shipped** (see [`cli-stream-massive-images.md`](cli-stream-massive-images.md)):
+**Partly shipped** (see [`docs/CLI.md`](../CLI.md#large-datasets-chunking-and-streaming)):
 `--autodetect --tempimport --chunk-size N --stream-results` scores chunk by chunk and streams
 hits straight to the exporter, so the *target* side no longer holds all N items,
 all hits, or the full export in RAM; folder enumeration is lazy; each chunk is
@@ -360,10 +359,3 @@ embedder. Shares the S11 approach.
 - **S7:** learned-sort job not re-fired when called twice with the same votes on
   the same `media_revision`.
 
----
-
-## Related docs
-
-- [`cli-stream-massive-images.md`](cli-stream-massive-images.md) — implements the
-  CLI-specific pieces of **S15** (lazy enumeration), **S20** (chunked scoring),
-  and **S13** (streamed export) for `--autodetect`.

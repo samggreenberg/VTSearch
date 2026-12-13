@@ -4,8 +4,8 @@ This document maps the Angular single-page app in `frontend/`. It is the
 front-end counterpart to [ARCHITECTURE.md](ARCHITECTURE.md), which covers the
 Python tiers.
 
-It is a **map, not an inventory.** The SPA holds roughly a hundred components and
-seventy-five services; enumerating them here would be a list that rots on the next
+It is a **map, not an inventory.** The SPA holds over a hundred components and
+some ninety services; enumerating them here would be a list that rots on the next
 commit. Instead this document explains the handful of mechanisms everything
 else is built on — the change-detection model, the service layer, the
 active-dataset/detector context, the generated API client, and the component
@@ -63,10 +63,12 @@ providers: [
   provideRouter(routes),
   provideRouteChunkPrefetch(),  // a lazy view's chunk loads during its guard
   provideIdleRoutePreload(),    // the other views' chunks load while the app is idle
+  provideOverflowTitles(),      // ellipsised text shows the rest of itself on hover
   provideHttpClient(withInterceptors([
     timezoneInterceptor,        // X-Timezone-Offset
     activeContextInterceptor,   // X-Dataset-Id / X-Detector-Id
     achievementsRefreshInterceptor,
+    metricsInterceptor,
     errorInterceptor,           // toasts + offline circuit breaker
   ])),
 ]
@@ -126,8 +128,9 @@ frontend/
         ├── components/     One directory per component; feature areas nest (see §3)
         ├── services/       API services, state services, coordination services (§4)
         ├── guards/         Route guards that resolve the URL pair into context (§6)
-        ├── interceptors/   The four HTTP interceptors (§7)
-        ├── directives/     Cross-cutting DOM behaviour (`no-focus-steal`, `panel-resize`, `blur`)
+        ├── interceptors/   The five HTTP interceptors (§7)
+        ├── directives/     Cross-cutting DOM behaviour (`no-focus-steal`, `panel-resize`, `blur`,
+        │                   `above-dialogs`)
         ├── models/         Hand-written types (§7): api.models.ts, projection.models.ts
         ├── utils/          Pure functions — no Angular DI, trivially unit-testable
         ├── testing/        Shared TestBed fragments and zoneless helpers (§10)
@@ -773,8 +776,8 @@ let the view in long ago, and polls skip a failed tick. `errorInterceptor`
 hands it each failed response, including the ones that opt out of the toast,
 as Browse's tile requests do; a 409 naming the active pair, with no switch in
 flight and the tab on that pair's `/label` or `/tune` view or on `/browse` of
-its dataset (#5158), starts `ContextSwitchService.reloadActivePair()`, and its
-`reloaded$` makes the view run its pair-change reset. For Browse that reset
+its dataset (#5158), starts `ContextSwitchService.reloadActivePair()`, and
+`PairRecoveryService.reloaded$` makes the view run its pair-change reset. For Browse that reset
 has to ask for a build: a dataset load leaves the pyramid out of memory, and
 the build restores the layout persisted in the dataset's container rather than
 fitting it again. The reload loads the dataset *before* the detector, as every
@@ -935,15 +938,12 @@ Drop the explicit `destroyRef` argument only in an injection context (a field
 initializer or the constructor body); anywhere else — `ngOnInit`,
 `ngAfterViewInit`, an event handler — it must be passed. The point of the
 idiom is that teardown is *declared at the subscription*, so adding a
-subscription can never forget to add a matching `unsubscribe()`. It is now the
-**only** teardown idiom in the SPA: the hand-rolled `destroy$ = new
-Subject<void>()` fired from `ngOnDestroy` and the `subs: Subscription[]` array
-drained in `ngOnDestroy` are both gone, and neither may be reintroduced. Both
-were strictly worse — the bookkeeping was manual and the compiler did not check
-it — and the subject form had a hazard the sanctioned idiom does not: RxJS
-`takeUntil` never fires on a pre-completed notifier, so a subscription armed
-*after* `ngOnDestroy` ran was never torn down at all. `takeUntilDestroyed`
-completes such a subscription immediately.
+subscription can never forget to add a matching `unsubscribe()`. Do not
+introduce a hand-rolled `destroy$ = new Subject<void>()` fired from
+`ngOnDestroy`, or a `subs: Subscription[]` array drained there: the bookkeeping
+is manual, and RxJS `takeUntil` never fires on a pre-completed notifier, so a
+subscription armed *after* `ngOnDestroy` ran is never torn down at all.
+`takeUntilDestroyed` completes such a subscription immediately.
 
 Because teardown rides on the `DestroyRef`, a **spec drives it with
 `fixture.destroy()`**, never by calling `ngOnDestroy()` by hand — a bare hook
@@ -1307,8 +1307,8 @@ next to the Browse canvas from swallowing keyboard focus on mousedown.
 
 Services are root-provided by default; provide one on a component only when
 per-instance state or a component-bound lifetime is the point.  The complete
-list today: `LabelViewPanelStateService` and `SortRunnerService`
-(`label-view`), `PairScopeService` (`label-view`, `find-view`),
+list today: `LabelViewPanelStateService`, `SortRunnerService` and
+`SpotCheckRunnerService` (`label-view`), `PairScopeService` (`label-view`, `find-view`),
 `LineTestSessionService` (`find-view`), `BrowseViewportService` /
 `BrowseSelectionService` (`browse-view`), `PeopleViewStateService`
 (`people-view`), and `SiblingLoadService` (`photo-grid`,
@@ -1360,7 +1360,8 @@ Shared fragments live in `src/app/testing/` and compose freely in a
   interceptors under test.
 - `provideZoneless()` / `configureZoneless()` — put the `TestBed` under
   zoneless change detection.
-- `mocks.ts` — shared service stubs.
+- `mocks.ts` — shared service stubs; `blur-state-stub.ts`
+  (`provideBlurStateStub()`) stands in for `BlurStateService`.
 - `settle-resource.ts` — `settleResource()` / `settleZoneless(fixture)`, the
   awaits the two subsections below rely on.
 - `line-balance.ts` / `line-test.ts` — wire-shaped fixtures for the balance and
