@@ -368,7 +368,11 @@ class MediaType(ABC):
     @property
     @abstractmethod
     def file_extensions(self) -> list:
-        """Glob patterns for importable files, e.g. ``["*.wav", "*.mp3"]``."""
+        """Glob patterns for importable files, e.g. ``["*.wav", "*.mp3"]``.
+
+        Folder scans match them regardless of case, so ``*.wav`` also takes
+        ``SONG.WAV``: list each extension once, in lower case.
+        """
 
     @property
     def folder_import_name(self) -> str:

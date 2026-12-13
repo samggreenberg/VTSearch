@@ -10,8 +10,9 @@ from __future__ import annotations
 import fnmatch
 import logging
 import os
+import re
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 from vtscore.config import DATA_DIR
 from vtscore.security.login import DefaultLoginProvider, get_login_provider, get_user_data_dir
@@ -213,13 +214,30 @@ def sanitize_template_value(value: str) -> str:
     return sanitized
 
 
-def iter_rglob_follow_symlinks(root: Path, pattern: str) -> Iterator[Path]:
+def _name_matcher(pattern: str, case_sensitive: bool) -> Callable[[str], bool]:
+    """Return a predicate testing a file name against the glob *pattern*.
+
+    Case-insensitive by default, on every platform: :func:`fnmatch.fnmatch`
+    follows the OS (case-sensitive on POSIX, not on Windows), so a scan for
+    ``*.jpg`` used to miss ``PHOTO.JPG`` on Linux.  Cameras, phones and
+    scanners write those names, which made a folder straight off a device
+    import partly or not at all (#5782).  ``case_sensitive=True`` matches the
+    exact case on every platform, like ``Path.glob(case_sensitive=True)``.
+    """
+    regex = re.compile(fnmatch.translate(pattern), 0 if case_sensitive else re.IGNORECASE)
+    return lambda name: regex.match(name) is not None
+
+
+def iter_rglob_follow_symlinks(root: Path, pattern: str, *, case_sensitive: bool = False) -> Iterator[Path]:
     """Stream files under *root* matching *pattern*, following symlinks.
 
     Generator twin of :func:`rglob_follow_symlinks`.  Yields each match as
     :func:`os.walk` discovers it, so the caller never holds the full file
     list in memory — essential when scanning a directory tree with more
     files than fit in RAM (see ``docs/CLI.md``, "Large datasets: chunking and streaming").
+
+    *pattern* matches regardless of case unless *case_sensitive* is set; see
+    :func:`rglob_follow_symlinks`.
 
     Because ``followlinks=True`` makes :func:`os.walk` descend into
     symlinked directories, a circular layout (a directory symlinked back
@@ -229,6 +247,7 @@ def iter_rglob_follow_symlinks(root: Path, pattern: str) -> Iterator[Path]:
     already visited — so each real directory is walked at most once and a
     cycle terminates.
     """
+    matches = _name_matcher(pattern, case_sensitive)
     seen_dirs: set[tuple[int, int]] = set()
     try:
         root_stat = os.stat(root)
@@ -251,11 +270,11 @@ def iter_rglob_follow_symlinks(root: Path, pattern: str) -> Iterator[Path]:
             kept.append(d)
         dirnames[:] = kept
         for filename in filenames:
-            if fnmatch.fnmatch(filename, pattern):
+            if matches(filename):
                 yield Path(dirpath) / filename
 
 
-def rglob_follow_symlinks(root: Path, pattern: str) -> list[Path]:
+def rglob_follow_symlinks(root: Path, pattern: str, *, case_sensitive: bool = False) -> list[Path]:
     """Like ``Path.rglob(pattern)`` but follows symlinks into directories.
 
     ``Path.rglob()`` does not descend into symlinked directories, which means
@@ -263,31 +282,38 @@ def rglob_follow_symlinks(root: Path, pattern: str) -> list[Path]:
     dataset import.  This helper uses :func:`os.walk` with
     ``followlinks=True`` to ensure symlinked directory trees are traversed.
 
+    Unlike ``Path.rglob`` on POSIX, *pattern* matches regardless of case by
+    default, so ``"*.jpg"`` finds ``PHOTO.JPG``: these scans look for media
+    by extension, and the extension's case says nothing about the file.  Pass
+    ``case_sensitive=True`` for an exact-case match on every platform.
+
     Materialises the full list; callers that can stream should prefer
     :func:`iter_rglob_follow_symlinks`.
     """
-    return list(iter_rglob_follow_symlinks(root, pattern))
+    return list(iter_rglob_follow_symlinks(root, pattern, case_sensitive=case_sensitive))
 
 
-def iter_glob_top_level(root: Path, pattern: str) -> Iterator[Path]:
+def iter_glob_top_level(root: Path, pattern: str, *, case_sensitive: bool = False) -> Iterator[Path]:
     """Stream files directly in *root* matching *pattern* (no recursion).
 
     Generator twin of :func:`glob_top_level`.
     """
     if not root.is_dir():
         return
+    matches = _name_matcher(pattern, case_sensitive)
     for entry in os.scandir(root):
-        if entry.is_file(follow_symlinks=True) and fnmatch.fnmatch(entry.name, pattern):
+        if entry.is_file(follow_symlinks=True) and matches(entry.name):
             yield Path(entry.path)
 
 
-def glob_top_level(root: Path, pattern: str) -> list[Path]:
+def glob_top_level(root: Path, pattern: str, *, case_sensitive: bool = False) -> list[Path]:
     """Match *pattern* against files directly in *root* (no recursion).
 
     Mirrors :func:`rglob_follow_symlinks` but limited to the immediate
-    children of *root*.  Subdirectories are not descended into.
+    children of *root*.  Subdirectories are not descended into.  *pattern*
+    matches regardless of case unless *case_sensitive* is set.
 
     Materialises the full list; callers that can stream should prefer
     :func:`iter_glob_top_level`.
     """
-    return list(iter_glob_top_level(root, pattern))
+    return list(iter_glob_top_level(root, pattern, case_sensitive=case_sensitive))

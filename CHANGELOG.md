@@ -97,6 +97,11 @@ what is on `dev` but not yet on `main`; each release dates that section
   viewer and in their thumbnails. An image that still cannot be shown now says so in the viewer rather than
   printing its file name there. Folder and file imports now take `.tif` and `.tiff` files as images too, where
   before they skipped them, and a TIFF can be a detector's example picture.
+- **Folder imports take files whose extension is in capitals** (issue #5782). A folder import skipped
+  `PHOTO.JPG`, `SCAN.TIF`, `CLIP.MP4`, `SONG.WAV` and any other media file whose extension was not in lower case,
+  without saying so, so a folder straight off a camera, phone or scanner imported partly or not at all ("No image
+  files found"). Those files now import like any other. The same goes for converters run over a folder, PDFs
+  expanded into pages, and archives (`PHOTOS.ZIP`) found inside an imported folder.
 
 ## 2026-12-08
 

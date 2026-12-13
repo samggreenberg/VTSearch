@@ -78,7 +78,7 @@ is an ABC. Required overrides:
 | `type_id` (property) | `str` | Canonical identifier - `"audio"`, `"image"`, `"text"`, `"mesh3d"` |
 | `name` (property) | `str` | Human-readable label |
 | `icon` (property) | `str` | SVG icon-type name resolved by the frontend |
-| `file_extensions` (property) | `list[str]` | Glob patterns like `["*.obj", "*.stl"]` |
+| `file_extensions` (property) | `list[str]` | Glob patterns like `["*.obj", "*.stl"]`, matched regardless of case (list each extension once, in lower case) |
 | `loops` (property) | `bool` | True for content the viewer should auto-loop (audio, video) |
 | `demo_datasets` (property) | `list[DemoDataset]` | Demo entries surfaced in `/api/dataset/demo-list` |
 | `load_media_data(file_path, media_bytes=None)` | `(Path, bytes \| None) -> dict` | Type-specific fields to merge into the media dict; must include `"duration"`. Use `media_bytes` when the caller passes it instead of re-reading the file |

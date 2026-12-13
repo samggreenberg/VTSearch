@@ -25,6 +25,16 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Changed
 
+- **The folder-scan glob helpers ignore case** (issue #5782). `rglob_follow_symlinks`, `glob_top_level` and their
+  `iter_*` forms in `vtscore.security.path_validation` now match *pattern* regardless of case on every platform, so
+  `"*.jpg"` finds `PHOTO.JPG`. They used `fnmatch.fnmatch`, which is case-sensitive on POSIX and not on Windows,
+  and folder imports, converter source scans, PDF expansion and `find_archives` silently skipped files with an
+  upper-case extension. A new keyword-only `case_sensitive=True` gives an exact-case match on every platform, which
+  is the old POSIX behaviour. The folder loader drops a media type's `file_extensions` entries that repeat an
+  earlier one ignoring case, and the converter source scan lists each file once, so a type that listed both
+  `*.jpg` and `*.JPG` to work around the old scan does not import a file twice. `get_by_extension` now also
+  lowercases the type's globs, so a type listing `*.XYZ` is found for `.xyz`.
+
 - **Labelset passes read and write the detector label-vector cache** (issue #5763).
   `populate_label_embeddings` and `populate_label_local_features` now read a label's training vector, score-row
   stack and local features from `vtscore.detectors.label_vector_cache` after the scored and other loaded datasets
