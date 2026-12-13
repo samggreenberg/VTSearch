@@ -200,6 +200,13 @@ declares neither and stands alone on `detector_bundles`. An exporter
 that files items by the label a human gave them, and has nothing to say
 about a scored run, would likewise declare `export_labelset()` alone.
 
+**Why one ABC, not one per kind.** Destination and payload are orthogonal, so
+separate base classes would mean two registry entries and two picker rows per
+destination (or a mixin that recreates the shared base). Labelset and
+find-results exporters share the registry, route, modal and field semantics, plus
+most payload keys. `SettingsExporter` is a separate ABC precisely because it shares
+none of those.
+
 ### Legacy single-method exporters
 
 An exporter written against the single-method contract implements one
