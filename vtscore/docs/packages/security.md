@@ -129,8 +129,8 @@ form, and every serve-time read of a path that arrived *on a media*.
 | `resolve_media_file_path(filepath_str) -> Path \| None` | Confine a media-carried file reference; `None` (rather than a raise) when it escapes |
 | `confine_server_filepath(filepath_str, base_dir) -> str` | Like `validate_server_filepath`, but returns the approved canonical path as a string (verbatim input when `base_dir` is `None`); see [Origin confinement](#origin-confinement) |
 | `sanitize_template_value(value) -> str` | Replace path separators / all-dots tokens with `_` |
-| `rglob_follow_symlinks(root, pattern) -> list[Path]` | `Path.rglob`-equivalent that descends into symlinked directories (`iter_rglob_follow_symlinks` is the lazy form) |
-| `glob_top_level(root, pattern) -> list[Path]` | Non-recursive variant; direct children of `root` only (`iter_glob_top_level` is the lazy form) |
+| `rglob_follow_symlinks(root, pattern, *, case_sensitive=False) -> list[Path]` | `Path.rglob`-equivalent that descends into symlinked directories and ignores case by default (`iter_rglob_follow_symlinks` is the lazy form) |
+| `glob_top_level(root, pattern, *, case_sensitive=False) -> list[Path]` | Non-recursive variant; direct children of `root` only (`iter_glob_top_level` is the lazy form) |
 
 ### `get_file_access_base_dir()`
 
@@ -241,6 +241,12 @@ non-recursive variant (direct
 children only, file symlinks followed). Neither applies containment
 itself - if you need it after a glob, pass each result through
 `validate_server_filepath`.
+
+Both match *pattern* regardless of case by default, on every platform, so
+`"*.jpg"` finds `PHOTO.JPG` (#5782): they scan for media by extension, and
+cameras, phones and scanners write upper-case extensions. This differs from
+`Path.rglob`, which is case-sensitive on POSIX. Pass `case_sensitive=True`
+for an exact-case match on every platform.
 
 ### Origin confinement
 

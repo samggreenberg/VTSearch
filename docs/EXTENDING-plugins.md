@@ -92,34 +92,19 @@ families share this one field type. Most families' base modules re-export
 datasource and seed importer packages do not, so import it from
 `vtscore.plugins` there (that path works for every family).
 
-The first three parameters are positional and have no default; every
-other parameter is optional.
-
-| Parameter     | Type        | Default  | Description                                             |
-|---------------|-------------|----------|---------------------------------------------------------|
-| `key`         | `str`       | required | Field identifier (dict key in `field_values`)           |
-| `label`       | `str`       | required | Display label in the UI                                 |
-| `field_type`  | `FieldType` | required | `"text"`, `"url"`, `"folder"`, `"file"`, `"password"`, `"email"`, `"number"`, `"select"`, `"server_path"`, or `"checkbox"` |
-| `description` | `str`       | `""`     | Helper text shown below the field                       |
-| `accept`      | `str`       | `""`     | For `"file"` fields: comma-separated extensions (e.g. `".pkl"`) |
-| `options`     | `list[str]` | `[]`     | For `"select"` fields: allowed dropdown values          |
-| `default`     | `str`       | `""`     | Pre-filled **value** — not a placeholder (that's `placeholder`). The UI renders it into the widget so the user sees and can edit it, and the framework fills it in for any field that still arrives blank, so an untouched field reaches your body as its default rather than as `""`. A declared default therefore satisfies `required` |
-| `required`    | `bool`      | `True`   | Whether the field must be filled before submitting      |
-| `placeholder` | `str`       | `""`     | Hint shown as placeholder text in the input widget      |
-| `hint`        | `str`       | `""`     | Format-hint chip rendered *below* the input and kept visible while the user types (`placeholder` disappears). Newlines and indentation render verbatim, so multi-line schema samples are fine |
-| `dynamic_options` | `bool`  | `False`  | When `True`, options for this `"select"` field are fetched at runtime from the plugin's `get_field_options()` method (see [Dynamic field options](#dynamic-field-options)) |
-| `depends_on`  | `list[str]` | `[]`     | Other field keys whose values this field's options depend on; the frontend re-fetches whenever any depended-on field changes |
-| `allow_free_text` | `bool`  | `False`  | For `"select"` fields: render as a combobox the user can type an arbitrary value into (even one the option list omits). On refresh, a typed value absent from the new list is kept; a strict `select` clears it |
-| `min`         | `str`       | `""`     | For `"number"` fields: minimum allowed value (string form; empty = unbounded) |
-| `max`         | `str`       | `""`     | For `"number"` fields: maximum allowed value (string form; empty = unbounded) |
-| `step`        | `str`       | `""`     | For `"number"` fields: step increment. The CLI parses the value as `int` only when `step`, `default`, `min` and `max` all lack a decimal point; otherwise (e.g. `step="0.05"`) as `float` |
-| `clears`      | `list[str]` | `[]`     | Field keys this field is mutually exclusive with; entering a non-empty value here blanks each listed field in the UI (list each peer back for symmetry), so only one of the set is active at a time |
-| `hidden`      | `bool`      | `False`  | When `True`, no GUI form renders a widget for this field: the value is yours to fix via `default`, not the user's to type. Pair the two — the framework fills a hidden field in from its default like any other blank field, so your `run()` / `export()` reads it exactly as if the user had typed it. A plugin whose fields are *all* hidden presents as a bare action button. Hiding is a **GUI affordance only** (the field-level sibling of `PluginBase.hidden_from_picker`): the field keeps its CLI flag, stays on the wire, and is validated and normalised like any other, so it is never a place to put a secret — use `field_type="password"` for that |
-| `visible_when` | `dict[str, str \| bool \| list]` | `{}` | Show this field only while other fields hold given values, e.g. `{"enable_email": True}` (see [Conditional fields](#conditional-fields)). While the condition fails the field is not rendered, not required, and reaches your `run()` / `export()` as its default (or blank) rather than as whatever was typed before it disappeared |
-| `opened_in_browser` | `bool` | `False` | For `"url"` fields: the URL is opened by the user's browser (e.g. an exporter's `open_url`) and never fetched by the server, so it is validated with `validate_browser_url` (scheme allowlist; `localhost` and LAN hosts pass) instead of the SSRF guard `validate_url`. Leave it `False` for any URL your plugin fetches itself |
-| `include_in_origin` | `bool \| None` | `None` | Whether to copy this field's value into the persisted origin dict (a dataset importer's), or into the import record of a detector a label importer creates. `None` means "use the field-type default": `False` for `"file"` and `"password"`, `True` otherwise |
-| `origin_serializer` | `Callable[[Any], str] \| None` | `None` | Converts the value to the string persisted in the origin. Use for list/dict values whose `str(...)` isn't round-trip safe. Ignored when `include_in_origin` resolves to `False` |
-| `template_vars` | `tuple[str, ...]` | `()` | Template variables the framework substitutes into this field's value before your `run()` / `export()` sees it — see [Framework-side field normalization](#framework-side-field-normalization). An empty tuple (the default) means **no substitution happens** |
+The first three parameters (`key`, `label`, `field_type`) are positional
+and have no default; every other parameter is optional. The full
+parameter table and the `FieldType` widget matrix are in the library
+reference,
+[`vtscore/docs/packages/plugins.md` § `PluginField`](../vtscore/docs/packages/plugins.md#pluginfield).
+The ones with app-side behaviour worth knowing before you design a form:
+`default` is a pre-filled **value**, not a placeholder (the framework
+fills it into any blank field, so it satisfies `required`); `hidden` and
+`visible_when` (see [Conditional fields](#conditional-fields)) shape the
+GUI form only, never the CLI or the wire; `dynamic_options` /
+`depends_on` drive [Dynamic field options](#dynamic-field-options); and
+`template_vars` opts a field into
+[template substitution](#template-variables-template_vars).
 
 ### PluginBase
 
@@ -606,54 +591,12 @@ to the framework.
 
 ### DatasetImporter class reference
 
-**Required to implement (pick one; see [Choosing your override point](#choosing-your-override-point)):**
-
-| Member | Signature | Description |
-|--------|-----------|-------------|
-| `list_records()` + `fetch_record()` | see [Bulk-record hooks](#bulk-record-hooks) | **Hook 1.** Per-record / bulk-record split for **single-source-type** service importers. Default `fetch_source_media()` delegates to these |
-| `fetch_source_media()` | `(spec: SourceSpec, field_values: dict, thin: bool = False) -> Iterator[dict]` | **Hook 2.** Per-spec fetch for **multi-source-type** service importers. Yield raw media dicts of `spec.source_type`; framework runs `spec.converter` on each. See [Multi-media imports](#multi-media-imports) |
-| `fetch_all_source_media()` | `(specs: list[SourceSpec], field_values: dict, thin: bool = False) -> Iterator[tuple[SourceSpec, dict]]` | **Hook 3.** Bulk fetch for service-style importers whose backend returns mixed source types in one call. Yield `(spec, raw_media)` pairs; framework runs converters and ingests. Default delegates to `fetch_source_media()` per spec. See [Multi-media imports](#multi-media-imports) |
-| `run()` | `(field_values: dict, medias: dict, thin: bool = False) -> None` | **Hook 4.** Full control: populate `medias` in-place yourself. Used by folder-shaped importers that delegate to `load_dataset_from_folder()` and `run_converters_on_folder()` |
-
-**Optional overrides:**
-
-| Member | Signature | Description |
-|--------|-----------|-------------|
-| `_fetch_records_bulk_impl()` | `(records: list, field_values: dict, thin: bool) -> list[dict | None]` | Batched fetch hook. Default loops `fetch_record`. Override to issue concurrent / batched I/O |
-| `run_cli()` | `(field_values: dict, medias: dict, thin: bool = False) -> None` | CLI variant; default wraps `file` field paths as `CliUploadedFile` and delegates to `run()`. Override only when CLI behaviour genuinely diverges |
-| `get_field_options()` | `(field_key: str, current_values: dict) -> Sequence[FieldOption]` | Compute dropdown options for fields declared with `dynamic_options=True`; each option is a plain string or a `(value, label)` tuple. See [Dynamic field options](#dynamic-field-options) |
-| `default_display_name()` | `(field_values: dict) -> str` | Name the datasets this importer produces. Shown live in the form's Dataset Name box and used verbatim when the user leaves it blank. Default derives a name from your URL / path / upload fields. See [Naming the imported dataset](#naming-the-imported-dataset) |
-| `run_chunked()` | `(field_values, chunk_size, thin) -> Iterator[dict]` | Yield chunks of medias for piecewise processing. Also override the `supports_chunked` property to return `True` |
-| `run_outputs()` | `(field_values, outputs: list[OutputSpec], thin) -> Iterator[tuple[OutputSpec, dict]]` | **Multi-dataset import:** produce every dataset in `outputs` from one run, yielding `(output, medias)`. Default runs `run()` once per output. Override to acquire the source once. See [Multi-dataset imports](#multi-dataset-imports) |
-| `run_outputs_chunked()` | `(field_values, outputs, chunk_size, thin) -> Iterator[tuple[OutputSpec, dict]]` | Chunked twin of `run_outputs()`; the hook the pipeline drives when `supports_chunked` is `True`. Default runs `run_chunked()` once per output |
-| `multi_output` | `bool` (class attribute, default `True`) | Whether one run may produce several datasets. Set `False` on an importer fixed to one dataset (the demo importer); the form then never offers **Multi-Dataset** and the API refuses `outputs` |
-| `category` | `str` (class attribute, default `"services"`) | The Add Dataset picker tab: `"services"`, `"server"`, `"local"`, `"demo"`, or `""` (left out of the tabbed picker). A new tab id can be given a label and icon with `vtscore.datasets.importers.tabs.register_picker_tab()` |
-| `origin_suppressed` | `bool` (class attribute, default `False`) | `True` makes `build_origin()` return empty `params`; for importers that set a per-media origin on every record (see [Direct media dict construction](#direct-media-dict-construction)) |
-| `extra_origin_keys` | `tuple[str, ...]` (class attribute, default `()`) | Non-field `field_values` keys to copy into the origin `params`; `source_specs` is always added |
-| `handles_own_clipping` | `bool` (class attribute, default `False`) | `True` when `run()` applies the clipper itself (the demo importer), so the pipeline skips its own clipper stage instead of clipping twice |
-| `picker_view` | `str` (class attribute, default `"form"`) | Which Add Dataset widget renders the importer; the other values (`"local_folder"`, `"local_files"`, `"server_folder"`, `"demo"`) select built-in UI sections, so a new importer keeps `"form"` |
-| `run_chunked_cli()` | `(field_values, chunk_size, thin) -> Iterator[dict]` | CLI variant of `run_chunked()` |
-| `run_chunked_cli_deferred()` | `(field_values, chunk_size, thin) -> Iterator[DeferredChunk]` | `run_chunked_cli()`'s chunks walked but not built, so a resumed `--resume` run passes the ones it already wrote without reading them. Default wraps `run_chunked_cli()`'s built chunks. See [Deferred chunks](#deferred-chunks-for-a-resumed-cli-run) |
-| `build_origin()` | `(field_values: dict) -> dict` | Build an origin dict for provenance tracking. Default uses importer name + string field values |
-| `build_cli_args()` | `(field_values: dict) -> str` | Reconstruct CLI arguments from field values |
-| `origin_display()` | `(origin: dict) -> str` | Human-readable string for an origin dict |
-| `describe_origin_param()` | `(key: str, value: str) -> str` | Word one origin param's value for the dataset Stats window, which labels each row with your field's own `label`. Default: `Yes` / `No` for a checkbox, a media type's name, `source_specs` as the converters run (`"Images → Faces"`), anything else as recorded. Override to name a value you record as an id (the demo importer names its demo); return `""` to leave the row out, and call `super()` for the keys you leave alone |
-| `can_reload_from_origin()` | `(origin: dict) -> bool` | Whether data can be re-loaded from an origin. Default: `True` |
-| `reload_from_origin()` | `(origin: dict) -> dict | None` | Extract field_values from an origin for re-import |
-| `resolve_file()` | `(origin, origin_name, filename) -> Path | None` | Resolve a media file from origin info. Default: `None` |
-| `effective_source_specs()` | `(field_values: dict) -> list[SourceSpec]` | Resolve the user's form values into a flat list of `(source_type, converter, params)` rows for multi-media imports. See [Multi-media imports](#multi-media-imports) |
-
-**Instance attributes (set during `run()`):**
-
-| Attribute | Type | Description |
-|-----------|------|-------------|
-| `content_vectors` | `dict[str, np.ndarray]` | Pre-computed embeddings keyed by filename; skips embedding model |
-| `content_md5s` | `dict[str, str]` | Pre-computed MD5 hashes keyed by filename; skips hash computation |
-| `custom_metadata_map` | `dict[str, dict]` | Per-file `custom_metadata`; a non-empty `"md5"` or an `"embedding"` key in it overrides the two dicts above. `yield_precomputed(filename, embedding=, md5=, metadata=)` writes all three at once |
-
-These three are inputs to `load_dataset_from_folder()` and its chunked
-twin (pass `content_vectors=self.content_vectors`, and so on), which is
-where they take effect; nothing else reads them off the importer.
+The full member table (the four override points, every optional hook and
+class attribute, and the pre-computed-vector instance attributes) is the
+library contract:
+[`dataset-importers.md` § Member reference](../vtscore/docs/extending/dataset-importers.md#member-reference),
+which `scripts/gates/check-extension-docs.py` holds to the code. The
+sections below cover the ones with app-side behaviour.
 
 ### Element-level origin tracking
 
@@ -757,39 +700,15 @@ item that already has a vector as embedded and skips it.
 #### Pre-computed vectors are validated
 
 Whatever you hand `load_dataset_from_folder()` through `content_vectors` /
-`custom_metadata_map` is checked before it becomes a media's stored vector,
-by `vtscore.embedding.precomputed.normalize_vector`. (A vector you put
-straight into a dict's `embeddings` skips this check.)  A vector must be a flat,
-finite, numeric row; it is coerced to `float32`, so a `float64` export or a
-half-precision embed is widened for you rather than leaving the dataset
-holding mixed dtypes.  Anything else — a ragged array, a `(3, 4)` block where
-a single row was expected, a `NaN` from a failed forward pass — raises
-`MismatchedVectorError` (a `ValueError` subclass) naming your file.
-
-This is stricter than it looks like it needs to be, for a reason: a bad
-vector does not fail where you introduced it.  A wrong-width row resurfaces
-much later as a bare `could not broadcast input array from shape (768,) into
-shape (1152,)` from inside the matrix builder, on an unrelated request that
-names neither your importer nor the file; and a non-finite row never raises at
-all, it silently poisons every score, threshold comparison and sort it reaches.
-
-Two related checks you will hit:
-
-- **Width vs. the embedder you name.** If you ship an `.npz` whose
-  `embedder_name` names an embedder, its vectors must match that embedder's
-  declared `embedding_dim`.  Declaring `siglip2_l` while shipping 768-dim
-  rows is a self-contradiction, and it is rejected at import.  A name you
-  set yourself (`embedder="<name>"` on a dict you build, or
-  `content_embedder_name=` on `load_dataset_from_folder()`) is not
-  width-checked as it is ingested; a mismatch surfaces only when that
-  embedder's embedding matrix is first built, so get it right.
-- **Nameless vectors.** A vector supplied with no embedder name is stored under
-  a sentinel key and re-keyed to the embedder the load actually picked — the
-  user's pick, or, when nothing was picked and the framework had items of
-  yours to embed, the media-type default it resolved.  That re-keying asserts
-  the vector lives in that embedder's space, so it is width-checked too —
-  supply the name yourself if you know it.  A fully pre-computed nameless
-  import with nothing left to embed keeps the sentinel and is never re-keyed.
+`custom_metadata_map` is validated once, at ingestion, by
+`vtscore.embedding.precomputed.normalize_vector`: a ragged, non-finite or
+wrong-width vector raises `MismatchedVectorError` naming your file, rather
+than resurfacing later as a bare numpy broadcast error, or silently
+poisoning every score. A vector you put straight into a dict's
+`embeddings` is only width-checked against the embedder it is filed
+under (by the embed stage), not coerced or screened for `NaN`, so hand it
+over as a finite `float32` row. The rules are in
+[`dataset-importers.md` § Pre-computed embeddings, MD5s, and metadata](../vtscore/docs/extending/dataset-importers.md#pre-computed-embeddings-md5s-and-metadata).
 
 When building dicts directly, the importer should also set
 `origin_suppressed = True` (or override `build_origin()`) so the
@@ -1077,31 +996,16 @@ the same body serves both paths.
 ### Deferred chunks for a resumed CLI run
 
 A `--stream-results --resume` run ([CLI.md](CLI.md#large-datasets-chunking-and-streaming))
-that was interrupted walks your chunks again from the start to reach where it
-stopped. It needs only to check that each chunk it already wrote is the chunk it
-wrote, not the chunk's media, so it reads them through
-`run_chunked_cli_deferred()`, which yields one
-`vtscore.datasets.importers.base.DeferredChunk` per chunk:
-
-- `count`: how many media the chunk holds. The ids of every later chunk depend
-  on it, so it must equal the size of what `build` returns.
-- `build`: a zero-argument callable that builds the chunk's medias dict, as
-  `run_chunked_cli()` would have yielded it. It is called at most once, before
-  the next chunk is pulled, and a chunk that is only checked is never built.
-- `key` (optional): a zero-argument callable returning what the chunk holds,
-  without reading any file's contents, as JSON-serialisable data that changes
-  when the chunk's items do (paths, sizes and mtimes, say). A chunk with no
-  `key` is built so it can be checked by its media.
-
-The default wraps each chunk `run_chunked_cli()` yields, already built and with
-no key, so a resumed run re-reads your completed chunks. Override it when
-building a chunk is the expensive part and your walk knows a chunk's items
-before reading them. Yield the same chunks, in the same order and at the same
-boundaries, as `run_chunked_cli()`; yield a chunk you cannot list without
-reading its sources with `DeferredChunk.built(medias)`. The built-in
-`server_folder` importer does this for its folder and archive chunks
-(`vtscore.datasets.loader.iter_folder_chunks_deferred` walks a folder this way),
-and yields its converter chunk (a PDF's pages among them) built:
+that was interrupted walks your chunks again from the start, and reads them
+through `run_chunked_cli_deferred()`, which yields one `DeferredChunk` per
+chunk (`count`, a `build()` callable, and an optional cheap `key()`) so a
+chunk it already wrote is checked without being rebuilt. The default wraps
+each chunk `run_chunked_cli()` yields, built and keyless; the contract is in
+[`dataset-importers.md` § Chunked loading and resumed CLI runs](../vtscore/docs/extending/dataset-importers.md#chunked-loading-and-resumed-cli-runs).
+Override it when building a chunk is the expensive part and your walk knows
+a chunk's items before reading them, yielding the same chunks, in the same
+order and at the same boundaries, as `run_chunked_cli()` (the built-in
+`server_folder` importer does this):
 
 ```python
 from vtscore.datasets.importers.base import DeferredChunk
@@ -1574,15 +1478,11 @@ implement both. Implement only the kinds you actually understand — the pickers
 offer you for the kinds you claim, and the route answers 400 for anything else
 rather than letting you deliver an empty export.
 
-`supported_payloads` is **derived** from which methods you overrode; there is
-nothing to declare, and therefore nothing to forget.
-
-**Legacy single-method exporters still work.** An exporter that implements
-only `export()`, telling the shapes apart itself with `if "labels" in results`,
-needs no changes: the default `export_find_results()` / `export_labelset()`
-delegate to `export()`. It is credited with both kinds (nothing can tell which
-it handles) and logs a line at import pointing at the named methods. New
-exporters should implement those instead.
+`supported_payloads` is derived from which methods you overrode, and an
+exporter that implements only the legacy single-method `export()` still
+works (credited with both kinds); see
+[Payload kinds](../vtscore/docs/extending/results-exporters.md#payload-kinds)
+for the payload shapes and the legacy rules.
 
 **Library contract:**
 [`vtscore/docs/extending/results-exporters.md`](../vtscore/docs/extending/results-exporters.md)
@@ -1663,196 +1563,38 @@ find-results pickers by construction.
 
 ### ResultsExporter class reference
 
-**Required to implement:** at least one payload method.
+The member table (payload methods, `export_cli()`, the
+`needs_trained_detectors` / `export_cli_detectors()` pair, `icon`,
+`opens_url`, and the streaming methods) is the library contract:
+[`results-exporters.md` § The contract](../vtscore/docs/extending/results-exporters.md#the-contract),
+which `scripts/gates/check-extension-docs.py` holds to the code.
 
-| Member | Signature | Description |
-|--------|-----------|-------------|
-| `export_find_results()` | `(results: dict, field_values: dict) -> dict` | Export a scored run; return dict with `"message"` key |
-| `export_labelset()` | `(labelset: dict, field_values: dict) -> dict` | Export a detector's labels; same return contract |
+**Streaming CLI runs.** `--autodetect --tempimport --chunk-size N
+--stream-results` (for a source larger than RAM) calls
+`export_cli_streaming()` hit by hit instead of handing over a whole
+payload; `--as-labelset` calls `export_labelset_streaming()`, and
+`--resume` calls `export_cli_streaming_resumable()` with a checkpoint
+the CLI owns. The headers, record shapes, batching helpers and the
+resume rules are in
+[`results-exporters.md` § Streaming from the CLI](../vtscore/docs/extending/results-exporters.md#streaming-from-the-cli).
+Built-ins: all five streamers (`server_json_file`, `server_csv_file`,
+`gui`, `webhook`, `email_smtp`) implement both the hit and the labelset
+stream, the two delivery exporters in batches of their `batch_size`
+field; only `server_json_file` and `server_csv_file` implement `--resume`.
+An exporter that does not implement a mode is refused by the flag that
+needs it.
 
-**Optional overrides:**
-
-| Member | Signature | Description |
-|--------|-----------|-------------|
-| `export()` | `(results: dict, field_values: dict) -> dict` | Legacy single-method form. Both named methods delegate here when unoverridden, which is what keeps pre-existing plugins working; prefer the named methods in new code |
-| `needs_trained_detectors` | `property -> bool` | Default `False`. Return `True` to have the CLI pipeline call `export_cli_detectors()` instead of `export_cli()` |
-| `export_cli_detectors()` | `(detectors: list[dict], field_values: dict) -> dict` | Export the trained classifiers instead of their output (CLI/pipeline only; requires `needs_trained_detectors`) |
-| `export_cli()` | `(results: dict, field_values: dict) -> dict` | CLI variant; default delegates to `export_find_results()` |
-| `supports_streaming` | `property -> bool` | Whether this exporter can write results incrementally. Default `False`. |
-| `export_cli_streaming()` | `(header: dict, records: Iterator[tuple[str, dict]], field_values: dict) -> dict` | Write hits incrementally as scored chunks stream in. Required when `supports_streaming` is `True`. |
-| `export_labelset_streaming()` | `(header: dict, elements: Iterator[dict], field_values: dict) -> dict` | Write a labelset incrementally, one label entry at a time (`--stream-results --as-labelset`). Default raises `NotImplementedError`. |
-| `supports_labelset_streaming` | `property -> bool` | Derived: `True` when `export_labelset_streaming()` is overridden. Not declared, and not a payload kind. |
-| `export_cli_streaming_resumable()` | `(header: dict, chunks: Iterator[list[tuple[str, dict]]], field_values: dict, resume: StreamResume) -> dict` | Write hits a chunk at a time so an interrupted run can continue (`--stream-results --resume`). Default raises `NotImplementedError`. |
-| `resumable_stream_path()` | `(field_values: dict) -> str` | The file a resumable stream writes to; the CLI keeps its checkpoint beside it. Default `""`. Override alongside `export_cli_streaming_resumable()`. |
-| `supports_resumable_streaming` | `property -> bool` | Derived: `True` when `export_cli_streaming_resumable()` is overridden. |
-
-#### Streaming exports (`--stream-results`)
-
-`export()` / `export_cli()` receive the **fully-materialised** results dict, so
-they buffer every hit in memory. For a media source larger than RAM (e.g. a
-folder tree of billions of images scanned via
-`--autodetect --tempimport --chunk-size N --stream-results`), an exporter can instead write
-each hit as it is scored, by opting in:
-
-```python
-@property
-def supports_streaming(self) -> bool:
-    return True
-
-def export_cli_streaming(self, header, records, field_values):
-    # header = {"media_type": str,
-    #           "detectors": [{"detector_name": str, "threshold": float,
-    #                          "balance": dict | None}, ...],
-    #           "keep_negatives": bool,
-    #           "dataset": {...},  # only when one import makes several datasets;
-    #                              # this method is then called once per dataset
-    #           "max_results": int}  # only with --max-results N
-    # records yields (detector_name, hit) tuples in CHUNK order (not globally
-    # sorted by score), or, with "max_results", each detector's best N sorted
-    # by score, detector by detector, once the last chunk is scored. Each hit is the build_media_hit() dict plus a "label"
-    # key ("good" above threshold, "bad" otherwise — "bad" only appears when
-    # keep_negatives is set).
-    path = Path(field_values["filepath"])
-    with open(path, "w") as f:
-        for detector_name, hit in records:
-            f.write(json.dumps({"detector": detector_name, **hit}) + "\n")
-    return {"message": f"Streamed to {path}"}
-```
-
-The `--stream-results` CLI path routes to `export_cli_streaming` instead of
-`export_cli`. Built-ins that implement it: `server_json_file` (NDJSON, one hit
-per line), `server_csv_file` (one CSV row per hit), and `gui` (prints each hit)
-flush per hit; `webhook` and `email_smtp` are **delivery** exporters that can't
-flush one hit at a time, so they batch — accumulating up to a `batch_size` field
-(default 500) and delivering each full batch as its own POST / email before
-dropping it, which keeps peak memory bounded just the same (see
-`vtscore.exporters.base.resolve_stream_batch_size`). An exporter with no
-incremental mode at all leaves `supports_streaming` at `False`, and requesting
-`--stream-results` with it is rejected with a clear error. File-based streamers
-should write to a sibling `.tmp` path and `os.replace` on success so a crash
-mid-stream can't leave a half-written file at the destination. Open
-follow-ups (globally sorted output) are tracked in
-`docs/plans/cli-stream-massive-images.md`.
-
-#### Resumable streams (`--resume`)
-
-An atomic stream shows nothing at its destination until it completes, so a
-run killed after hours of work leaves nothing to continue from. A
-`--stream-results --resume` run writes through
-`export_cli_streaming_resumable()` instead, which receives the same hits
-grouped by chunk plus a `vtscore.exporters.base.StreamResume`. The CLI owns the
-checkpoint (beside the path `resumable_stream_path()` returns); the exporter
-keeps its destination in step with it:
-
-```python
-from vtscore.utils.io import commit_write_stream, resumable_write_stream
-
-def resumable_stream_path(self, field_values):
-    return str(field_values["filepath"])
-
-def export_cli_streaming_resumable(self, header, chunks, field_values, resume):
-    # resume.position is None for a fresh run, else the position this method
-    # last committed; resumable_write_stream cuts the file back to it (dropping
-    # a chunk that was only partly written) and appends from there.
-    path = Path(field_values["filepath"])
-    with resumable_write_stream(path, resume.position) as f:
-        if resume.position is None:
-            f.write(json.dumps({"_meta": header}) + "\n")   # header once, on a fresh run
-            resume.commit(commit_write_stream(f))
-        for chunk in chunks:                                 # one list per chunk, maybe empty
-            for detector_name, hit in chunk:
-                f.write(json.dumps({"detector": detector_name, **hit}) + "\n")
-            resume.commit(commit_write_stream(f))            # fsync, then record the offset
-    return {"message": f"Streamed to {path}"}
-```
-
-Commit only once the writes before it are durable, and never in the middle of
-a chunk: the next run resumes after whatever was last committed. The position
-can be any JSON value; `commit_write_stream` returns the file's byte length.
-`supports_resumable_streaming` is derived from the override. `server_json_file`
-and `server_csv_file` implement it; an exporter that leaves it alone is refused
-by `--resume` with the list of those that do.
-
-#### Streaming a labelset (`--as-labelset`)
-
-`--stream-results --as-labelset` streams the same run's hits as **label
-entries**, so the export reads back in through a label importer. Override
-`export_labelset_streaming()` and `supports_labelset_streaming` follows
-(it is derived from the override, like `supported_payloads`):
-
-```python
-def export_labelset_streaming(self, header, elements, field_values):
-    # header = {"media_type": str,
-    #           "detectors": [str, ...],   # names only: no threshold, no balance
-    #           "keep_negatives": bool,
-    #           "dataset": {...},          # as for export_cli_streaming
-    #           "max_results": int}        # as for export_cli_streaming
-    # elements yields serialised LabeledElement dicts in chunk order: md5 and
-    # label always; origin / origin_name / filename / category / metadata where
-    # present; and "detector", naming the detector that labelled the entry.
-    # Every detector's entries arrive in the one stream, so an item two
-    # detectors score appears twice. No score and no media id.
-    path = Path(field_values["filepath"])
-    with atomic_write_stream(path) as f:
-        f.write('{"labels": [')
-        for i, entry in enumerate(elements):
-            f.write(("" if i == 0 else ",") + json.dumps(entry))
-        f.write("]}")
-    return {"message": f"Streamed to {path}"}
-```
-
-Each entry has already been through
-`vtscore.datasets.labelset.label_entry_for_export`, so it carries no number
-this server's head measured (#5131). A delivery exporter can group the stream
-with `vtscore.exporters.base.iter_stream_batches(items, batch_size)`, which
-yields lists of at most `batch_size` and always at least one, an empty list
-for an empty stream. All five built-in streamers implement it:
-`server_json_file` writes a labels JSON file and `server_csv_file` a labels CSV,
-each readable by the label importer of the same name.
-
-**Default class attributes:**
-
-| Attribute | Default | Description |
-|-----------|---------|-------------|
-| `icon` | `"📤"` | Emoji shown in the UI |
-| `opens_url` | `False` | Whether this exporter always ends by opening a browser tab — see below |
-
-#### Opening a browser tab (`open_url`)
+### Opening a browser tab (`open_url`)
 
 An exporter doesn't have to *deliver* the labelset anywhere. Return an
 `http(s)` URL under an **`"open_url"`** key and the frontend opens it in a new
 tab — which is how you hand the user off to a third-party site that has a
-viewer but no ingest API: format the selection into that site's own URL and
-return it. A delivery exporter whose remote hands back a permalink returns the
-same key.
-
-```python
-from urllib.parse import quote
-
-from vtscore.exporters.base import ResultsExporter
-from vtscore.security.url_validation import validate_browser_url
-
-
-class ReviewSiteExporter(ResultsExporter):
-    name = "review_site"
-    display_name = "Review Site"
-    description = "Open the labelset in Review Site."
-    opens_url = True
-    fields = []          # required, even when empty — there is no default
-
-    def export_labelset(self, labelset: dict, field_values: dict) -> dict:
-        ids = ",".join(e["md5"] for e in labelset.get("labels", []))
-        url = validate_browser_url(f"https://review.example.com/?ids={quote(ids, safe='')}")
-        return {"message": "Opening the labelset in Review Site.", "open_url": url}
-```
-
-Set `opens_url = True` as well **only if you always return a URL**: the flag is
-what lets the Export modal label the button "Open in &lt;name&gt;" *before*
-running anything, and — more importantly — it is what tells the modal to claim
-the browser tab while the user's click is still in hand (see the table below).
-An exporter that returns one only sometimes leaves the flag `False`; the URL
-still opens on a best-effort basis, but it is the case a popup blocker is most
-likely to eat.
+viewer but no ingest API. Set `opens_url = True` **only if you always return
+a URL**: the flag labels the Export modal's button "Open in &lt;name&gt;"
+before anything runs, and tells the modal to claim the tab while the user's
+click is still in hand. The worked example, `validate_browser_url`, and the
+encoding, length and privacy pitfalls are in
+[`results-exporters.md` § Opening a URL in the browser](../vtscore/docs/extending/results-exporters.md#opening-a-url-in-the-browser).
 
 What each surface does with the key:
 
@@ -1863,17 +1605,8 @@ What each surface does with the key:
 | Find Results' **AutoFind** tab (`POST /api/autofind/runs/{run_id}/export`) | As the dialog's other Export tabs: a blank tab claimed in the click handler and navigated when the status returns, with the success toast's **Open** action as the fallback |
 | CLI (`--exporter`) | No browser: the URL is printed under the confirmation message, and rides along as an `open_url` field on the `export_complete` event under `--progress-format json` |
 
-Every path re-validates the URL with
-`vtscore.security.url_validation.validate_browser_url` (a scheme allowlist —
-deliberately *not* the SSRF guard, since the browser makes the request and a
-`localhost` viewer is a legitimate target), so a plugin can never push a
-`javascript:` URL to the frontend. Anything you encode into the URL is visible
-to the destination site and lands in the user's browser history, so keep it to
-identifiers, and cap the length: URLs stop working around 2000 characters.
-
-The library-side guide has the full worked example and the encoding/truncation
-pitfalls: [`vtscore/docs/extending/results-exporters.md` § Opening a URL in the
-browser](../vtscore/docs/extending/results-exporters.md#opening-a-url-in-the-browser).
+Every path re-validates the URL with `validate_browser_url`, so a plugin
+can never push a `javascript:` URL to the frontend.
 
 ### Dynamic select options
 
@@ -1982,27 +1715,12 @@ LABEL_IMPORTER = PostgresLabelImporter()
 
 ### LabelImporter class reference
 
-**Required to implement:**
-
-| Member | Signature | Description |
-|--------|-----------|-------------|
-| `run()` | `(field_values: dict) -> list[dict[str, str]]` | Return list of `{"md5": ..., "label": "good"|"bad"}` dicts |
-
-**Optional overrides:**
-
-| Member | Signature | Description |
-|--------|-----------|-------------|
-| `run_cli()` | `(field_values: dict) -> list[dict[str, str]]` | CLI variant; default delegates to `run()` |
-| `run_labelset()` | `(field_values: dict) -> dict` | The import as a serialised labelset: `{"labels": [...]}` plus a `detector_meta` block when your source carries one. The routes call this, so a detector imported from a labelset this app exported keeps its training-domain summary (#5571). Default: `{"labels": run(field_values)}` |
-| `run_labelset_cli()` | `(field_values: dict) -> dict` | CLI variant of `run_labelset()`; default `{"labels": run_cli(field_values)}`. Override it whenever you override `run_labelset()` |
-| `default_detector_name()` | `(field_values: dict) -> str` | Name a detector created from this importer. Shown live in the New Detector › Trained form's Detector name box. Default: the uploaded file's stem, else `"<display_name> detector"`. See [Naming the created detector](#naming-the-created-detector) |
-| `describe_origin_param()` | `(key: str, value: str) -> str` | Word one import-record param's value for the detector Stats window's *Import* section, which labels each row with your field's own `label`: the hook a dataset importer has, for the record a detector keeps of your run. Default: `Yes` / `No` for a checkbox, anything else as recorded. Override to name a value you record as an id (a saved query); return `""` to leave the row out, and call `super()` for the keys you leave alone |
-
-**Default class attributes:**
-
-| Attribute | Default | Description |
-|-----------|---------|-------------|
-| `icon` | `"🏷️"` | Emoji shown in the UI |
+The member table (`run()`, `run_cli()`, `run_labelset()` /
+`run_labelset_cli()` for a source that carries a `detector_meta` block,
+`default_detector_name()`, `describe_origin_param()`, `icon`) and the
+returned label format are the library contract:
+[`label-importers.md` § The contract](../vtscore/docs/extending/label-importers.md#the-contract),
+which `scripts/gates/check-extension-docs.py` holds to the code.
 
 ### Naming the created detector
 
@@ -2046,7 +1764,8 @@ failure as "no suggestion" and falls back to its own default.
 ### How it gets invoked
 
 1. `GET /api/label-importers` returns available label importers.
-2. `POST /api/label-importers/import/<name>` invokes `run()` and applies
+2. `POST /api/label-importers/import/<name>` invokes `run_labelset()`
+   (which defaults to wrapping `run()`) and applies
    the returned labels to the active dataset's media, matching each entry
    by its `origin` + `origin_name` and by `md5`
    (`vtscore.state.media_lookup.resolve_media_ids`). Entries that match

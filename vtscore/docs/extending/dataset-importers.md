@@ -28,6 +28,7 @@ on the library API and third-party packaging.
 ## Contents
 
 - [The minimum contract](#the-minimum-contract)
+  - [Member reference](#member-reference)
 - [Two ways to implement: `run()` vs. per-record hooks](#two-ways-to-implement-run-vs-per-record-hooks)
 - [Building media dicts](#building-media-dicts)
 - [Pre-computed embeddings, MD5s, and metadata](#pre-computed-embeddings-md5s-and-metadata)
@@ -42,7 +43,7 @@ on the library API and third-party packaging.
 ## The minimum contract
 
 A `DatasetImporter` subclass must set four class attributes and
-implement one of two flow shapes:
+implement one of its override points (the two commonest are below):
 
 | Attribute | Purpose |
 |-----------|---------|
@@ -51,14 +52,9 @@ implement one of two flow shapes:
 | `description: str` | One-sentence subtitle |
 | `fields: list[PluginField]` | User-configurable inputs (rendered into a form / CLI flags / validation schema) |
 
-Optional class attributes worth knowing (all on `ImporterBase` in
-`base/core.py`): `picker_view` (`"form"` by default, which builds a
-generic form from `fields`; the other values select a dedicated widget in
-the app's Add Dataset modal), `category` (picker tab, default
-`"services"`), `handles_own_clipping` (set `True` only if your `run()`
-applies the clipper itself, so the load pipeline must not clip a second
-time), `multi_output` (see [Multi-dataset imports](#multi-dataset-imports)),
-and the origin knobs covered under [Origins](#origins).
+Every optional hook and class attribute (all on `ImporterBase` in
+`base/core.py` or `DatasetImporter` in `base/dataset_importer.py`) is in
+the [Member reference](#member-reference) below.
 
 Then either:
 
@@ -75,6 +71,49 @@ Then either:
 Expose a module-level `IMPORTER = YourImporter()` so the registry picks
 it up. The sentinel must be an already-instantiated plugin object, not
 the class.
+
+### Member reference
+
+**Required to implement (pick one; see [Choosing your override point](#choosing-your-override-point)):**
+
+| Member | Signature | Description |
+|--------|-----------|-------------|
+| `list_records()` + `fetch_record()` | see [Two ways to implement](#two-ways-to-implement-run-vs-per-record-hooks) | **Hook 1.** Per-record / bulk-record split for **single-source-type** service importers. Default `fetch_source_media()` delegates to these |
+| `fetch_source_media()` | `(spec: SourceSpec, field_values: dict, thin: bool = False) -> Iterator[dict]` | **Hook 2.** Per-spec fetch for **multi-source-type** service importers. Yield raw media dicts of `spec.source_type`; framework runs `spec.converter` on each. See [Multi-media imports](#multi-media-imports) |
+| `fetch_all_source_media()` | `(specs: list[SourceSpec], field_values: dict, thin: bool = False) -> Iterator[tuple[SourceSpec, dict]]` | **Hook 3.** Bulk fetch for service-style importers whose backend returns mixed source types in one call. Yield `(spec, raw_media)` pairs; framework runs converters and ingests. Default delegates to `fetch_source_media()` per spec. See [Multi-media imports](#multi-media-imports) |
+| `run()` | `(field_values: dict, medias: dict, thin: bool = False) -> None` | **Hook 4.** Full control: populate `medias` in-place yourself. Used by folder-shaped importers that delegate to `load_dataset_from_folder()` and `run_converters_on_folder()` |
+
+**Optional overrides:**
+
+| Member | Signature | Description |
+|--------|-----------|-------------|
+| `_fetch_records_bulk_impl()` | `(records: list, field_values: dict, thin: bool) -> list[dict | None]` | Batched fetch hook. Default loops `fetch_record`. Override to issue concurrent / batched I/O |
+| `run_cli()` | `(field_values: dict, medias: dict, thin: bool = False) -> None` | CLI variant; default wraps `file` field paths as `CliUploadedFile` and delegates to `run()`. Override only when CLI behaviour genuinely diverges |
+| `get_field_options()` | `(field_key: str, current_values: dict) -> Sequence[FieldOption]` | Compute dropdown options for fields declared with `dynamic_options=True`; each option is a plain string or a `(value, label)` tuple. See [Dynamic field options](../../../docs/EXTENDING-plugins.md#dynamic-field-options) |
+| `default_display_name()` | `(field_values: dict) -> str` | Name the datasets this importer produces. Shown live in the form's Dataset Name box and used verbatim when the user leaves it blank. Default derives a name from your URL / path / upload fields. See [Naming the imported dataset](../../../docs/EXTENDING-plugins.md#naming-the-imported-dataset) |
+| `run_chunked()` | `(field_values, chunk_size, thin) -> Iterator[dict]` | Yield chunks of medias for piecewise processing. Also override the `supports_chunked` property to return `True` |
+| `run_outputs()` | `(field_values, outputs: list[OutputSpec], thin) -> Iterator[tuple[OutputSpec, dict]]` | **Multi-dataset import:** produce every dataset in `outputs` from one run, yielding `(output, medias)`. Default runs `run()` once per output. Override to acquire the source once. See [Multi-dataset imports](#multi-dataset-imports) |
+| `run_outputs_chunked()` | `(field_values, outputs, chunk_size, thin) -> Iterator[tuple[OutputSpec, dict]]` | Chunked twin of `run_outputs()`; the hook the pipeline drives when `supports_chunked` is `True`. Default runs `run_chunked()` once per output |
+| `multi_output` | `bool` (class attribute, default `True`) | Whether one run may produce several datasets. Set `False` on an importer fixed to one dataset (the demo importer); the form then never offers **Multi-Dataset** and the API refuses `outputs` |
+| `category` | `str` (class attribute, default `"services"`) | The Add Dataset picker tab: `"services"`, `"server"`, `"local"`, `"demo"`, or `""` (left out of the tabbed picker). A new tab id can be given a label and icon with `vtscore.datasets.importers.tabs.register_picker_tab()` |
+| `origin_suppressed` | `bool` (class attribute, default `False`) | `True` makes `build_origin()` return empty `params`; for importers that set a per-media origin on every record (see [Origins](#origins)) |
+| `extra_origin_keys` | `tuple[str, ...]` (class attribute, default `()`) | Non-field `field_values` keys to copy into the origin `params`; `source_specs` is always added |
+| `handles_own_clipping` | `bool` (class attribute, default `False`) | `True` when `run()` applies the clipper itself (the demo importer), so the pipeline skips its own clipper stage instead of clipping twice |
+| `picker_view` | `str` (class attribute, default `"form"`) | Which Add Dataset widget renders the importer; the other values (`"local_folder"`, `"local_files"`, `"server_folder"`, `"demo"`) select built-in UI sections, so a new importer keeps `"form"` |
+| `run_chunked_cli()` | `(field_values, chunk_size, thin) -> Iterator[dict]` | CLI variant of `run_chunked()` |
+| `run_chunked_cli_deferred()` | `(field_values, chunk_size, thin) -> Iterator[DeferredChunk]` | `run_chunked_cli()`'s chunks walked but not built, so a resumed `--resume` run passes the ones it already wrote without reading them. Default wraps `run_chunked_cli()`'s built chunks. See [Chunked loading](#chunked-loading-and-resumed-cli-runs) |
+| `build_origin()` | `(field_values: dict) -> dict` | Build an origin dict for provenance tracking. Default uses importer name + string field values |
+| `build_cli_args()` | `(field_values: dict) -> str` | Reconstruct CLI arguments from field values |
+| `origin_display()` | `(origin: dict) -> str` | Human-readable string for an origin dict |
+| `describe_origin_param()` | `(key: str, value: str) -> str` | Word one origin param's value for the dataset Stats window, which labels each row with your field's own `label`. Default: `Yes` / `No` for a checkbox, a media type's name, `source_specs` as the converters run (`"Images → Faces"`), anything else as recorded. Override to name a value you record as an id (the demo importer names its demo); return `""` to leave the row out, and delegate to the base implementation for the keys you leave alone |
+| `can_reload_from_origin()` | `(origin: dict) -> bool` | Whether data can be re-loaded from an origin. Default: `True` |
+| `reload_from_origin()` | `(origin: dict) -> dict | None` | Extract field_values from an origin for re-import |
+| `resolve_file()` | `(origin, origin_name, filename) -> Path | None` | Resolve a media file from origin info. Default: `None` |
+| `effective_source_specs()` | `(field_values: dict) -> list[SourceSpec]` | Resolve the user's form values into a flat list of `(source_type, converter, params)` rows for multi-media imports. See [Multi-media imports](#multi-media-imports) |
+
+The instance attributes that carry pre-computed vectors, MD5s and
+metadata are under
+[Pre-computed embeddings, MD5s, and metadata](#pre-computed-embeddings-md5s-and-metadata).
 
 ## Two ways to implement: `run()` vs. per-record hooks
 
@@ -167,6 +206,10 @@ works):
 | `content_md5s: dict[str, str]` | filename → hex MD5; loader skips its own hashing |
 | `custom_metadata_map: dict[str, dict[str, Any]]` | filename → per-file metadata dict; entries with an `"md5"` or `"embedding"` key override the above |
 
+They are inputs to `load_dataset_from_folder()` and its chunked twin
+(pass `content_vectors=self.content_vectors`, and so on), which is where
+they take effect; nothing else reads them off the importer.
+
 Lookup tries the relative path first (for files in subdirectories),
 then the basename. When both keys exist for the same file with
 different values, the loader logs a warning and keeps the
@@ -184,7 +227,11 @@ embedder it is filed under, raises `MismatchedVectorError` (a
 any float dtype becomes `float32`. A *nameless* vector (a
 `custom_metadata_map` `"embedding"`, or `content_vectors` with no
 embedder name) is stamped with the load's embedder by the embed stage,
-which checks its width then. Don't persist vectors
+which checks its width then. A vector you put straight into a media
+dict's `embeddings` (a dict you build yourself) skips `normalize_vector`:
+the embed stage checks only its width against the embedder it is filed
+under, so it must already be a finite `float32` row.
+Don't persist vectors
 or model weights to disk on your own; the library re-derives them
 from origins.
 

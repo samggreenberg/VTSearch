@@ -5,8 +5,8 @@ Asserts three invariants from scripts/screenshots/README.md:
 
   (a) every shot id in docs/user/screenshots.manifest.ts has BOTH theme files
       (`<id>.light.webp` and `<id>.dark.webp`) on disk under docs/user/assets/;
-  (b) every screenshot the user-facing docs embed (USER_GUIDE.md, the how-to
-      pages under docs/user/howto/, README.md, demos.md) — i.e. each
+  (b) every screenshot the user-facing docs embed (USER_GUIDE.md, REFERENCE.md,
+      the how-to pages under docs/user/howto/, README.md, demos.md) — i.e. each
       `assets/<id>.<theme>.webp` reference — resolves to a real manifest id;
   (c) every shot named by an entry in the reshoot queue (docs/reshoot-queue/,
       one file per change) resolves to a real manifest id, or, spelled
@@ -34,6 +34,7 @@ THEMES = ("light", "dark")
 HOWTO = ROOT / "docs" / "user" / "howto"
 DOCS = [
     ROOT / "docs" / "user" / "USER_GUIDE.md",
+    ROOT / "docs" / "user" / "REFERENCE.md",
     *sorted(HOWTO.glob("*.md")),
     ROOT / "README.md",
     ROOT / "docs" / "demos.md",

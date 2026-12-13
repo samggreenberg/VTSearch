@@ -452,8 +452,8 @@ check_compat(index_metadata, record.compat)               # before every add and
 
 `check_compat` raises `CompatibilityError` when the tags differ, and also
 when the index carries no stamp at all (a guard that passed on a missing
-stamp would pass every pre-existing mixed index). `single_compat(records)`
-asserts a batch shares one space.
+stamp would pass every pre-existing mixed index). `single_compat(compats)`
+returns the one tag a batch's tags share, and raises when they disagree or there are none.
 
 ## CSV and NPZ formats
 
@@ -528,6 +528,11 @@ server's provider through `vtscore/media/face/imagekit_bridge.py`.
   vectors): the provider runs on the crop itself and the best detection's
   embedding is the crop's. It refuses to add its vector to a crop stamped with
   another provider's `Face Compat`, so one dataset holds one embedding space.
+- **The face line's floors** sit beside the pipeline config too:
+  `face_ball.json` holds one entry per `Face Compat` space, fitted by
+  `scripts/data/fit_face_ball.py` (`vtscore/media/face/face_ball.py` reads
+  it). A space with no entry keeps the uncalibrated line and says so; see
+  "the face ball" in [`docs/ML.md`](../docs/ML.md#below-the-label-quota-the-goods-centroid-not-a-head).
 - The runtime options follow the app's own device (`VTSEARCH_DEVICE`) and
   thread (`VTSEARCH_TORCH_THREADS`) settings; a config's `runtime` block is
   for the CLIs.
@@ -555,6 +560,7 @@ imagekit/
             face_embedding_extractor.py  # FaceEmbeddingExtractor (ONNX, open weights)
             magface_ir100.json           # reference extractor configs (copy beside your weights)
             arcface_r50.json
+            arcface_mbf.json
         providers/
             oss.py         # OssFacePipeline
             ext.py         # ExtFacePipeline (lazy import of the IMAGEKIT_EXT_BACKEND module)

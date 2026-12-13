@@ -51,8 +51,8 @@ workflow](#daily-workflow) is one command on each side.
 2. **Create the virtualenv and install the GPU dependencies.** Match the CUDA
    wheel to your cluster's drivers and cards (a node whose driver reports CUDA
    12.6 takes `cu126`; a Turing-or-newer card on a driver at CUDA 12.9 or
-   later takes `cu129`, the one tag that also gets cuML; a V100 takes `cu126`
-   on any driver from CUDA 12.6 up):
+   later takes `cu129`; a V100 takes `cu126` on any driver from CUDA 12.6 up.
+   `cu129` and `cu126` are the tags that also get cuML):
 
    ```bash
    python3 -m venv .venv
@@ -202,7 +202,7 @@ a human wants.
 
 ### Relaying the app to another device
 
-If the machine running the tunnel is a always-on box that holds the VPN — and
+If the machine running the tunnel is an always-on box that holds the VPN — and
 the device you actually browse from is a different one — the two knobs above are
 what bridge them. `VTS_BIND` binds the forwarded port to an address that other
 device can reach:
@@ -301,9 +301,8 @@ sbatch --job-name=suite-<n> --output=<logdir>/tests-%j.out \
 `sbatch` copies the script into slurmd's spool at submit time, so the running
 job is not affected by the checkout it performs, or by a later `git pull` of
 the `dev` checkout. The job then fetches and, if the submitted copy is not
-byte-for-byte `origin/dev`'s, runs `origin/dev`'s instead (#5484: the `dev`
-checkout once sat 791 commits behind, and its copy refused every current
-worktree). The log's `=== suite.sbatch` line says which copy ran. Give the suite a worktree of its own (`git worktree add
+byte-for-byte `origin/dev`'s, runs `origin/dev`'s instead, so a stale `dev`
+checkout cannot judge current branches with an old gate. The log's `=== suite.sbatch` line says which copy ran. Give the suite a worktree of its own (`git worktree add
 --detach`): it moves that worktree's HEAD for the length of the job. Read the
 log's `=== HEAD` and `=== ref` lines to see which commit actually ran.
 The job runs on a fresh `VTSEARCH_DATA_DIR` under `$TMPDIR` and removes it at

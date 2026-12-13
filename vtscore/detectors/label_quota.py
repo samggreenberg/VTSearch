@@ -69,7 +69,8 @@ in every seed.  The Region path's head (DINOv3 patches) passes the query by
 vote 10, so a patch space has no hold: there the same hold loses -0.035 over
 votes 1-25 (``docs/experiments/2026-10-12-handover-4736``).  The Train view's
 learned sort is the head either way: the hold changes what is shown, never
-what Autopilot asks.
+what Autopilot asks.  The app ships the hold off (``QUERY_HOLD_LABELS = 0``,
+#5556; see the constant); an eval arm can still turn it on.
 
 **The typed query's miss (#4800).**  On a patch space, once the typed query has
 missed - a Bad before the Goods quota, :func:`query_missed` - a typed-query

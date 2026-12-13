@@ -140,12 +140,14 @@ VTSearch/
 │                           initialize_server() (gunicorn imports this)
 │
 ├── vtscore/                Library tier; no Flask dependency (gated, see below)
-│   ├── config/             CoreConfig (core_config.py), paths / DATA_DIR, model IDs, runtime knobs
-│   ├── host_seams.py       The complete list of callbacks the app installs into the library
+│   ├── config/             CoreConfig (core_config.py), paths / DATA_DIR, model IDs, runtime knobs,
+│   │                       gpu_backends.py (cuML routing)
+│   ├── host/               What the library asks of its host app: seams.py (the complete list of
+│   │                       callbacks the app installs) and achievements.py (the recording seam)
 │   ├── cli/                CLI autodetect workflow, one module per stage (pipeline.py:
 │   │                       pipeline YAML; progress.py: text / NDJSON progress)
-│   ├── io.py, gpu_backends.py, single_instance.py
-│   │                       Runtime modules: plugin file I/O, cuML routing, the port lock
+│   ├── *.py aliases        host_seams, io, gpu_backends, single_instance, achievements_hooks,
+│   │                       cli_*: deprecated top-level names kept for out-of-tree importers
 │   ├── media/              MediaType, MediaEmbedder, MediaClipper and MediaCleaner ABCs
 │   │                       (base.py, embedder.py, clipping/clipper.py, clipping/cleaner.py),
 │   │                       shared clipping/, structural/ and torch_utils/ subpackages, plus
@@ -170,15 +172,16 @@ VTSearch/
 │   ├── coverage/           Coverage Atlas algorithm
 │   ├── projection/         VTSBrowse canvas backend: UMAP layout, binning, tiles, signposts
 │   ├── concurrency/        Async jobs, load gates, memory budget, progress, SSE channels
-│   │                       (events.py), stall diagnostics
-│   ├── state/              DatasetContext / DetectorContext and their registries (core.py),
+│   │                       (events.py), stall diagnostics, the port lock (single_instance.py)
+│   ├── state/              DatasetContext / DetectorContext and their registries (core.py
+│   │                       re-exports the context system; see State submodule organisation),
 │   │                       votes and click times, current user, coverage wiring
 │   ├── timing/             Per-step weights that pace each progress bar
 │   ├── plugins/            PluginBase, PluginField, PluginRegistry; inventory.py (--list-plugins);
 │   │                       origin_rows.py (a recorded form as a Stats window's rows)
 │   ├── security/           Path / URL / archive / pickle safety, the LoginProvider ABC
 │   ├── sync.py             SyncSource generic base
-│   ├── utils/              Shared helpers
+│   ├── utils/              Shared helpers; io.py (plugin file I/O)
 │   └── docs/               The library's own doc set
 │
 ├── vtsearch/               Flask app tier (imports Flask; not library-safe)
@@ -187,6 +190,9 @@ VTSearch/
 │   │                       binding), AutoFind runs, the admin's import hooks, context-carrying
 │   │                       threads, logging, the diagnostic preset, thread counts
 │   ├── errors.py           Error handlers + the one JSON error envelope
+│   ├── achievements.py     Per-user achievement counters (catalog in achievements_catalog.py)
+│   ├── metrics.py          Sink for the SPA's usage-metrics events (POST /api/metrics)
+│   ├── domain_overlap.py   The training-domain overlap check (Find / AutoFind / Tune warnings)
 │   ├── settings/           Two-tier settings; models.py is the source of truth for types,
 │   │                       defaults and ranges, admin_overrides.py declares one descriptor per
 │   │                       admin override (CLI flag, env var, validator, /api/settings key)
@@ -262,7 +268,7 @@ library tier fails the gate rather than merely being frowned upon.
 file names repeat those of `vtsearch/routes/`, which invites co-locating each
 schema with its blueprint, but the schemas are a shared type layer rather than
 per-route detail: `schemas/detectors.py` builds on seven sibling modules, and
-`schemas/datasets.py` serves four route packages. Moved into `routes/`, those
+`schemas/datasets/` serves four route packages. Moved into `routes/`, those
 imports would run through each route package's `__init__`, which imports every
 blueprint in it, and invite import cycles for no gain. The move would not
 change the OpenAPI document (`frontend/openapi.json` sorts its keys, and names
@@ -311,8 +317,9 @@ modules on the right.
 │ vtscore/exporters/*      │  │ vtscore/labels/        │
 │                          │  │ importers/*            │
 │ base.py (ABC)            │  │                        │
-│ server_json, server_csv, │  │ base.py (ABC)          │
-│ email_smtp, webhook, gui,│  │ server_json, server_csv│
+│ server_json_file,        │  │ base.py (ABC)          │
+│ server_csv_file,         │  │ server_json_file,      │
+│ email_smtp, webhook, gui,│  │ server_csv_file        │
 │ open_url,                │  │                        │
 │ portable_detector        │  │                        │
 │                          │  │                        │
@@ -336,8 +343,8 @@ modules on the right.
 │ sources/*                   │            │ vtscore/labels/sync.py      │
 │                             │            │                             │
 │ base.py (SettingsSource)    │            │ base.py (LabelsetSource)    │
-│ server_json_file            │            │ server_json_file            │
-│                             │            │                             │
+│ server_json_file            │            │ server_json_file,           │
+│                             │            │ shared_folder               │
 │ (NO Flask; reads/writes     │            │ (NO Flask; reads/writes     │
 │  settings via file I/O)     │            │  labelsets via file I/O)    │
 └─────────────────────────────┘            └─────────────────────────────┘
@@ -405,7 +412,7 @@ modules on the right.
 | `vtscore/projection/` | No | No (params) | **Yes**: numpy + UMAP over an (N, d) matrix |
 | `vtscore/state/` | No | N/A (IS the state) | **Yes**: plain Python dicts |
 | `vtscore/config/` | No | No | **Yes**: just constants |
-| `vtscore/utils/io.py` + `gpu_backends.py` | No | No | **Yes**: file I/O / backend selection |
+| `vtscore/utils/io.py` + `vtscore/config/gpu_backends.py` | No | No | **Yes**: file I/O / backend selection |
 | `vtscore/security/login.py` | No | No | **Yes**: `LoginProvider` ABC + `DefaultLoginProvider` |
 | `vtsearch/auth/` | Lazy (`session`, `g`) | No | Partially: the Flask-session providers need Flask |
 | `vtsearch/routes/` | **Yes** | **Yes** | No: Flask-specific |
@@ -722,31 +729,15 @@ The two Pydantic models in `vtsearch/settings/models.py` are the authoritative
 field lists — this document names the tiers and the shape, not every key.
 
 - **Server tier** (`ServerSettings`, shared, `data/settings.json`): the
-  deployment-level knobs an operator sets — `saved_datasets_dir`,
-  `detectors_dir`, `max_concurrent_*`, `hidden_plugins`,
-  `dataset_max_age_days`, `support_email`, `docs_links`, `blur_rules`,
-  `semantic_only`,
-  `autopilot_only`, `solo_media_type`, `projection_n_neighbors`,
-  `projection_min_dist`,
-  `browse_signpost_vocab`, `default_settings_source`,
-  `default_labelset_source`, `labelset_source_push_interval_seconds`,
-  `enable_metrics`.
+  deployment-level knobs an operator sets (data directories, concurrency
+  caps, hidden plugins, `blur_rules`, the default sync and sharing sources,
+  `enable_metrics`, …).
 - **Per-user tier** (`UserSettings`, `<user_data_dir>/user_settings.json`):
-  everything else — the preferences a user arrives with. `volume`, `theme`,
-  `beta`, `enrich_descriptions`, `calibrate_count`,
-  `calibration_fraction`, `audio_playing`, `show_animations`, `show_usage_bars`,
-  `show_metadata`, `face_compare`, `face_even_out`,
-  the `browse_*` canvas preferences, `grid_icon_size_*`, `focus_mode_*`,
-  `panel_pct_*`, `autopilot_*`, `solo_embedder_per_media_type`,
-  `settings_source`, `achievement_state`, and the
-  **AutoFind** keys `autofind_detectors`, `autofind_exporter`,
-  `autofind_exporter_field_values`, `autofind_on_import` (whether a web
-  import runs the AutoFind detectors; the Add Dataset checkbox's memory), and
-  `autofind_cli_delete_dataset` (whether a CLI `--autodetect` run deletes the
-  dataset it imported once its detectors have run), `autofind_export_enabled`
-  (whether a web AutoFind run sends its results to the exporter), and
-  `import_alerts_enabled` (whether the admin's import hooks are told this user
-  wants alerts, as `DatasetImported.notify`).
+  everything else — the preferences a user arrives with (theme, volume, the
+  `browse_*` canvas and panel preferences, the `autopilot_*` and `autofind_*`
+  keys, `settings_source`, `achievement_state`, …).
+
+[SETTINGS.md](SETTINGS.md) documents both files key by key.
 
 Seven settings double as **admin overrides**: an operator can pin the
 server-tier `solo_media_type`, `hidden_plugins`, `dataset_max_age_days`,
@@ -768,8 +759,6 @@ Four AutoFind keys (`autofind_detectors`, `autofind_exporter`,
 `autofind_exporter_field_values`, `autofind_cli_delete_dataset`) read through
 to the server file for the built-in `default` user (CLI / single-user); see
 `_DEFAULT_USER_FALLBACK_KEYS` in `vtsearch/settings/schema.py`.
-`theme` has four values: `system` (the default; follow the OS), `dark`,
-`light`, and `highviz` (high-contrast).
 
 Detectors are persisted as JSON files, `<detectors_dir>/<slug>.json`
 (default `data/detectors/`), by `vtscore.detectors.store.save_detector` /
@@ -833,7 +822,12 @@ re-exports all of them for app-tier call-sites:
 
 | Submodule (`vtscore/state/`) | Responsibility |
 |------------------------------|----------------|
-| `core.py` | `DatasetContext`, `DetectorContext`, context registries, `_state_lock`, the `override_*` / `thread_*` context scopers |
+| `core.py` | The import path for the whole context system: re-exports the modules below, plus the scalar accessors and the `with_*` scoped switchers |
+| `primitives.py` | `_state_lock`, the registry lock, the not-loaded / request-missing errors |
+| `resolution.py` | The host-installed request predicate and context resolvers (`register_*`), the shared thread-local |
+| `dataset_context.py` / `detector_context.py` | `DatasetContext` (with `MediasDict`) and `DetectorContext` |
+| `dataset_registry.py` / `detector_registry.py` | The loaded-context stores, the request-missing sentinels, the active-context resolution chain, the `thread_*` / `override_detector_context` scopers |
+| `detector_lines.py` | A detector's line re-derived from its cached estimators (re-cuts, balance state) |
 | `current_user.py` | Framework-free current-user resolution (`register_request_user_resolver`) |
 | `votes.py` | Vote operations, click-time tracking, label history, text-sort suggestions, learned scores |
 | `coverage.py` | Coverage atlas build/cache on the active dataset (the algorithm is `vtscore/coverage/`) |
@@ -1675,11 +1669,8 @@ both edges: a user can pick the `hard` select mode by hand and get autopilot's
 exact margin-sampled draw, and autopilot's own `good` phase is mechanically a
 top-of-list draw.
 
-Recording only — nothing reads these values back to change behaviour. The
-consumer it was recorded for, partitioning the conformal calibration set by
-trustworthy surfacing context, was retired before it ran once the precision-floor
-ruling chose random verification (#4267, #5260); the record stays as the only
-measure of real, not simulated, vote-order bias. Two rules keep the record
+Recording only — nothing reads these values back to change behaviour; the
+record is kept as the only measure of real, not simulated, vote-order bias. Two rules keep the record
 honest: it is written **only on a vote-state change** (an idempotent
 re-apply keeps what the original click recorded, so a stale tab cannot rewrite
 it), and `restore_labels_from_detector` carries it back into

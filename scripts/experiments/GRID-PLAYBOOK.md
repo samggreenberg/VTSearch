@@ -7,16 +7,10 @@ sweep — most of it was learned by getting it wrong. (The older `scripts/sod`
 sweeps live only on the `evaluation-framework` branch and cannot be pointed at
 `dev`; see `docs/experiments/2026-08-07-spike-check-2847/REPORT.md`.)
 
-This file covers **SLURM resources**. Its companions cover the rest of running a
-study, and the `grid-experiments` skill ties all three together:
-
-- **`preflight.sh`** — run before submitting arms; blocks the mistakes that are
-  mechanically checkable (results-dir collisions, the wrong mount's free space,
-  a stale worktree).
-- **`LESSONS.md`** — the incident log: what broke on real studies, what it cost,
-  and whether it is now prevented or still only advice. It indexes
-  `lessons/`, one file per incident; when something breaks, add a file there and
-  re-run `python scripts/gates/gen-docs-inventories.py`.
+This file covers **SLURM resources**. The rest of running a study (the
+`preflight.sh` gate, launching, monitoring, reports) is in the `grid-experiments`
+skill (`.claude/skills/grid-experiments/SKILL.md`), and what broke on past
+studies is indexed in [`LESSONS.md`](LESSONS.md).
 
 ## 1. Right-size `--mem` (the #1 silent time-sink)
 

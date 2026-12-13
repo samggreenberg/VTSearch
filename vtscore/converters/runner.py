@@ -91,8 +91,9 @@ def _scan_source_files(folder_path: Path, source_mt, recursive: bool) -> list[Pa
             source_files.extend(rglob_follow_symlinks(folder_path, ext))
         else:
             source_files.extend(glob_top_level(folder_path, ext))
-    source_files.sort()
-    return source_files
+    # The scans ignore case (#5782), so patterns differing only in case
+    # (``*.mp4`` and ``*.MP4``) both find a file: list each file once.
+    return sorted(set(source_files))
 
 
 #: Parent-importer ``origin.params`` keys that locate the corpus a converted

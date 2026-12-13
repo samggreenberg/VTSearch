@@ -511,8 +511,7 @@ AutoFind (see [find-label](api/find.md#find-label-score--label-the-active-datase
 A detector made from a typed query (its `text_query`, else its first `text`
 example) scores as that query's own set: each item's cosine to the query in
 the dataset's text embedder, cut where the text sort draws its line at the
-detector's balance, past the label quota too on a single-vector space
-until it has 30 labels. It needs no label, so such a detector runs before
+detector's balance. It needs no label, so such a detector runs before
 its first one. A detector with no typed query scores as the Goods' centroid
 from its first Good; with no Good it stops the run (`Detector '<name>' has no
 labels.` when it has no label at all). Either way the run prints
@@ -776,25 +775,14 @@ dataset in turn: a `dataset_start` event (`name`, `media_type`, `category`,
 / `detection_skipped` / `export_complete` then arrive once per dataset
 (`detection_skipped` naming it in `dataset`), a dataset whose import failed is a
 `dataset_failed` event (`name`, `error`), and the import's `progress` events
-carry the dataset's name as `dataset`:
-
-```bash
-python app.py --autodetect --dataset data.pkl --settings settings.json \
-    --progress-format json \
-  | jq -r 'select(.event == "dataset_saved") | .dataset_id'
-```
+carry the dataset's name as `dataset`.
 
 A media the scorer cannot embed — a corrupt image, an unresolvable thin path, a
 pre-computed vector of the wrong width — is **skipped**, not fatal: one bad file
 must not take a long run down with it. Each skip is reported as a
-`medias_skipped` event carrying the count and the first of the affected ids, so
-a hit count that is short of the file count is never silent:
-
-```bash
-python app.py --autodetect --importer server_folder --path /data/images \
-    --media-type image --settings settings.json --progress-format json \
-  | jq -r 'select(.event == "medias_skipped") | .skipped_ids[]'
-```
+`medias_skipped` event carrying the count (`skipped`) and the first 100 of the
+affected ids (`skipped_ids`), so a hit count that is short of the file count is
+never silent.
 
 An exporter can format its results into a URL for a browser to open rather than
 delivering them anywhere (the built-in `open_url` exporter does exactly this).

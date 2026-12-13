@@ -16,8 +16,8 @@ throwaway bug-hunt captures, which are working artifacts and belong nowhere near
 the manifest.
 
 **Locked decisions (2026-06-07).** Capture engine = checked-in automated
-Playwright/CDP script (needs chromium). Doc scope = USER_GUIDE.md, the how-to
-pages under `docs/user/howto/`, README.md and demos.md (dev/ops docs get none). Themes = both light + dark (each logical
+Playwright/CDP script (needs chromium). Doc scope = USER_GUIDE.md, REFERENCE.md,
+the how-to pages under `docs/user/howto/`, README.md and demos.md (dev/ops docs get none). Themes = both light + dark (each logical
 shot yields a `{light,dark}` pair). Annotations = declared in the manifest,
 drawn by the harness as a pre-capture DOM overlay — never hand-edited.
 
@@ -32,16 +32,12 @@ them, which is how the harness knows which ones are yellow smileys. The
 drawings are a pure function of the generator and its seed, so the shots are
 reproducible, and making them needs no download beyond the embedding models.
 
-The guide was shot on the slide deck's Book example (COCO photographs,
-`scripts/screenshots/book-example.mjs`) before this (#4202), and on flat
-triangles and circles with arbitrary votes before that. The photographs were
-the real job but a ~1 GB download per refresh; the triangles were free but a
-user guide taught on a problem nobody has. The smileys keep what each bought:
-a concept a person would actually hunt for, with real near-misses (yellow
-faces that are not smiling, smiling faces that are not yellow, yellow discs
-with no face), drawn for free anywhere. The deck's harness still shoots the
-Book example on the same app, so each harness clears the other's datasets and
-detectors before it shoots. Shots that must show the *demo picker itself*
+The smileys give a concept a person would actually hunt for, with real
+near-misses (yellow faces that are not smiling, smiling faces that are not
+yellow, yellow discs with no face), drawn for free anywhere. The slide deck's
+harness shoots its own Book example (COCO photographs,
+`scripts/screenshots/book-example.mjs`) on the same app, so each harness
+clears the other's datasets and detectors before it shoots. Shots that must show the *demo picker itself*
 screenshot the picker UI, not a downloaded dataset.
 
 **The face example** (#5605). The guide's *Faces* shots (Show in photo, Collapse
@@ -53,7 +49,7 @@ after the last, so no Smiley shot's Dashboard lists it. It is:
 
 - **Photos: 80 from Celebrities in Context.** That is the demo the guide's
   *Faces* steps import: Celebrity Together (Zhong, Arandjelovic & Zisserman,
-  ACCV 2018), red-carpet and press photos of public figures, from the Hugging
+  ECCV 2018 workshops), red-carpet and press photos of public figures, from the Hugging
   Face mirror `Juoguessr/celebritytogether` (`vtscore/datasets/downloader/core.py`).
   The mirror states no licence, and the photos' copyright stays with their
   photographers. They are real, named people, and the shots carry their faces
@@ -157,9 +153,7 @@ shot is taken, pass or fail, so no later shot inherits the change.
 browser reports and the `data-theme` attribute it resolves to, so both files
 come from one frame: light is taken, the theme flips, dark is taken. That
 halves the recipe time, which is most of a run, and makes each pair show the
-same moment; when every theme replayed the recipe, the light run's leftovers
-(a persisted Manual tab, a panel width `after` could not restore exactly) could
-put the dark shot in a different state. Anything styled by CSS follows the flip,
+same moment. Anything styled by CSS follows the flip,
 and the Browse canvas, minimap and legend repaint on it. A frame holding
 something that paints the theme's colours once and keeps them (the progress
 modal's charts, the Help panel's images) sets `rerunPerTheme` on its shot.
@@ -170,14 +164,12 @@ It only ever starts a sort in answer to something the page received — a
 response, or a ≤ 300 ms timer set as one landed — so `settleSorts` waits for a
 sort to begin *or* for the page to go quiet (nothing in flight and nothing
 landed for a second), then for every begun sort to settle and the page to go
-quiet again. The old fixed start windows (up to 15 s) now only cap that wait;
-they used to run out in full whenever no sort came, which was most of a run.
+quiet again. Fixed start windows (up to 15 s) only cap that wait.
 
 **Timing.** Every shot's log line gives its time, split into recipe, sort
 settling and capture; the run ends with the slowest ten, and `refresh.sh` with
 its phase totals (app start, fixtures, capture). On a 4-vCPU cloud container a
-full run went from ~45 min to ~18: about 5.5 min of fixture import and 13 of
-capture.
+full run takes ~18 min: about 5.5 min of fixture import and 13 of capture.
 
 **WebP, not PNG** (#4202). It came in while the shots were photographs behind
 UI chrome, which PNG is bad at: a full-window shot was 2.4–3.4 MB lossless —

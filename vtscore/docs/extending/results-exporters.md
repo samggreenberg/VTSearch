@@ -51,6 +51,7 @@ Optional overrides:
 | `opens_url: bool` | `False` | Set `True` when your export method always returns an `"open_url"` - see [Opening a URL in the browser](#opening-a-url-in-the-browser) |
 | `export(results, field_values)` | raises | Legacy single-method form. The named methods delegate here when unoverridden, which keeps pre-existing plugins working; prefer the named methods in new code |
 | `export_cli(results, field_values)` | delegates to `export_find_results()` | Override only when CLI-supplied values need different handling (rare) |
+| `needs_trained_detectors` / `export_cli_detectors(detectors, field_values)` | `False` / raises | Consume the trained classifiers rather than their hits (CLI `--pipeline` / `--autodetect` only). With the property `True` the pipeline calls `export_cli_detectors()` instead of `export_cli()`, and `supported_payloads` is `{"detector_bundles"}` alone; the descriptor keys are in the method's docstring |
 | `supports_streaming` / `export_cli_streaming(header, records, field_values)` | `False` / raises | Write a scored run hit by hit for `--stream-results`; see [Streaming from the CLI](#streaming-from-the-cli) |
 | `export_labelset_streaming(header, elements, field_values)` | raises | Write the run's hits as label entries for `--stream-results --as-labelset`; `supports_labelset_streaming` is derived from overriding it |
 | `export_cli_streaming_resumable(header, chunks, field_values, resume)` / `resumable_stream_path(field_values)` | raises / `""` | Write a scored run a chunk at a time so an interrupted `--stream-results --resume` run can continue; `supports_resumable_streaming` is derived from overriding it. See [Resumable streams](#resumable-streams) |
@@ -198,6 +199,13 @@ consumes trained detectors rather than either results shape, so it
 declares neither and stands alone on `detector_bundles`. An exporter
 that files items by the label a human gave them, and has nothing to say
 about a scored run, would likewise declare `export_labelset()` alone.
+
+**Why one ABC, not one per kind.** Destination and payload are orthogonal, so
+separate base classes would mean two registry entries and two picker rows per
+destination (or a mixin that recreates the shared base). Labelset and
+find-results exporters share the registry, route, modal and field semantics, plus
+most payload keys. `SettingsExporter` is a separate ABC precisely because it shares
+none of those.
 
 ### Legacy single-method exporters
 
