@@ -452,8 +452,8 @@ check_compat(index_metadata, record.compat)               # before every add and
 
 `check_compat` raises `CompatibilityError` when the tags differ, and also
 when the index carries no stamp at all (a guard that passed on a missing
-stamp would pass every pre-existing mixed index). `single_compat(records)`
-asserts a batch shares one space.
+stamp would pass every pre-existing mixed index). `single_compat(compats)`
+returns the one tag a batch's tags share, and raises when they disagree or there are none.
 
 ## CSV and NPZ formats
 

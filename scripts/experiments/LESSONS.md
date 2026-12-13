@@ -36,7 +36,7 @@ take it seriously. State plainly whether it is now *prevented* or still only
 **Prevented?** preflight check N / code change / *advice only*.
 ```
 
-### When two branches each add a lesson
+### Why one file per incident
 
 One file per incident keeps concurrent studies from conflicting on prose. The
 index below is the one shared part, which is why it is **generated**: two
