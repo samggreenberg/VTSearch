@@ -99,7 +99,7 @@ is; poll `GET /api/people`.
 ## One person
 
 ```
-GET /api/people/<id>?partition=<partition>
+GET /api/people/{person_id}?partition=<partition>
 X-Dataset-Id: <face dataset id>
 ```
 
@@ -117,7 +117,7 @@ photos the two share; most shared first, ties by rank. Needs no Image dataset.
 ## The photos two people share
 
 ```
-GET /api/people/<id>/with/<other>?partition=<partition>
+GET /api/people/{person_id}/with/{other_id}?partition=<partition>
 X-Dataset-Id: <face dataset id>
 ```
 
@@ -130,12 +130,12 @@ carries its `box` in the photo (normalised `[x0, y0, x1, y1]`, its
 
 The photo is named as an item of the Image dataset the same import produced
 (`source_dataset_id` / `source_media_id`), found as
-[`GET /api/medias/<id>/source`](medias.md#resolve-a-derived-items-source)
+[`GET /api/medias/{media_id}/source`](medias.md#resolve-a-derived-items-source)
 finds a face's photo:
 
 - **The Image dataset must be loaded.** When it is registered but not, the
   answer is the shared 409 `source_not_loaded`, with `dataset_id` naming it
-  for [`POST /api/datasets/registry/<id>/load`](datasets.md#load-registered-dataset). Load it and ask
+  for [`POST /api/datasets/registry/{dataset_id}/load`](datasets.md#load-registered-dataset). Load it and ask
   again.
 - **One the user cannot read** leaves `source_dataset_id` and
   `source_media_id` `null`; the faces are still listed.

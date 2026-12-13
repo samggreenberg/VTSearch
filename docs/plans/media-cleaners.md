@@ -13,9 +13,9 @@ the `clean()` contract, the dual payload, cleaning by metadata) and
 `docs/api/datasets.md` / `docs/api/medias.md` (the `cleaners` field and
 `?variant=original`).
 
-What remains is the rest of the **roster**: each entry below is a new
-`MediaCleaner` subclass plus its `CLEANERS` registration and tests. Two design
-points that still bear on the open work:
+No new cleaner is queued: a roster entry would be a new `MediaCleaner`
+subclass plus its `CLEANERS` registration and tests. What remains is the open
+questions below. Two design points that still bear on them:
 
 - **Cleaners run last, on the finished units.** Only cleaners matching the
   chain's *final* media type apply. Known cost: a letterboxed image fed to
@@ -25,23 +25,21 @@ points that still bear on the open work:
 - **Cleaners run in registration order**, with no user reordering, so every
   shipped cleaner should be order-insensitive in practice.
 
-## Cleaner roster (open work, roughly by priority)
+## Cleaner roster
 
 <!-- item-sep -->
 
 <!-- item-sep -->
 
-- [ ] #5287 — Document: blank-page drop (blocked on a pre-convert stage)
-
 <!-- item-sep -->
-
-- [ ] #5288 — Text: boilerplate removal (deferred until there is a corpus to tune on)
 
 <!-- item-sep -->
 
 Deliberately deferred (revisit only with evidence): saliency-based image
 cropping (can eat context the detector needs), audio noise reduction
-(artifact risk).
+(artifact risk). Declined by the owner: a document blank-page drop (#5287,
+document ingest is expected to live in an extension) and text boilerplate
+removal (#5288).
 
 ## Open questions
 
@@ -56,5 +54,4 @@ cropping (can eat context the detector needs), audio noise reduction
   on) worth it, or is the mutating-items-only bound enough in practice?
   (Metadata-only gates sidestep this entirely — they store nothing.)
 - **Pre-clip / pre-convert stage** — a per-cleaner `stage` property, wanted by
-  the document blank-page gate and by tiling-vs-edge-trim ordering. Its design
-  questions live in #5287.
+  tiling-vs-edge-trim ordering (see Background).

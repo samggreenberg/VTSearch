@@ -28,13 +28,15 @@ Two constraints shaped it, and both still bind anything built on top:
 
 ## Open work
 
-<!-- item-sep -->
+None: the last item (#5284) was declined. What remains is the rationale above,
+which belongs in the permanent extension docs; once it is folded there, delete
+this plan.
 
 <!-- item-sep -->
 
 <!-- item-sep -->
 
-- [ ] #5284 — Per-detector AutoFind exporter selection
+<!-- item-sep -->
 
 <!-- item-sep -->
 

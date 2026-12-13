@@ -3,7 +3,7 @@
 The chunked folder loader must stream files (and start building chunks)
 without first materialising the whole file list, so a directory tree with
 more files than fit in RAM can be scanned.  See
-``docs/plans/cli-stream-massive-images.md``.
+``docs/CLI.md`` (Large datasets: chunking and streaming).
 """
 
 from __future__ import annotations

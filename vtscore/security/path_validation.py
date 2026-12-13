@@ -219,7 +219,7 @@ def iter_rglob_follow_symlinks(root: Path, pattern: str) -> Iterator[Path]:
     Generator twin of :func:`rglob_follow_symlinks`.  Yields each match as
     :func:`os.walk` discovers it, so the caller never holds the full file
     list in memory — essential when scanning a directory tree with more
-    files than fit in RAM (see ``docs/plans/cli-stream-massive-images.md``).
+    files than fit in RAM (see ``docs/CLI.md``, "Large datasets: chunking and streaming").
 
     Because ``followlinks=True`` makes :func:`os.walk` descend into
     symlinked directories, a circular layout (a directory symlinked back

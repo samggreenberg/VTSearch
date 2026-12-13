@@ -7,6 +7,7 @@ for every environment variable named below, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 - [General](#general)
   - [The app freezes for seconds during labeling (diagnosing a stall)](#the-app-freezes-for-seconds-during-labeling-diagnosing-a-stall)
+  - [Tune says the scores are gone ("Scoring again", "Nothing to test")](#tune-says-the-scores-are-gone-scoring-again-nothing-to-test)
   - [Models fail to download](#models-fail-to-download)
   - [Out of memory](#out-of-memory)
   - [Docker build fails on pip install](#docker-build-fails-on-pip-install)
@@ -519,9 +520,9 @@ storage class or type specifier  __NV_SILENCE_DEPRECATION_BEGIN
 **Cause**: a **RAPIDS built on a newer CUDA than the libraries your torch
 pinned**. cuML compiles its cuVS/raft kernels with nvrtc lazily, on the first
 UMAP/k-means `fit`. RAPIDS **26.x** requires `nvidia-nvjitlink-cu12 >= 12.9`
-and is built on CUDA 12.9; a torch from an older tag pins the other CUDA
-libraries lower (`cu126` = 12.6.x, `cu128` = 12.8.x), so pip reports the
-conflict:
+and is built on CUDA 12.9; a torch from an older tag can pin
+`nvidia-nvjitlink-cu12` below that (a `cu124` torch pins 12.4.x), so pip
+reports the conflict:
 
 ```
 cuml-cu12 26.8.0 requires nvidia-nvjitlink-cu12<13,>=12.9, but you have

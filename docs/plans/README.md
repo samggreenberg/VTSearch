@@ -48,7 +48,6 @@ to go stale. Keep the grouping in sync when you add or delete a plan — one lin
 ## Platform / CLI
 
 - [`scalability.md`](scalability.md)
-- [`cli-stream-massive-images.md`](cli-stream-massive-images.md)
 
 ## Plugins and I/O
 

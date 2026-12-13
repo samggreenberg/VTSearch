@@ -24,7 +24,7 @@ For the CLI ``--stream-results`` path (scoring a media source larger than RAM),
 an exporter can write hits incrementally instead of buffering the whole result
 set: set :attr:`~ResultsExporter.supports_streaming` to ``True`` and implement
 :meth:`~ResultsExporter.export_cli_streaming`.  See that method's docstring and
-``docs/plans/cli-stream-massive-images.md`` for details.  The same run with
+``docs/CLI.md`` (Large datasets: chunking and streaming) for details.  The same run with
 ``--as-labelset`` streams the hits as label entries instead, through
 :meth:`~ResultsExporter.export_labelset_streaming`.  A streamed run started with
 ``--resume`` writes through :meth:`~ResultsExporter.export_cli_streaming_resumable`
@@ -721,7 +721,7 @@ class ResultsExporter(PluginBase):
         have no incremental mode, so requesting ``--stream-results`` with them
         is rejected with a clear error.
 
-        See ``docs/plans/cli-stream-massive-images.md``.
+        See ``docs/CLI.md`` (Large datasets: chunking and streaming).
         """
         return False
 
