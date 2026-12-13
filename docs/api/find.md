@@ -59,8 +59,7 @@ multiple_datasets, multiple_detectors, total_hits}`. Each row names its
 Each verdict is one of `Good`, `Bad`, `Error`, `N/A`. A detector under the
 label quota is what [find-label](#find-label-score--label-the-active-dataset)
 gives: its typed query's own set (#4758), drawn on each dataset, or the Goods'
-centroid. On a single-vector space a typed-query detector keeps its query's set
-past the quota until 30 labels (#4736). Errors: **400** (empty id lists, or a detector has neither labels nor
+centroid. Errors: **400** (empty id lists, or a detector has neither labels nor
 a typed query), **404** (unknown dataset/detector id),
 **409** (cancelled via `POST /api/find/cancel`), **500** (pickle load failed).
 
@@ -145,7 +144,7 @@ and `dry_bad_quota` the Bads that give a single Good the trained head. Past the
 quota, a typed-query detector on a single-vector space keeps its query's set
 until it has `hold_labels` labels; `hold_owed` is then the labels, Good or
 Bad, still owed (and `0` whenever the hold is not why the tier is `query`). The
-app's `hold_labels` is 0 since #5556 (30 before), so `hold_owed` is 0. Under
+app's `hold_labels` is 0, so the hold never applies and `hold_owed` is 0. Under
 the quota the line is the head's own (its `threshold` is always 0.5 on its own
 scale), drawn at the detector's balance: `balance` counts what it keeps, and a
 balance change redraws it.
@@ -199,8 +198,7 @@ cut cannot be re-derived (a head no balance moves).
 Each detector's `label_quota` is as in [find-label](#find-label-score--label-the-active-dataset): a detector
 under the label quota runs as its typed query's own set (`query`, #4758), or
 with no typed query as the Goods' centroid (`centroid`), and its hits are that
-set. On a single-vector space a typed-query detector runs as its query past the
-quota too, until 30 labels (`query`, #4736). A detector with no Good and no
+set. A detector with no Good and no
 typed query cannot be scored and is left out of `results`, as is one whose
 training or scoring fails (the server logs it).
 

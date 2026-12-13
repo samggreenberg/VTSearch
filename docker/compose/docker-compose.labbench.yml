@@ -6,6 +6,9 @@
 # It passes MEDIA_TYPE=image because docker/Dockerfile.labbench with no
 # MEDIA_TYPE builds every LabBench media type (image and audio together);
 # docker-compose.labbench-audio.yml is the audio build.
+# It mounts its own vtsearch-labbench-data volume, not the vtsearch-data the
+# full-image compose files share: the LabBench settings are seeded only into
+# a fresh volume (see docs/SETUP.md § LabBench).
 #
 #   docker compose -f docker/compose/docker-compose.labbench.yml up
 #   docker compose -f docker/compose/docker-compose.labbench.yml up -d
@@ -22,8 +25,8 @@ services:
     ports:
       - "5000:5000"
     volumes:
-      - vtsearch-data:/app/data
+      - vtsearch-labbench-data:/app/data
     restart: unless-stopped
 
 volumes:
-  vtsearch-data:
+  vtsearch-labbench-data:

@@ -111,9 +111,10 @@ the repo-level guides:
 These cut across every family and apply to both in-tree and
 third-party plugins.
 
-**Declare inputs as `PluginField`s.** Each plugin family's base module
-re-exports `PluginField` so you can import it alongside the family's
-base class. The frontend renders a form from `fields`, the CLI
+**Declare inputs as `PluginField`s.** Most families' base modules
+re-export `PluginField` so you can import it alongside the family's
+base class; the datasource and seed importer bases do not, and
+`from vtscore.plugins import PluginField` works for every family. The frontend renders a form from `fields`, the CLI
 derives `argparse` flags from `fields`, and the marshmallow schema
 builder validates POST bodies against `fields`. See [`vtscore/plugins/field.py`](../../plugins/field.py)
 for the full dataclass and the [plugins package doc](../packages/plugins.md#pluginfield)
@@ -125,8 +126,10 @@ linked labelset on each detector load. Plugins must not write either
 to disk, to `data/settings.json`, to detector JSON files, or to any
 other store. If your plugin appears to need a cache for vectors, put
 it on a process-scoped data structure (e.g. a field on
-`DetectorContext`), not a file. The single exception is dataset
-pickles, which are by design a snapshot of media + their embeddings.
+`DetectorContext`), not a file. The exceptions (dataset pickles, which
+are by design a snapshot of media + their embeddings, the derived caches
+written beside them, and a detector's label-vector cache) are all
+framework-owned; none is a place for a plugin to write.
 
 **No hardcoded `data/` paths.** A plugin that needs a default path
 should interpolate `vtscore.config.DATA_DIR` (the resolved data

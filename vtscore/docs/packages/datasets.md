@@ -57,7 +57,7 @@ The largest package in the library. Every module, grouped by role.
 
 | Module | Concern |
 |--------|---------|
-| `vtscore/datasets/importers/` | Dataset-importer registry, ABCs (`base/`, including `OutputSpec` in `base/outputs.py` and default dataset naming in `base/naming.py`), the picker tabs (`tabs.py`), and the built-in importers |
+| `vtscore/datasets/importers/` | Dataset-importer registry, ABCs (`base/`, including `OutputSpec` in `base/outputs.py` and default dataset naming in `base/naming.py`), the picker tabs (`tabs.py`), a dataset origin as the rows a Stats window shows (`origin_rows.py`), and the built-in importers |
 | `vtscore/datasets/sources/` | `MediaSource` registry and the built-in low-level media sources |
 | `vtscore/datasets/downloader/` | Demo-dataset downloaders, per media type |
 | `vtscore/datasets/archive.py` | Extract zip/tar/rar archives and load their media |
@@ -707,9 +707,9 @@ face is in at most one person; a person with one face is a person.
 
 **The cut is the face ball's.** A face belongs to a person when its cosine to
 the person's unit centroid clears the ball's beta 1 floor for the dataset's
-`Face Compat` tag (`people_cutoff`, the one place the cut is read;
-`FACE_BALL_FLOORS` in `vtscore.detectors.centroid_head`, fitted in
-`FACE_BALL_COMPAT`). A space with no floor gets no partition, and is told so
+`Face Compat` tag (`people_cutoff`, the one place the cut is read; the floors
+come from `face_ball.json` through `vtscore.media.face.face_ball.face_ball_for`,
+fitted by `vtscore.media.face.face_ball_fit`). A space with no floor gets no partition, and is told so
 in the ball's wording (`not_calibrated_message`).
 
 **The fit** (`fit_people`, deterministic, no seed):

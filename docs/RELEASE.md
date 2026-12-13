@@ -107,9 +107,9 @@ Now that the release PR is open, close the GitHub issues whose fixes are include
 
 **Both merge shapes count, which is why the list comes from a script.** A squash lands as a single **one-parent** commit, so `git log --merges` walks straight past it, and `dev` already holds a few. `scripts/release/release-prs.py` therefore walks `--first-parent` — what "landed on `dev`" actually means — and reads the PR number off the **trailing** `(#N)` of a squash subject, because the leading one is usually the issue the PR closes (`... measured (#3673) (#3685)`). Do not replace it with `git log --merges`.
 
-Non-closing references are **not** silently skipped. A PR that finishes an issue but writes `Refs #N` would otherwise orphan it permanently: this step skips it, and because no later release re-examines an already-merged PR, nothing ever revisits it — the issue stays open forever while its fix is live in `main` (#2930, #2940 and #2951 did exactly this). So the non-closing and orphan buckets get **reconciled** rather than dropped.
+Non-closing references are **not** silently skipped: a PR that finishes an issue but writes `Refs #N` would otherwise orphan it permanently, because no later release re-examines an already-merged PR ([`docs/ISSUES.md`](ISSUES.md#linking-why-the-pr-keyword-is-load-bearing)). So the non-closing and orphan buckets get **reconciled** rather than dropped.
 
-**The hardest orphan is a duplicate** (#2911, a duplicate of #3025 whose fix PR named only #3025). An issue that nothing on GitHub links to is invisible to all three buckets by construction, not by a keyword slip; CLAUDE.md's duplicate rule prevents that upstream. What this step *can* do is catch the late pointer: an issue whose newest comment claims a fix by a PR or commit from **any earlier** release deserves a look, not just this one's.
+**The hardest orphan is a duplicate**: an issue nothing on GitHub links to is invisible to all three buckets by construction ([`docs/ISSUES.md`](ISSUES.md#duplicates-only-a-pointer-resolves-an-issue)). What this step *can* do is catch the late pointer: an issue whose newest comment claims a fix by a PR or commit from **any earlier** release deserves a look, not just this one's.
 
 **Reconcile each issue in the non-closing and orphan buckets.** Read the issue (body *and* comments) alongside the PR, then close it only when **both** hold:
 
@@ -139,7 +139,7 @@ Run it right after step 6 to confirm nothing was left behind. It is also worth r
 
 The script is a pure function from data to plan — it does no network I/O of its own, so gather the data first and pipe it in.
 
-**Use the `gh` CLI to gather it, from the laptop.** `gh` carries its own authenticated token, so `gh api` and `gh pr list`/`gh issue list` work normally there (only a raw `GITHUB_TOKEN` 403s); the MCP tools are an equivalent alternative where configured, not a prerequisite. A Claude Code on the web container ships no `gh`, and one installed there picks up the ambient `GH_TOKEN`, which 403s (`GitHub access is not enabled for this session`) on REST and GraphQL alike — in a web session the `github` MCP tools are the only working path.
+**Use the `gh` CLI to gather it, from the laptop.** `gh` carries its own authenticated token, so `gh api` and `gh pr list`/`gh issue list` work normally there (only a raw `GITHUB_TOKEN` 403s); the MCP tools are an equivalent alternative where configured, not a prerequisite. In a Claude Code on the web container, `gh`'s GraphQL calls are refused (`GitHub GraphQL is not available from Claude Code sessions`), and `gh pr list`/`gh issue list` are GraphQL; use `gh api` against the REST endpoints there, or the `github` MCP tools.
 
 1. List the PRs merged into `dev` since the last release — the same `origin/main..origin/dev` window as step 3 — and read each one's **body**. These are `release_prs`.
 2. List the PRs currently **open** against `dev` (`open_prs`) and those **closed without merging** since the last release (`abandoned_prs`), with their bodies. The open ones are why an issue can be labelled before any merge; the abandoned ones are the only way a label comes off outside a close.
@@ -207,13 +207,7 @@ For each hit, delete that pointer line (or check its box, `- [x]`, if the umbrel
 
 This is what makes issue-dismissal trickle back automatically: because plans hold only pointers (never bodies), pruning is always a safe one-line deletion.
 
-**Whenever this step deletes a plan file, also grep the source tree for it** — not just `docs/plans/`. Module docstrings and inline comments cite plan files by path far more often than other plan files do, and `docs/plans/` alone misses all of them:
-
-```
-grep -rl 'docs/plans/<deleted-name>\.md' --include="*.py" --include="*.ts" --include="*.sh" --include="*.md" --include="*.json" --include="*.html" .
-```
-
-Fix every hit in the same commit: repoint it at the permanent doc the rationale was folded into, or drop the pointer outright when the surrounding prose is already self-contained (the common case). See CLAUDE.md's plan-file policy for the full rule (#2982 is the incident). `scripts/gates/check-docs.py` fails on a dangling citation, so the full `./run-tests.sh` in step 8 catches any you miss.
+**Whenever this step deletes a plan file, also grep the source tree for it** — not just `docs/plans/` — and fix every hit in the same commit. CLAUDE.md's plan-file policy has the command and the two fixes (#2982 is the incident). `scripts/gates/check-docs.py` fails on a dangling citation, so the full `./run-tests.sh` in step 8 catches any you miss.
 
 ## 8. Merge the release PR
 

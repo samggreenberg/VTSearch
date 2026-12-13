@@ -29,6 +29,7 @@ end-to-end example per family.
 | `vtscore/plugins/field.py` | `PluginField`, the `FieldType` / `FieldOption` / `ConditionValue` types, `parse_checkbox`, the `visible_when` evaluator `inactive_field_keys` |
 | `vtscore/plugins/inventory.py` | Enumerate every installed plugin across every family in one call |
 | `vtscore/plugins/normalize.py` | Framework-side normalisation of incoming `field_values` |
+| `vtscore/plugins/origin_rows.py` | A plugin's recorded params (an origin's or an import record's) as the `OriginRow`s a Stats window shows: `param_rows`, `describe_field_value` |
 | `vtscore/plugins/registry.py` | `PluginRegistry`, `make_plugin_registry`, `EntryPointTombstone`, sentinel + entry-point discovery |
 | `vtscore/plugins/schema.py` | Build marshmallow schemas from `PluginField` declarations |
 | `vtscore/plugins/uploads.py` | The normalised upload type shared by library-tier plugin bases |

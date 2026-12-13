@@ -57,8 +57,8 @@ That is the one place this hook does I/O, and it is deliberately bounded:
 So this half of the guard is a catch, not a guarantee, and it is worth knowing
 where it is awake: on the laptop, where `gh auth login` has run and where the
 `gh issue close` commands in the transcripts were actually typed. A Claude Code
-on the web container has no `gh` at all, and the ambient `GH_TOKEN` there 403s
-on REST and GraphQL alike, so a close issued from one is allowed unexamined.
+on the web container refuses GraphQL, which the hook's `gh issue view` lookup
+uses, so a close issued from one is allowed unexamined.
 `scripts/release/reconcile-solved-labels.py` remains the thing that guarantees the
 strip; this hook is what makes the repair unnecessary most of the time.
 

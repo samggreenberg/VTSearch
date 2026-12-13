@@ -18,15 +18,17 @@
 8. [Region voting on images](#region-voting-on-images)
 9. [Creating a detector](#creating-a-detector)
 10. [Tuning a detector](#tuning-a-detector)
-11. [View options](#view-options)
-12. [Blurred images](#blurred-images)
-13. [Settings tabs](#settings-tabs)
-14. [Dashboard: managing datasets and detectors](#dashboard-managing-datasets-and-detectors)
-15. [Browse: exploring a dataset spatially](#browse-exploring-a-dataset-spatially)
-16. [Exporting your work](#exporting-your-work)
-17. [Importing pre-trained detectors](#importing-pre-trained-detectors)
-18. [Achievements](#achievements)
-19. [Tips and shortcuts](#tips-and-shortcuts)
+11. [Running AutoFind on a new dataset](#running-autofind-on-a-new-dataset)
+12. [Faces: find a person in a set of photos](#faces-find-a-person-in-a-set-of-photos)
+13. [View options](#view-options)
+14. [Blurred images](#blurred-images)
+15. [Settings tabs](#settings-tabs)
+16. [Dashboard: managing datasets and detectors](#dashboard-managing-datasets-and-detectors)
+17. [Browse: exploring a dataset spatially](#browse-exploring-a-dataset-spatially)
+18. [Exporting your work](#exporting-your-work)
+19. [Importing pre-trained detectors](#importing-pre-trained-detectors)
+20. [Achievements](#achievements)
+21. [Tips and shortcuts](#tips-and-shortcuts)
 
 ---
 
@@ -472,9 +474,7 @@ a fork on a dining table, a distant chair.
 
 - **What it gains.** Its typed-query search and its detectors are better at
   every object size. It also cut by about two thirds how often a search for a
-  small object turned up fewer than three examples in its first 150 votes
-  (the measurements are in
-  `docs/experiments/2026-10-14-siglip2l-4874/REPORT.md`).
+  small object turned up fewer than three examples in its first 150 votes.
 - **What it costs on a GPU.** Analysis takes about 10× as long as SigLIP's, or
   about 3× with half precision (`VTSEARCH_EMBED_PRECISION=fp16`, see the
   deployment guide, `docs/DEPLOYMENT.md`).
@@ -607,302 +607,6 @@ with its default settings.
 **Every time.** To have imports of a kind of media open in Multi-Dataset mode
 with the same rows ticked, click **Save as Default** on the notification that
 follows one such import (see [Save as default](#save-as-default)).
-
-### Faces: find a person in a set of photos
-
-VTSearch can search the faces in photos rather than the photos themselves: it
-finds each face, cuts it out, and compares faces by who they are rather than
-by how the picture looks. A Face dataset is always made beside the photos it
-is cut from, so that every face can show you its photo.
-
-1. Click **+** on the **Datasets** card, then **Demo** and **Downloaded
-   Media**, and pick **Image** in the media-type dropdown.
-2. Click **Advanced ▾**, tick **Multi-Dataset**, then tick **Face** beside
-   the ticked **Image**.
-3. Pick **Celebrities in Context (S)**, 1,200 event photos of 60 well-known
-   people, and click **Import**. Two datasets load side by side,
-   `Celebrities in Context (S) – Image` and `Celebrities in Context (S) – Face`.
-   For photos of your own, use **Files** › **Folder** instead, with the same
-   two rows ticked.
-4. With the Face dataset selected, click **Train**. A face can't be
-   described in words, so **New Detector** asks for an example on its
-   **Face** tab: click **Pick from Dataset…**, click one of the person's
-   faces in the grid of the dataset's faces, and click **Create**. (A
-   picture of the face from your own computer works too, dropped on the box
-   below; crop it to the face, since an uncropped photo is not searched for
-   faces first.) Then vote as usual; every vote goes on a face, never a
-   photo. If the face you picked is turned away, covered or small, the
-   form says it is a *hard view*: a search started from it alone may miss
-   the person. You can still click **Create**, but adding a clearer face of
-   the same person first helps, and one clear face is enough.
-5. To see the whole photos, rank the faces (in Train's **Manual** tab,
-   **Sort: Learned**; or Tune's **Review** tab) and switch **Show: Faces |
-   Photos** to **Photos**: every photo with a matching face, the face
-   outlined. **Show in photo** under a face opens its photo.
-
-**Show in photo.** When an import made both a Face and an Image dataset, a
-face in Train or Tune is one click from the photo it was cut out of. Click
-**Show in photo** under the face, or, in Train, right-click it in the list. In
-[Browse](#browse-exploring-a-dataset-spatially) the button sits in the bin
-details header, for the face shown large, and in the Selection panel, for a
-selection of one face. The photo
-opens over the ranking with the face outlined, under the main viewer's rotate,
-zoom and reset controls (its keys work too: `+` / `-` zoom, `[` / `]` rotate).
-**← Back** (or Esc) returns you to the face you were on, with the ranking as
-you left it. If the Image
-dataset isn't loaded, the window offers to load it first. A face whose photo
-isn't in the Image dataset (you left that image out, say) has no button.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/show-in-photo.dark.webp" />
-  <img src="assets/show-in-photo.light.webp" alt="Show in photo from Train: the photo a face was cut from, opened over the ranking with that face outlined, and ← Back to return to the face" width="720" />
-</picture>
-
-**Compare with a reference.** While you vote on a face, a second face of the
-person you are looking for stays on screen beside it: the **reference** on the
-left, the face you are voting on (the *candidate*) on the right. Compare the
-two part by part instead of trusting your memory of the person.
-
-- **Which face is the reference.** Before your first vote it is the example
-  you made the detector from. After that it is your **Good** pile, the
-  clearest face first; hard views (turned away, covered or small) come last.
-- **Next** (or `R`) shows another reference without moving the candidate, so
-  you can find one at the same angle. Each new candidate starts on the best
-  one again.
-- **Pin** keeps the reference on screen as the one every candidate starts on,
-  until you click **Pinned** or leave the page.
-- **The two faces are shown the same size and in the same place.** The
-  reference is enlarged or shrunk, and moved, so its eyes sit where the
-  candidate's do and the distance from its eyes to its mouth is the same.
-  Nothing else changes: the face is not stretched or bent to fit.
-- **Zoom and move them together.** Zoom in on one face's ear and the other
-  zooms in on its ear too; drag either to move both. Each face still has its
-  own rotate, zoom and reset controls under it, and both zoom readouts show the
-  same zoom. Turning one face does not turn the other. Reset on either goes
-  back to both whole faces. **Next** keeps the zoom, so you can look at the
-  same part of each reference in turn. `+` / `-` and `[` / `]` act on the
-  candidate.
-- A face from an older Face dataset, made before the app kept where each
-  face's eyes and mouth are, has nothing to match by, and nor has a reference
-  that is your example picture. Such a pair is shown at its own sizes, and
-  each face zooms on its own. Re-import an older dataset to have its faces
-  matched.
-- **Wider**, beside **Compare**, shows both faces from the photos they were
-  cut from, with twice as much around each as its crop has, so the ears and
-  the hairline are in view: a crop often cuts them off, and the ears are among
-  the best things to compare. It is there when the Image dataset with the
-  photos is loaded. The photos are shown as they were taken: a crop is turned
-  so the eyes are level, but the photo is not, so a tilted head stays tilted.
-  A face whose photo can't be found, or a reference that is your example
-  picture, stays as it is. The photos are not matched in size or zoomed
-  together, since a tilted head's eyes and mouth are not where the crop
-  measured them; each zooms as usual, further in than on a crop for a small
-  face in a big photo, and reset returns to the wider view. **Wider** stays on
-  until you turn it off or leave the page.
-- **What to compare**, down the right of the panel, lists the parts worth
-  comparing, the most telling first: marks (moles, scars, freckles), the ears,
-  the nose, the eyes and brows, and last the mouth, chin and outline of the
-  face, which expression changes. Hair, beards, makeup and skin tone change
-  too easily to go by. Nothing in the list is ticked off or saved; it is there
-  to look down while you compare. When the candidate or the reference is a
-  hard view, the list says so, since such a pair is harder to judge.
-- **Click a part in the list** to zoom both faces to it: click **Nose** and
-  both noses fill their panes. Click the same part again to zoom back out to
-  the whole faces. **Ears** shows one ear, then the other on the next click,
-  then zooms back out. A part is greyed when either picture does not hold it:
-  an ear the crop cut off, or the one on the far side of a turned head. The
-  app works out where a part is from the eyes, nose and mouth, so the view can
-  be a little off on a turned face; drag to adjust it. The parts can be
-  clicked whenever the two faces are matched in size, so not on a face from an
-  older dataset, with an example picture as the reference, or under **Wider**.
-- **Even out the photos**, at the foot of the What to compare strip, makes two
-  photos of one person look alike where only the camera or the light differs.
-  Each change is made to the whole picture, the same at every point, and is
-  capped, so neither face is pushed far from how it was taken; the stored
-  pictures never change, and nor does what the detector sees. Everything is
-  measured on the face's skin alone: small patches on the forehead, the bridge
-  of the nose and each cheek, found from the eyes, nose and mouth, so the wall
-  behind a person, white or black, and their hair, eyes and lips don't count.
-  The cheek on the far side of a turned head is left out. Each is a checkbox,
-  and the choices are remembered:
-  - **Exposure** brings both faces' skin to the same brightness, and
-    **Contrast** to the same contrast. A dark face is lifted, which can show a
-    mark the shadow hid.
-  - **White balance** moves each face's skin toward a typical skin colour,
-    which takes a colour cast out (the orange of a lamp, the blue of shade).
-    Read from the skin, it can't tell a cast from a person's own colouring, so
-    it also narrows the difference between two people's skin, as far as its
-    limit allows: one more reason not to weigh skin tone.
-  - **Greyscale when either is** shows both faces in greyscale when either is a
-    black-and-white photo: a colour face beside a grey one makes people more
-    likely to call two different people the same. **Both in greyscale**, the
-    one box not ticked to begin with, greys any pair.
-  - **Reference turned the same way** is the choice of reference above.
-    Unticked, the clearest Good face comes first, whichever way it is turned.
-  - Hold `O` to see both faces as they were taken, and let go to see them
-    evened out again.
-
-  A face from an older dataset, or an example picture, has no eye and mouth
-  points to find its skin by, so it is measured where a face sits in a face
-  crop; an example picture whose face is elsewhere is measured in the wrong
-  place.
-- **Compare**, under the candidate, turns the reference off and gives the
-  candidate the whole panel. The choice is remembered.
-
-The two faces are always side by side, never laid over one another: overlays
-have been found to make people worse at telling two faces apart.
-
-**Collapse to photos.** On the same kind of Face dataset, the list in Train's
-**Manual** tab and Tune's **Review** tab has a **Show: Faces | Photos** switch
-under its header. **Photos** shows the ranking as the photos the faces came
-from: each photo once, where its best face ranks, with every ranked face in it
-outlined and a small picture of each face underneath. Faces below the line are
-outlined faintly; the others are the matches. An outlined face (or its small
-picture) works just like that face's card in the list: click it to show it in
-the middle, or, with hover focus, click and right-click to vote it Bad and
-Good. Votes always go on the face, never the photo, and the counts and Tune's
-**Browse**, **To Dataset** and **Export** still count and send faces, as the
-line above the photos reminds you. A face whose photo isn't in the Image
-dataset shows on its own, marked "photo not found". If the Image dataset isn't
-loaded, the list offers to load it.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/collapse-to-photos.dark.webp" />
-  <img src="assets/collapse-to-photos.light.webp" alt="Train's Manual list with Show set to Photos: each photo once, where its best face ranks, every ranked face in it outlined (a voted Good in green, faces below the line faintly) and a small picture of each face underneath" width="400" />
-</picture>
-
-**People.** A Face dataset can also be read as the people in it: VTSearch
-merges the faces that are one person, at the same cut Find uses to say a face
-is someone's, and shows who appears with whom in the photos. Open it from the
-Face dataset's **⋯** menu on the Dashboard (**People**), or with the
-**People** button in its Browse toolbar. The first time, the dataset's row
-shows the people being found; after that, People opens at once.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/people-view.dark.webp" />
-  <img src="assets/people-view.light.webp" alt="The People view of a Face dataset: everyone in it on the left, Person 1's faces in the middle with one shown large, and on the right the people Person 1 appears with, the photos they share with Person 2 underneath, Person 1 and Person 2 outlined and anyone else dashed" width="720" />
-</picture>
-
-The view has three panes:
-
-- **People**, on the left: everyone, the person with the most faces first,
-  each with how many faces and photos they are in. People are numbered by
-  rank (`Person 1`), and **Rebuild people** can renumber them. **At least _N_
-  faces** folds away the people seen only once or twice; **+_K_ with fewer**
-  lists them again. **Unplaced**, last, holds the faces that matched no one,
-  usually faces too small, turned away or covered to say whose they are.
-- **The person**, in the middle: one face shown large, with its details and a
-  **Show in photo** button, over all their faces. Point at a face to see it
-  large, and click it to keep it there.
-- **Appears with**, on the right: the people who share a photo with them, the
-  most shared first. Click one to see the photos the two share underneath.
-  In each photo the person in the middle is outlined most heavily, the person
-  they appear with next, and anyone else faintly, with dashes; hover a box to
-  see whose face it is. Click a photo to open it large, with the same
-  outlines.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/show-in-photo-people.dark.webp" />
-  <img src="assets/show-in-photo-people.light.webp" alt="A shared photo opened from People: the person in the middle outlined most heavily, the person they appear with next, and the others dashed" width="720" />
-</picture>
-
-The photos come from the Image dataset the import made beside the faces. If
-it isn't loaded, **Appears with** offers to load it; the people and their
-faces don't need it. A face embedder VTSearch has no cut for (one a plugin
-added) shows no people, and says so. People only shows: it adds no votes,
-labels or detectors, and two people merged by mistake (or one split in two)
-stay that way until **Rebuild people** finds them differently.
-
-### Running AutoFind on a new dataset
-
-Once you have a detector on the Dashboard's **AutoFind** tab, every
-importer shows a **Run AutoFind detectors on this dataset** checkbox
-(outside **Advanced**). Ticked, VTSearch runs your AutoFind detectors on
-the dataset as soon as it is saved - the ones for the dataset's media
-type, provided the dataset has the kind of embedder each one scores
-with. The dialog remembers the box the way you left it at your last
-import.
-
-The run shows on the new dataset's Dashboard row while it works, and its
-**Cancel** stops it. Its bar fills as each detector resolves its labels,
-calibrates and scores, and counts the labels and then the items it has
-scored, so it moves even when there is only one detector. When it finishes, a notice tells you how many hits
-it found; its **View Results** button opens the **Find Results**
-dialog, which lists every item each detector called Good, under a line
-naming the detectors that ran (past three, their count, with every name on
-hover). The controls above the list change what it shows, left to right in
-the order each acts on it: the **Threshold**, whose three radios show what
-each notch of [Tune's Threshold](#tuning-a-detector) would have called Good -
-the same scores, split where that notch draws the line, with nothing
-retrained and no detector's own Threshold changed (the radios are frozen
-when no notch would list anything different); **Good**, **Bad** or
-**Both**; and **Columns**, a checkbox per column, including a
-**Thumbnail** of each item, whose size the two picture buttons at the end
-of that row set, and a **Similarity** column: each item's place in a
-one-dimensional map of the whole dataset that VTSearch builds along with its
-Browse map (so a dataset you have not browsed yet takes a moment the first
-time you tick it). The list itself is a grid like the Dashboard's: click a
-column heading to sort by it (Score, highest first, to start; sort by
-Similarity for look-alikes side by side), click it again to turn the order
-round, drag a heading onto another to reorder the columns, and drag the line
-between two headings to resize them (a click on the line fits the column to
-its contents). Below the list, the tabs say where the listed rows go:
-**Clipboard** first, then each exporter, with whatever it needs filled in
-under its tab, and last **AutoFind**, which sends the run through the
-exporter you set up on the Settings **AutoFind** tab exactly as a finished
-run does, so you can try that setup without importing another dataset; its
-tab shows, read-only, what will go where. **Export** sends the rows, in the
-ticked columns and in the order listed, to the open tab's destination, and
-**Export and Close** does the same and closes the dialog. A detector with too few
-labels for a trained one runs as its typed description, or as the Goods'
-centroid, as in [Tune](#tuning-a-detector), and the dialog names it, with the
-labels it still needs. If you picked a results
-exporter on the Settings **AutoFind** tab, the run has already sent the
-results there too, unless you untick **Export results when AutoFind
-finishes** there to pause it. If that export failed, the dialog says so
-the first time it opens the run. It doesn't repeat it when you open the
-run again, since opening it sends nothing. If none of your AutoFind detectors can run on the new
-dataset - they are all for another media type, or were built with a kind
-of embedder the dataset doesn't have - a notice says so instead.
-
-To run AutoFind on a dataset you already have - to try a detector you
-just moved to AutoFind, say - pick **Run AutoFind** from the dataset's
-**⋯** menu. It loads the dataset if it isn't loaded, runs the same
-detectors, and says when it is done with the same notice an import's run
-gives, its **View Results** button a click away. AutoFind is the
-unattended path, the app's twin of the
-[command line's](howto/autofind-from-the-command-line.md) run, so it opens
-nothing on its own; to look through the hits as soon as they land, use
-**Find** below. The item is greyed out when none of your AutoFind
-detectors are for that dataset's media type.
-
-To run detectors of your choosing instead - drafts included, without
-moving them to the AutoFind tab - tick them and the datasets to run them
-on, and click the big **Find** button in the Dashboard's action bar,
-beside **Train** and **Tune**. It is enabled once at least one dataset
-and one detector are ticked, all of one media type, and every ticked
-detector has labels or was made from a typed description. Unlike Tune,
-which takes exactly one dataset and one detector, it uses every ticked row:
-each ticked dataset gets its own run with every ticked detector, loading
-first if it isn't loaded, and shows on its own row. The first run to
-finish opens the Find Results dialog; any that finish while the
-dialog is open announce themselves with a **View Results** notice
-instead, so none of them is lost. The **Browse** button under the list opens
-the listed items - the Good ones, or whichever side you switched to - in
-[Browse](#browse-exploring-a-dataset-spatially), laid out as a map of their own;
-**&larr; Back to Find Results** there brings you back to the Dashboard with
-the results open again. While the dialog is open, the server starts building
-the map of the Good results whenever it has nothing else to do, so Browse often
-opens straight away. Like every AutoFind, the runs also go to your Settings
-**AutoFind** exporter when you have picked one.
-
-Every Find and AutoFind also checks each detector against the dataset it was
-trained on. When the dataset it ran on looks unlike that one, the Find Results
-dialog says so under its summary ("68% of this dataset looks atypical vs
-**photos**: likely domain shift"), an AutoFind's notice turns to a warning
-naming the detector, and the exported results carry the figure. See
-[Decide how far to trust a detector](howto/trust-a-detector.md) for what to do
-about it.
 
 ### Pre-computed embeddings (.npz)
 
@@ -1071,11 +775,7 @@ The phase panel labels them, in order:
    indicators need 5 goods and 5 bads before they judge anything, but a
    target with fewer than 5 to find (one person's face, often) does not
    wait forever: once **16 borderline picks in a row were not good**,
-   they judge the detector on the goods you have. If you
-   started from a typed description on photos, the ranking behind the
-   item stays the description's until your 30th vote: the detector asks
-   the questions, but its matches only beat the description's from about
-   there.
+   they judge the detector on the goods you have.
 4. **Explore Diversity** (off by default). - Autopilot serves items from
    parts of the dataset the detector hasn't seen yet, so your votes cover
    a broad mix. The phase ends when this coverage hits your goal. The
@@ -1083,7 +783,7 @@ The phase panel labels them, in order:
    panel: measured on faces and photos, skipping it stops a session
    about 20 votes sooner, with the same detector on faces and a slightly
    weaker one on photos. Set **Goal
-   diversity** in Settings (40 was the old default) to turn it back on
+   diversity** in Settings (40, say) to turn it back on
    for a model or collection where it helps.
 5. **Spot Check.** - With every quality light green, or once the
    detector expects an F-beta of at least 0.5 at your balance (its own
@@ -1128,7 +828,7 @@ would be, and the **Good** / **Bad** buttons and keys do nothing, so a fast
 run of clicks cannot carry you past it. Click **Go to Dashboard** to export
 the detector or run it over another dataset, or **Keep labeling in Manual**
 to go on labeling this dataset yourself (the same as clicking the **Manual**
-tab). Under the server's `autopilot_only` setting there is no Manual tab, so
+tab). On a server set to **Autopilot only** there is no Manual tab, so
 the Dashboard is the only way on. Toasty also appears under the top bar's
 **Dashboard** button to say the detector is trained.
 Nothing happens on its own. Toasty's hint only appears for the run that
@@ -1662,11 +1362,7 @@ VTSearch does not train a detector from its labels.
   images its text sort keeps in Train, at the detector's Threshold, so you can
   test it before your first vote. Those are the matches Autopilot shows you
   while it gathers the first labels, and on those first votes they are better
-  than the Goods' centroid's. On photos, where a picture is one point rather
-  than a set of regions, the description stays past those counts too, until
-  the detector has 30 labels: a detector trained on a few examples already
-  asks good questions, but until then its matches are worse than the
-  description's.
+  than the Goods' centroid's.
 - **A detector with no typed description** (made from media examples, or from
   a labels file) ranks everything by how close it is to the average of its
   Goods, and keeps the images that stand out from the rest. One Good is enough
@@ -1872,6 +1568,306 @@ from the flagged region and retrain, rather than to move the Threshold.
 
 ---
 
+## Running AutoFind on a new dataset
+
+Once you have a detector on the Dashboard's **AutoFind** tab, every
+importer shows a **Run AutoFind detectors on this dataset** checkbox
+(outside **Advanced**). Ticked, VTSearch runs your AutoFind detectors on
+the dataset as soon as it is saved - the ones for the dataset's media
+type, provided the dataset has the kind of embedder each one scores
+with. The dialog remembers the box the way you left it at your last
+import.
+
+The run shows on the new dataset's Dashboard row while it works, and its
+**Cancel** stops it. Its bar fills as each detector resolves its labels,
+calibrates and scores, and counts the labels and then the items it has
+scored, so it moves even when there is only one detector. When it finishes, a notice tells you how many hits
+it found; its **View Results** button opens the **Find Results**
+dialog, which lists every item each detector called Good, under a line
+naming the detectors that ran (past three, their count, with every name on
+hover). The controls above the list change what it shows, left to right in
+the order each acts on it: the **Threshold**, whose three radios show what
+each notch of [Tune's Threshold](#tuning-a-detector) would have called Good -
+the same scores, split where that notch draws the line, with nothing
+retrained and no detector's own Threshold changed (the radios are frozen
+when no notch would list anything different); **Good**, **Bad** or
+**Both**; and **Columns**, a checkbox per column, including a
+**Thumbnail** of each item, whose size the two picture buttons at the end
+of that row set, and a **Similarity** column: each item's place in a
+one-dimensional map of the whole dataset that VTSearch builds along with its
+Browse map (so a dataset you have not browsed yet takes a moment the first
+time you tick it). The list itself is a grid like the Dashboard's: click a
+column heading to sort by it (Score, highest first, to start; sort by
+Similarity for look-alikes side by side), click it again to turn the order
+round, drag a heading onto another to reorder the columns, and drag the line
+between two headings to resize them (a click on the line fits the column to
+its contents). Below the list, the tabs say where the listed rows go:
+**Clipboard** first, then each exporter, with whatever it needs filled in
+under its tab, and last **AutoFind**, which sends the run through the
+exporter you set up on the Settings **AutoFind** tab exactly as a finished
+run does, so you can try that setup without importing another dataset; its
+tab shows, read-only, what will go where. **Export** sends the rows, in the
+ticked columns and in the order listed, to the open tab's destination, and
+**Export and Close** does the same and closes the dialog. A detector with too few
+labels for a trained one runs as its typed description, or as the Goods'
+centroid, as in [Tune](#tuning-a-detector), and the dialog names it, with the
+labels it still needs. If you picked a results
+exporter on the Settings **AutoFind** tab, the run has already sent the
+results there too, unless you untick **Export results when AutoFind
+finishes** there to pause it. If that export failed, the dialog says so
+the first time it opens the run. It doesn't repeat it when you open the
+run again, since opening it sends nothing. If none of your AutoFind detectors can run on the new
+dataset - they are all for another media type, or were built with a kind
+of embedder the dataset doesn't have - a notice says so instead.
+
+To run AutoFind on a dataset you already have - to try a detector you
+just moved to AutoFind, say - pick **Run AutoFind** from the dataset's
+**⋯** menu. It loads the dataset if it isn't loaded, runs the same
+detectors, and says when it is done with the same notice an import's run
+gives, its **View Results** button a click away. AutoFind is the
+unattended path, the app's twin of the
+[command line's](howto/autofind-from-the-command-line.md) run, so it opens
+nothing on its own; to look through the hits as soon as they land, use
+**Find** below. The item is greyed out when none of your AutoFind
+detectors are for that dataset's media type.
+
+To run detectors of your choosing instead - drafts included, without
+moving them to the AutoFind tab - tick them and the datasets to run them
+on, and click the big **Find** button in the Dashboard's action bar,
+beside **Train** and **Tune**. It is enabled once at least one dataset
+and one detector are ticked, all of one media type, and every ticked
+detector has labels or was made from a typed description. Unlike Tune,
+which takes exactly one dataset and one detector, it uses every ticked row:
+each ticked dataset gets its own run with every ticked detector, loading
+first if it isn't loaded, and shows on its own row. The first run to
+finish opens the Find Results dialog; any that finish while the
+dialog is open announce themselves with a **View Results** notice
+instead, so none of them is lost. The **Browse** button under the list opens
+the listed items - the Good ones, or whichever side you switched to - in
+[Browse](#browse-exploring-a-dataset-spatially), laid out as a map of their own;
+**&larr; Back to Find Results** there brings you back to the Dashboard with
+the results open again. While the dialog is open, the server starts building
+the map of the Good results whenever it has nothing else to do, so Browse often
+opens straight away. Like every AutoFind, the runs also go to your Settings
+**AutoFind** exporter when you have picked one.
+
+Every Find and AutoFind also checks each detector against the dataset it was
+trained on. When the dataset it ran on looks unlike that one, the Find Results
+dialog says so under its summary ("68% of this dataset looks atypical vs
+**photos**: likely domain shift"), an AutoFind's notice turns to a warning
+naming the detector, and the exported results carry the figure. See
+[Decide how far to trust a detector](howto/trust-a-detector.md) for what to do
+about it.
+
+---
+
+## Faces: find a person in a set of photos
+
+VTSearch can search the faces in photos rather than the photos themselves: it
+finds each face, cuts it out, and compares faces by who they are rather than
+by how the picture looks. A Face dataset is always made beside the photos it
+is cut from, so that every face can show you its photo.
+
+1. Click **+** on the **Datasets** card, then **Demo** and **Downloaded
+   Media**, and pick **Image** in the media-type dropdown.
+2. Click **Advanced ▾**, tick **Multi-Dataset**, then tick **Face** beside
+   the ticked **Image**.
+3. Pick **Celebrities in Context (S)**, 1,200 event photos of 60 well-known
+   people, and click **Import**. Two datasets load side by side,
+   `Celebrities in Context (S) – Image` and `Celebrities in Context (S) – Face`.
+   For photos of your own, use **Files** › **Folder** instead, with the same
+   two rows ticked.
+4. With the Face dataset selected, click **Train**. A face can't be
+   described in words, so **New Detector** asks for an example on its
+   **Face** tab: click **Pick from Dataset…**, click one of the person's
+   faces in the grid of the dataset's faces, and click **Create**. (A
+   picture of the face from your own computer works too, dropped on the box
+   below; crop it to the face, since an uncropped photo is not searched for
+   faces first.) Then vote as usual; every vote goes on a face, never a
+   photo. If the face you picked is turned away, covered or small, the
+   form says it is a *hard view*: a search started from it alone may miss
+   the person. You can still click **Create**, but adding a clearer face of
+   the same person first helps, and one clear face is enough.
+5. To see the whole photos, rank the faces (in Train's **Manual** tab,
+   **Sort: Learned**; or Tune's **Review** tab) and switch **Show: Faces |
+   Photos** to **Photos**: every photo with a matching face, the face
+   outlined. **Show in photo** under a face opens its photo.
+
+**Show in photo.** When an import made both a Face and an Image dataset, a
+face in Train or Tune is one click from the photo it was cut out of. Click
+**Show in photo** under the face, or, in Train, right-click it in the list. In
+[Browse](#browse-exploring-a-dataset-spatially) the button sits in the bin
+details header, for the face shown large, and in the Selection panel, for a
+selection of one face. The photo
+opens over the ranking with the face outlined, under the main viewer's rotate,
+zoom and reset controls (its keys work too: `+` / `-` zoom, `[` / `]` rotate).
+**← Back** (or Esc) returns you to the face you were on, with the ranking as
+you left it. If the Image
+dataset isn't loaded, the window offers to load it first. A face whose photo
+isn't in the Image dataset (you left that image out, say) has no button.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/show-in-photo.dark.webp" />
+  <img src="assets/show-in-photo.light.webp" alt="Show in photo from Train: the photo a face was cut from, opened over the ranking with that face outlined, and ← Back to return to the face" width="720" />
+</picture>
+
+**Compare with a reference.** While you vote on a face, a second face of the
+person you are looking for stays on screen beside it: the **reference** on the
+left, the face you are voting on (the *candidate*) on the right. Compare the
+two part by part instead of trusting your memory of the person.
+
+- **Which face is the reference.** Before your first vote it is the example
+  you made the detector from. After that it is your **Good** pile, the
+  clearest face first; hard views (turned away, covered or small) come last.
+- **Next** (or `R`) shows another reference without moving the candidate, so
+  you can find one at the same angle. Each new candidate starts on the best
+  one again.
+- **Pin** keeps the reference on screen as the one every candidate starts on,
+  until you click **Pinned** or leave the page.
+- **The two faces are shown the same size and in the same place.** The
+  reference is enlarged or shrunk, and moved, so its eyes sit where the
+  candidate's do and the distance from its eyes to its mouth is the same.
+  Nothing else changes: the face is not stretched or bent to fit.
+- **Zoom and move them together.** Zoom in on one face's ear and the other
+  zooms in on its ear too; drag either to move both. Each face still has its
+  own rotate, zoom and reset controls under it, and both zoom readouts show the
+  same zoom. Turning one face does not turn the other. Reset on either goes
+  back to both whole faces. **Next** keeps the zoom, so you can look at the
+  same part of each reference in turn. `+` / `-` and `[` / `]` act on the
+  candidate.
+- A face from an older Face dataset, made before the app kept where each
+  face's eyes and mouth are, has nothing to match by, and nor has a reference
+  that is your example picture. Such a pair is shown at its own sizes, and
+  each face zooms on its own. Re-import an older dataset to have its faces
+  matched.
+- **Wider**, beside **Compare**, shows both faces from the photos they were
+  cut from, with twice as much around each as its crop has, so the ears and
+  the hairline are in view: a crop often cuts them off, and the ears are among
+  the best things to compare. It is there when the Image dataset with the
+  photos is loaded. The photos are shown as they were taken: a crop is turned
+  so the eyes are level, but the photo is not, so a tilted head stays tilted.
+  A face whose photo can't be found, or a reference that is your example
+  picture, stays as it is. The photos are not matched in size or zoomed
+  together, since a tilted head's eyes and mouth are not where the crop
+  measured them; each zooms as usual, further in than on a crop for a small
+  face in a big photo, and reset returns to the wider view. **Wider** stays on
+  until you turn it off or leave the page.
+- **What to compare**, down the right of the panel, lists the parts worth
+  comparing, the most telling first: marks (moles, scars, freckles), the ears,
+  the nose, the eyes and brows, and last the mouth, chin and outline of the
+  face, which expression changes. Hair, beards, makeup and skin tone change
+  too easily to go by. Nothing in the list is ticked off or saved; it is there
+  to look down while you compare. When the candidate or the reference is a
+  hard view, the list says so, since such a pair is harder to judge.
+- **Click a part in the list** to zoom both faces to it: click **Nose** and
+  both noses fill their panes. Click the same part again to zoom back out to
+  the whole faces. **Ears** shows one ear, then the other on the next click,
+  then zooms back out. A part is greyed when either picture does not hold it:
+  an ear the crop cut off, or the one on the far side of a turned head. The
+  app works out where a part is from the eyes, nose and mouth, so the view can
+  be a little off on a turned face; drag to adjust it. The parts can be
+  clicked whenever the two faces are matched in size, so not on a face from an
+  older dataset, with an example picture as the reference, or under **Wider**.
+- **Even out the photos**, at the foot of the What to compare strip, makes two
+  photos of one person look alike where only the camera or the light differs.
+  Each change is made to the whole picture, the same at every point, and is
+  capped, so neither face is pushed far from how it was taken; the stored
+  pictures never change, and nor does what the detector sees. Everything is
+  measured on the face's skin alone: small patches on the forehead, the bridge
+  of the nose and each cheek, found from the eyes, nose and mouth, so the wall
+  behind a person, white or black, and their hair, eyes and lips don't count.
+  The cheek on the far side of a turned head is left out. Each is a checkbox,
+  and the choices are remembered:
+  - **Exposure** brings both faces' skin to the same brightness, and
+    **Contrast** to the same contrast. A dark face is lifted, which can show a
+    mark the shadow hid.
+  - **White balance** moves each face's skin toward a typical skin colour,
+    which takes a colour cast out (the orange of a lamp, the blue of shade).
+    Read from the skin, it can't tell a cast from a person's own colouring, so
+    it also narrows the difference between two people's skin, as far as its
+    limit allows: one more reason not to weigh skin tone.
+  - **Greyscale when either is** shows both faces in greyscale when either is a
+    black-and-white photo: a colour face beside a grey one makes people more
+    likely to call two different people the same. **Both in greyscale**, the
+    one box not ticked to begin with, greys any pair.
+  - **Reference turned the same way** is the choice of reference above.
+    Unticked, the clearest Good face comes first, whichever way it is turned.
+  - Hold `O` to see both faces as they were taken, and let go to see them
+    evened out again.
+
+  A face from an older dataset, or an example picture, has no eye and mouth
+  points to find its skin by, so it is measured where a face sits in a face
+  crop; an example picture whose face is elsewhere is measured in the wrong
+  place.
+- **Compare**, under the candidate, turns the reference off and gives the
+  candidate the whole panel. The choice is remembered.
+
+The two faces are always side by side, never laid over one another: overlays
+have been found to make people worse at telling two faces apart.
+
+**Collapse to photos.** On the same kind of Face dataset, the list in Train's
+**Manual** tab and Tune's **Review** tab has a **Show: Faces | Photos** switch
+under its header. **Photos** shows the ranking as the photos the faces came
+from: each photo once, where its best face ranks, with every ranked face in it
+outlined and a small picture of each face underneath. Faces below the line are
+outlined faintly; the others are the matches. An outlined face (or its small
+picture) works just like that face's card in the list: click it to show it in
+the middle, or, with hover focus, click and right-click to vote it Bad and
+Good. Votes always go on the face, never the photo, and the counts and Tune's
+**Browse**, **To Dataset** and **Export** still count and send faces, as the
+line above the photos reminds you. A face whose photo isn't in the Image
+dataset shows on its own, marked "photo not found". If the Image dataset isn't
+loaded, the list offers to load it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/collapse-to-photos.dark.webp" />
+  <img src="assets/collapse-to-photos.light.webp" alt="Train's Manual list with Show set to Photos: each photo once, where its best face ranks, every ranked face in it outlined (a voted Good in green, faces below the line faintly) and a small picture of each face underneath" width="400" />
+</picture>
+
+**People.** A Face dataset can also be read as the people in it: VTSearch
+merges the faces that are one person, at the same cut Find uses to say a face
+is someone's, and shows who appears with whom in the photos. Open it from the
+Face dataset's **⋯** menu on the Dashboard (**People**), or with the
+**People** button in its Browse toolbar. The first time, the dataset's row
+shows the people being found; after that, People opens at once.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/people-view.dark.webp" />
+  <img src="assets/people-view.light.webp" alt="The People view of a Face dataset: everyone in it on the left, Person 1's faces in the middle with one shown large, and on the right the people Person 1 appears with, the photos they share with Person 2 underneath, Person 1 and Person 2 outlined and anyone else dashed" width="720" />
+</picture>
+
+The view has three panes:
+
+- **People**, on the left: everyone, the person with the most faces first,
+  each with how many faces and photos they are in. People are numbered by
+  rank (`Person 1`), and **Rebuild people** can renumber them. **At least _N_
+  faces** folds away the people seen only once or twice; **+_K_ with fewer**
+  lists them again. **Unplaced**, last, holds the faces that matched no one,
+  usually faces too small, turned away or covered to say whose they are.
+- **The person**, in the middle: one face shown large, with its details and a
+  **Show in photo** button, over all their faces. Point at a face to see it
+  large, and click it to keep it there.
+- **Appears with**, on the right: the people who share a photo with them, the
+  most shared first. Click one to see the photos the two share underneath.
+  In each photo the person in the middle is outlined most heavily, the person
+  they appear with next, and anyone else faintly, with dashes; hover a box to
+  see whose face it is. Click a photo to open it large, with the same
+  outlines.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/show-in-photo-people.dark.webp" />
+  <img src="assets/show-in-photo-people.light.webp" alt="A shared photo opened from People: the person in the middle outlined most heavily, the person they appear with next, and the others dashed" width="720" />
+</picture>
+
+The photos come from the Image dataset the import made beside the faces. If
+it isn't loaded, **Appears with** offers to load it; the people and their
+faces don't need it. A face embedder VTSearch has no cut for (one a plugin
+added) shows no people, and says so. People only shows: it adds no votes,
+labels or detectors, and two people merged by mistake (or one split in two)
+stay that way until **Rebuild people** finds them differently.
+
+---
+
 ## View options
 
 The controls above the media list are an inline toolbar (no "View"
@@ -1923,7 +1919,7 @@ Settings modal's **Server** tab. Once set:
   first detector run is fast.
 
 Operators set it when starting the server (see `solo_media_type` in the
-deployment guide, `docs/DEPLOYMENT.md`). It
+settings reference, `docs/SETTINGS.md`). It
 applies to every user, and there is no per-user override.
 
 ---
@@ -2532,10 +2528,9 @@ someone who doesn't run VTSearch at all.
 It is **not** on any menu, since most people never need it. Reach it one of
 two ways:
 
-- **From the API**, against a loaded dataset:
-  `POST /api/detectors/{detector_id}/portable-bundle` (see
-  "Export portable bundle" in `docs/api/detectors.md`),
-  which streams the zip back.
+- **From the API**, against a loaded dataset (see "Export portable
+  bundle" in the API reference, `docs/api/detectors.md`), which streams the
+  zip back.
 - **From the CLI**, as part of an autodetect run: the
   `portable_detector` exporter, which writes one bundle per detector the
   run trained (see "Auto-detect" in `docs/CLI.md`).

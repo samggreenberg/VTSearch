@@ -806,10 +806,12 @@ for a typed query's head, which the counts alone never give. It adds
 `hold_labels` (`QUERY_HOLD_LABELS`) and `hold_owed`: on a typed query's head
 whose labels meet the quota, the hold below is why, and `hold_owed` is the
 labels still owed to it (`0` otherwise, #4889).
-`query_holds(n_good, n_bad, *, patch_space, hold=QUERY_HOLD_LABELS)` is the
+`query_holds(n_good, n_bad, *, patch_space, hold=None)` is the
 typed query's hold (#4736): on a known single-vector space (`patch_space`
 `False`, from `training_calibration._patch_space_for`) a typed-query detector keeps its
-query's head past the quota until its labels number `QUERY_HOLD_LABELS` (30).
+query's head past the quota until its labels number *hold*, which defaults to
+`QUERY_HOLD_LABELS` read at call time. That is 0 since #5556, so the app hands
+over at the quota on every space; an eval arm passes another *hold*.
 A patch space, or an embedder the registry does not know, has no hold.
 `_query_tier` and `cached_head_is_current` read it, and the learned-sort
 payload reports it as `query_hold`, so the Train view keeps the text sort on

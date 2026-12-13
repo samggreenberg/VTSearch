@@ -7,30 +7,28 @@ matches what you want to build.
 
 ## Two doc sets, one contract
 
-Most extension points are documented **twice**, on purpose, for two
+Most extension points have a page in each of two doc sets, for two
 different readers:
 
 - **These `docs/EXTENDING-*.md` guides are the in-repo front door.** They
-  cover the interface contract, where the file goes, how
-  discovery works, app-tier wiring (routes, forms, the pickers the
-  frontend renders), and a complete worked example. Read these if you are
-  adding a plugin *to this repository*.
+  cover where the file goes, how discovery works, app-tier wiring
+  (routes, forms, the pickers the frontend renders), and a complete
+  worked example. Read these if you are adding a plugin *to this
+  repository*.
 - **[`vtscore/docs/extending/`](../vtscore/docs/extending/README.md) is
   the library contract.** It ships inside the semver'd `vtscore` package
-  and covers the same ABCs from the library side, plus the things only an
-  out-of-tree author needs: `importlib.metadata` entry-point registration,
+  and owns each ABC's member table, plus the things only an out-of-tree
+  author needs: `importlib.metadata` entry-point registration,
   packaging, and the Flask-free import rules. Read these if you are
-  shipping a plugin as a **separate distribution**.
+  shipping a plugin as a **separate distribution**, and for the exact
+  contract either way.
 
-**Which side owns what.** A mechanism implemented in `vtscore` (field
-normalization and template variables, entry-point packaging, the
-`MediaType` thumbnail hooks, `FetchedItem`) is stated canonically in the
-library guide; the app guide summarises it and links there. That includes
-the member tables of the media ABCs (`MediaType`, `MediaEmbedder`,
-`MediaClipper`, `MediaConverter`, `MediaSource`): they live only in the
-library guides, and [EXTENDING-media.md](EXTENDING-media.md) links to them.
-App-tier wiring (routes, the SPA's forms and pickers, settings sync, auth)
-lives only here.
+**Which side owns what.** A mechanism implemented in `vtscore` (the ABC
+member tables, field normalization and template variables, entry-point
+packaging, the `MediaType` thumbnail hooks, `FetchedItem`, exporter
+streaming) is stated canonically in the library guide; the app guide
+summarises it and links there. App-tier wiring (routes, the SPA's forms
+and pickers, settings sync, auth) lives only here.
 
 `scripts/gates/check-extension-docs.py` (a `./run-tests.sh` gate) holds
 the contract tables to the code: every member a registered contract
@@ -400,7 +398,7 @@ See [EXTENDING-plugins.md § Adding a Settings Exporter](EXTENDING-plugins.md#ad
 See [EXTENDING-media.md § Adding a Media Source](EXTENDING-media.md#adding-a-media-source).
 
 - [ ] Create `vtscore/datasets/sources/<name>.py` (every built-in source is a flat `.py` module), or register out-of-tree through the `vtscore.media_sources` entry-point group
-- [ ] Create a `MediaSource` subclass with `list_items()`, `fetch_item()`, `resolve_path()`, each returning `FetchedItem` / `MediaItem`
+- [ ] Create a `MediaSource` subclass with `list_items()` (yields `MediaItem`), `fetch_item()` and `resolve_path()` (each returns a `FetchedItem`)
 - [ ] Create a factory class with `name` and `create_from_origin(origin)` method; `name` must equal the `origin["importer"]` value the source serves
 - [ ] Expose `SOURCE = YourFactory()` at module level
 - [ ] Test: create an origin dict for your source and verify `get_source_for_origin()` returns it
@@ -420,7 +418,7 @@ See [EXTENDING-media.md § Adding a Media Type](EXTENDING-media.md#adding-a-medi
 
 See [EXTENDING-media.md § Adding a Media Embedder](EXTENDING-media.md#adding-a-media-embedder).
 
-- [ ] Create `vtscore/media/<type>/embedder.py` (or `embedder_<variant>.py` for alternatives)
+- [ ] Create `vtscore/media/<type>/embedder_<name>.py`, one file per embedder (the image ones live in `vtscore/media/image/embedders/`)
 - [ ] Subclass `MediaEmbedder`, implement `name`, `media_type_id`, `_load_models_impl()`, `_embed_media_impl()` (the underscored hooks, not `load_models()` / `embed_media()`); keep the loaded model on `self._model`
 - [ ] Optionally implement `_embed_text_impl()` for text-query sorting (not `embed_text()`, which L2-normalises); otherwise override `supports_text` to return `False`
 - [ ] Declare `embedding_dim` (and `model_id` when there is a downloadable checkpoint)

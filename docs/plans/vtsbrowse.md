@@ -128,9 +128,10 @@ Pieces of the live feature left open, to pick up alongside the follow-ups above:
 
 <!-- item-sep -->
 
-- **Bin-popup ordering** — true 1-D-UMAP member ordering (currently a Hilbert
-  order over the 2-D coords) would need a second fit + a persisted `order` field
-  on `Projection`.
+- **Bin-popup ordering** — order a bin's members by the dataset's 1-D
+  similarity order (`vtscore/projection/similarity_order.py`, already fit beside
+  every full-dataset layout) instead of the Hilbert order over the 2-D coords
+  that `pyramid.py` uses today.
 
 <!-- item-sep -->
 
@@ -164,7 +165,8 @@ replaces both). It is a browser, not a trainable searcher.
 - **`GET /api/projection/meta`** — bounds, zoom levels, per-level hex sizing,
   point count, build status, media type, resolved `bin_shape`.
 - **`GET /api/projection/tiles/<level>/<tx>/<ty>`** — the bin aggregates for one
-  tile at one level.
+  tile at one level; **`GET /api/projection/tiles?level=&tiles=`** returns
+  several tiles of one level at once, and is what the canvas fetches.
 - **`GET /api/projection/labels`** — the region signposts lettered over the map
   (see [`vtsbrowse-toponymy.md`](vtsbrowse-toponymy.md)).
 

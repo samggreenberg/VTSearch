@@ -295,9 +295,8 @@ An abridged example; the full field list is `UserSettings` in
 
 - `autopilot_goal_diversity`: how many Coverage Atlas regions Autopilot's
   **Explore Diversity** step asks your votes to cover before Done. `0` (the
-  default since #5473) skips the step, so Done waits on the Smart and Stable
-  lights alone; any positive goal turns it back on (`40` was the default
-  before). Skipping it stopped sessions about 20 votes sooner with the same
+  default) skips the step, so Done waits on the Smart and Stable
+  lights alone; any positive goal (e.g. `40`) turns it on. Skipping it stopped sessions about 20 votes sooner with the same
   F-beta on faces and slightly less on COCO
   ([report](experiments/2026-10-30-skip-diversity-5473/REPORT.md)); what it is
   worth depends on the embedder and the data. Clamped to ≥ 0.

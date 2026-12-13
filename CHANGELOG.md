@@ -73,6 +73,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
+  `vtsearch-data`, the same volume as the full-image compose files, and Docker seeds only a fresh volume, so a
+  LabBench image started on a volume the full image had already created never got its embedder lock or its hidden
+  plugins. It now mounts `vtsearch-labbench-data`, as `docker-compose.labbench-audio.yml` already mounts its own.
+  An existing LabBench image deployment starts on the new, empty volume at its next `up`: datasets and detectors it
+  made stay behind in `vtsearch-data`. See [SETUP.md](docs/SETUP.md#labbench-slim-image-or-audio).
 - **A voted Good or Bad button is filled again** (issue #5769). Since the read-only detector work (#5578), the
   centre's button for the answer already given lost its fill but kept a filled button's text colour, white on white
   in the light theme, so an item you had voted on looked unvoted and its button looked blank.
@@ -91,6 +97,11 @@ what is on `dev` but not yet on `main`; each release dates that section
   viewer and in their thumbnails. An image that still cannot be shown now says so in the viewer rather than
   printing its file name there. Folder and file imports now take `.tif` and `.tiff` files as images too, where
   before they skipped them, and a TIFF can be a detector's example picture.
+- **Folder imports take files whose extension is in capitals** (issue #5782). A folder import skipped
+  `PHOTO.JPG`, `SCAN.TIF`, `CLIP.MP4`, `SONG.WAV` and any other media file whose extension was not in lower case,
+  without saying so, so a folder straight off a camera, phone or scanner imported partly or not at all ("No image
+  files found"). Those files now import like any other. The same goes for converters run over a folder, PDFs
+  expanded into pages, and archives (`PHOTOS.ZIP`) found inside an imported folder.
 
 ## 2026-12-08
 
