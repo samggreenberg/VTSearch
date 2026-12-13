@@ -111,9 +111,10 @@ the repo-level guides:
 These cut across every family and apply to both in-tree and
 third-party plugins.
 
-**Declare inputs as `PluginField`s.** Each plugin family's base module
-re-exports `PluginField` so you can import it alongside the family's
-base class. The frontend renders a form from `fields`, the CLI
+**Declare inputs as `PluginField`s.** Most families' base modules
+re-export `PluginField` so you can import it alongside the family's
+base class; the datasource and seed importer bases do not, and
+`from vtscore.plugins import PluginField` works for every family. The frontend renders a form from `fields`, the CLI
 derives `argparse` flags from `fields`, and the marshmallow schema
 builder validates POST bodies against `fields`. See [`vtscore/plugins/field.py`](../../plugins/field.py)
 for the full dataclass and the [plugins package doc](../packages/plugins.md#pluginfield)

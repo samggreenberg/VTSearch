@@ -1580,9 +1580,9 @@ resume rules are in
 Built-ins: all five streamers (`server_json_file`, `server_csv_file`,
 `gui`, `webhook`, `email_smtp`) implement both the hit and the labelset
 stream, the two delivery exporters in batches of their `batch_size`
-field; only `server_json_file` and `server_csv_file` implement `--resume`. An exporter that does not implement a mode is refused
-by the flag that needs it. Open follow-ups (globally sorted output) are
-tracked in `docs/plans/cli-stream-massive-images.md`.
+field; only `server_json_file` and `server_csv_file` implement `--resume`.
+An exporter that does not implement a mode is refused by the flag that
+needs it.
 
 ### Opening a browser tab (`open_url`)
 
