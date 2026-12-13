@@ -61,7 +61,7 @@
   padding: 0;
   // The fold control's row, then the panel below it.
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
 
   vt-right-panel {
     flex: 1;

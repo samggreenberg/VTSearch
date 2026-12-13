@@ -56,7 +56,7 @@
   position: absolute;
   top: 0;
   height: 100%;
-  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  background: color-mix(in srgb, var(--accent) 25%, transparent);  // style-ok(accent-tint): tints the unknown span of a bounded phase, not a selection
   border-radius: var(--radius-sm);
   overflow: hidden;
 

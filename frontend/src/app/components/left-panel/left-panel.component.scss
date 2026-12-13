@@ -1,6 +1,6 @@
 .left-panel {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a panel of stacked sections, each padding and bordering itself
   height: 100%;
   overflow: hidden;
   container-type: inline-size;

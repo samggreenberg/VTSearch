@@ -2,7 +2,7 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
 }
 
 // Cell/grid styles live in vote-grid.component.scss; this sheet only styles
@@ -13,7 +13,7 @@
   overflow: hidden;
   padding: var(--space-lg) var(--space-xl);
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): the header carries its own margin; the list takes the rest
 }
 
 // Header row: the "Goods (#)" / "Bads (#)" chip on the left, with an

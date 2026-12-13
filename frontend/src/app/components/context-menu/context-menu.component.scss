@@ -8,7 +8,7 @@
   padding: var(--space-xs) 0;
   box-shadow: var(--shadow-md);
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a menu; each row carries its own padding
 }
 
 .menu-item {

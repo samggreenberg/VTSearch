@@ -58,7 +58,7 @@
   // Dim a finished step's text only: its check is the light's last state
   // and stays full green.
   &.done .ap-step-content {
-    opacity: 0.7;
+    opacity: 0.7;  // style-ok(dim-opacity): the done tier of the two-tier done/future step dims
   }
 
   &.future {

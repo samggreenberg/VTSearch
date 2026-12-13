@@ -58,7 +58,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-lg);
-  padding: var(--space-sm) 0 var(--space-md) 28px;  // align with checkbox label text
+  padding: var(--space-sm) 0 var(--space-md) 28px;  // style-ok(raw-length): 28px lines the panel up with the checkbox label text; an offset, not a spacing step
   border-bottom: 1px dashed var(--border);
   margin-bottom: var(--space-2xs);
 }

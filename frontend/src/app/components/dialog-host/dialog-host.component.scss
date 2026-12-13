@@ -11,7 +11,7 @@
 // a separate flex item beside the stack.
 .dialog-message__body {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): the message reads as one block; the name list carries its own margins
   min-width: 0;
 }
 
