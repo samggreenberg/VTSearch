@@ -491,8 +491,9 @@ The embedder lock and the hidden plugins (the all-types image's hidden media
 types among them) are seeded into the `/app/data` volume (by
 `scripts/install/seed_labbench_settings.py`), and Docker only seeds a fresh volume, so
 a volume an earlier LabBench image populated keeps that image's values. That is
-why each LabBench variant needs its own volume: `docker-compose.labbench-audio.yml`
-mounts `vtsearch-labbench-audio-data` rather than the `vtsearch-data` the other
+why each LabBench variant needs its own volume: `docker-compose.labbench.yml`
+mounts `vtsearch-labbench-data` and `docker-compose.labbench-audio.yml` mounts
+`vtsearch-labbench-audio-data`, rather than the `vtsearch-data` the full-image
 compose files share, and the all-types image above runs on
 `vtsearch-labbench-all-data`.
 

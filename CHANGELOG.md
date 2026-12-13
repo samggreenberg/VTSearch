@@ -73,6 +73,12 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
+  `vtsearch-data`, the same volume as the full-image compose files, and Docker seeds only a fresh volume, so a
+  LabBench image started on a volume the full image had already created never got its embedder lock or its hidden
+  plugins. It now mounts `vtsearch-labbench-data`, as `docker-compose.labbench-audio.yml` already mounts its own.
+  An existing LabBench image deployment starts on the new, empty volume at its next `up`: datasets and detectors it
+  made stay behind in `vtsearch-data`. See [SETUP.md](docs/SETUP.md#labbench-slim-image-or-audio).
 - **A voted Good or Bad button is filled again** (issue #5769). Since the read-only detector work (#5578), the
   centre's button for the answer already given lost its fill but kept a filled button's text colour, white on white
   in the light theme, so an item you had voted on looked unvoted and its button looked blank.

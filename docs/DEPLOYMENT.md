@@ -293,8 +293,9 @@ startup sequence runs at WSGI import time. See
 | `docker/Dockerfile.image-embedders.gpu` | `docker-compose.image-embedders.gpu.yml` | `nvidia/cuda:12.9.1-runtime-ubuntu24.04` | The same on CUDA. DINOv3 is gated: populate the build cache first with `HF_TOKEN=… scripts/install/cache_gated_models.sh`. |
 
 All of them persist state in the volume mounted at `/app/data` (named
-`vtsearch-data` in the compose files); a container without that mount loses its
-settings, datasets and detectors on restart.
+`vtsearch-data` in the full-image compose files, and `vtsearch-labbench-data` /
+`vtsearch-labbench-audio-data` in the two LabBench ones); a container without
+that mount loses its settings, datasets and detectors on restart.
 
 The two CUDA images start only on a host whose NVIDIA driver the base image
 accepts: one new enough for CUDA 12.9 (driver 575 or later), or one from the
