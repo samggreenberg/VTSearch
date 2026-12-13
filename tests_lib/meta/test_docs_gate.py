@@ -330,7 +330,10 @@ class TestPlanRefCheck:
         assert [f.check for f in failures] == ["PLAN"]
 
     def test_live_plan_citation_is_quiet(self):
-        text = "See docs/plans/codebase-audit-2026-08.md for the audit.\n"
+        # Any plan that exists today: naming one by hand breaks this test the
+        # day that plan ships and is deleted.
+        live = next(p.name for p in sorted((REPO_ROOT / "docs" / "plans").glob("*.md")) if p.name != "README.md")
+        text = f"See docs/plans/{live} for the rationale.\n"
         assert gate.check_plan_refs_in(REPO_ROOT / "vtscore" / "__synthetic__.py", text, FILES) == []
 
     def test_non_markdown_sources_are_scanned(self):
