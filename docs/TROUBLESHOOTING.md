@@ -167,7 +167,9 @@ wheel mirror. For air-gapped environments, pre-download all wheels and
 **Symptom**: Settings reset to defaults after `docker compose down && up`.
 
 **Fix**: Ensure you're mounting a persistent volume at `/app/data`. Check
-with `docker volume ls` and verify the `vtsearch-data` volume exists.
+with `docker volume ls` and verify the compose file's data volume exists
+(`vtsearch-data`, or `vtsearch-labbench-data` / `vtsearch-labbench-audio-data`
+for the LabBench compose files).
 
 ### Demo dataset download fails
 
