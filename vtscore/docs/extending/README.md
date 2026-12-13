@@ -125,8 +125,10 @@ linked labelset on each detector load. Plugins must not write either
 to disk, to `data/settings.json`, to detector JSON files, or to any
 other store. If your plugin appears to need a cache for vectors, put
 it on a process-scoped data structure (e.g. a field on
-`DetectorContext`), not a file. The single exception is dataset
-pickles, which are by design a snapshot of media + their embeddings.
+`DetectorContext`), not a file. The exceptions (dataset pickles, which
+are by design a snapshot of media + their embeddings, the derived caches
+written beside them, and a detector's label-vector cache) are all
+framework-owned; none is a place for a plugin to write.
 
 **No hardcoded `data/` paths.** A plugin that needs a default path
 should interpolate `vtscore.config.DATA_DIR` (the resolved data

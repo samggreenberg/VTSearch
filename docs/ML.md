@@ -61,7 +61,7 @@ counts (#4643, `vtscore/detectors/label_quota.py`):
 |---|---|---|
 | no Good | none: Tune is refused, there is nothing to sort toward | **the typed query's own set** |
 | a Good, but under both quotas below | **the Goods' centroid** | **the typed query's own set**; on a patch space, once the query has missed (a Bad before the third Good), the Goods' centroid (#4800) |
-| 3 Goods and 4 Bads | the trained head above | the trained head above; on a single-vector space the typed query's own set until 30 labels (#4736) |
+| 3 Goods and 4 Bads | the trained head above | the trained head above (`QUERY_HOLD_LABELS` is 0, #5556) |
 | a Good and 16 Bads | the trained head above (#4731) | the same as at 3 Goods and 4 Bads |
 
 The first quota is Autopilot's own quorum (`goodToStart` / `badToStart`). The second is what Autopilot's Good walk leaves when it runs dry (`moreDryRun`, 16 picks in a row without a Good, with a Good in hand), so a target with one or two Goods the sort can reach still gets a head ([`REPORT.md`](experiments/2026-10-09-good-dry-4731/REPORT.md)). The counts are of labels that resolved to a vector.
@@ -116,7 +116,7 @@ The SVM head needs no such insurance and does not use it: the margin objective h
 
 **At a glance — what draws the line a user sees**, and its fallbacks:
 
-- **Under the label quota:** the Goods' centroid's count line, or a typed-query detector's own text-sort line, which on a single-vector space held until 30 labels before #5556 ([above](#below-the-label-quota-the-goods-centroid-not-a-head)).
+- **Under the label quota:** the Goods' centroid's count line, or a typed-query detector's own text-sort line, which hands over to the trained head at the quota ([above](#below-the-label-quota-the-goods-centroid-not-a-head)).
 - **A trained head:** the **labels line** at the detector's balance *beta* (`fit_labels_line`; [below](#the-labels-line)). It is fitted from the calibration folds' held-out scores of the votes, so the folds described first are its input. While the class model holds fewer than 6 held-out Goods it keeps the head's own count instead (#4786, #4798).
 - **No class model even in-sample** (one class), or no balance (a library caller): the fold-anchored mixture cut at Inclusion 0, else the blend.
 - **A document (`sift_vlad_doc`) dataset:** the structural inlier gate ([below](#document-datasets)).
@@ -364,9 +364,9 @@ The remaining unflooded path is label-file sort, which scores each image by one 
 
 The Coverage Atlas (`vtscore/coverage/atlas.py`, class `CoverageAtlas`) is a hierarchical k-means partition of a dataset's embedding space that remembers, per region, how much labeled evidence of each class the user has provided. Its job is **diversity sampling**: the Training autopilot's "Explore Diversity" phase asks it for the next item to label, so a handful of clicks covers the whole collection and stress-tests the model where it is most likely to be wrong.
 
-It used to have a second job, domain-shift detection, through calibrated per-node typicality p-values. #3348 measured that calibration as wrong on every embedder and replaced it with a split-conformal kNN report that does not use the atlas at all. See [Domain shift](#domain-shift).
+It does not detect domain shift: that is a split-conformal kNN report that does not use the atlas (#3348; see [Domain shift](#domain-shift)).
 
-One atlas exists per dataset (`DatasetContext.coverage_atlas`). It replaced the earlier Diversity Tree, which kept only a boolean "seen" flag per region; the atlas keeps the geometry and statistics the tree threw away. The full design study (including the not-yet-built portable artifact, blob scan, and active auditor) lives in [`docs/plans/coverage-atlas.md`](plans/coverage-atlas.md).
+One atlas exists per dataset (`DatasetContext.coverage_atlas`). The full design study (including the not-yet-built portable artifact, blob scan, and active auditor) lives in [`docs/plans/coverage-atlas.md`](plans/coverage-atlas.md).
 
 ### Geometry: center, then normalize
 
@@ -376,7 +376,7 @@ One consequence worth remembering: the **root node is directionally degenerate b
 
 ### Build
 
-Built automatically at dataset load for datasets up to 50 000 items (`COVERAGE_ATLAS_AUTO_THRESHOLD`), on demand via `POST /api/datasets/registry/<id>/coverage-atlas` for larger ones, and cached inside the dataset pickle (key `"coverage_atlas"`, format `"coverage-atlas/1"`) so reloads skip the k-means. A cache written before #3348 also carries per-node `t_quantiles`, which are ignored. The build is recursive k-means (k = 3) over the centered vectors, splitting until a node has fewer than 20 items (`min_node_size`) or the depth cap is hit (`auto_max_depth` bounds the leaf count at ~4 000 for very large datasets). K-means runs on cuML when a usable GPU is present, sklearn otherwise, with restart counts scaled down for large nodes.
+Built automatically at dataset load for datasets up to 50 000 items (`COVERAGE_ATLAS_AUTO_THRESHOLD`), on demand via `POST /api/datasets/registry/<id>/coverage-atlas` for larger ones, and cached inside the dataset pickle (key `"coverage_atlas"`, format `"coverage-atlas/1"`) so reloads skip the k-means. The build is recursive k-means (k = 3) over the centered vectors, splitting until a node has fewer than 20 items (`min_node_size`) or the depth cap is hit (`auto_max_depth` bounds the leaf count at ~4 000 for very large datasets). K-means runs on cuML when a usable GPU is present, sklearn otherwise, with restart counts scaled down for large nodes.
 
 Each node stores:
 
@@ -420,7 +420,7 @@ What actually happens when the autopilot enters its "Explore Diversity" phase, c
 3. **The atlas walks breadth-first** to the first evidence-free node — say a 900-item region of the collection no vote has ever touched — preferring the largest such region among siblings.
 4. **It probes for a surprise.** Suppose the node's median score is 0.81 against a threshold of 0.5: the model presumes the whole region is good. The atlas returns the *lowest*-scored item from the region's typical half — the most plausible hidden bad that is still representative of the region.
 5. **The user votes.** The vote lands in the detector's labels *and* increments `n_neg` (or `n_pos`) in the item's leaf and all its ancestors — the region is now covered, and the next `next_sample` call moves on to the next uncovered region.
-6. **The Span indicator advances.** Each labeling-status poll reads `span_info()`; when 40 consecutive breadth-first nodes carry evidence, Span turns green and the autopilot declares the collection covered.
+6. **The Span indicator advances.** Each labeling-status poll reads `span_info()`; when `autopilot_goal_diversity` consecutive breadth-first nodes carry evidence (a positive goal; at the default 0 Span is green from the first vote and the phase never runs), Span turns green and the autopilot declares the collection covered.
 
 Either outcome of step 5 helped: a flip hands the head a training example from a region it was confidently wrong about (the next retrain bends the boundary there); a non-flip certifies the region at its weakest point for one click.
 

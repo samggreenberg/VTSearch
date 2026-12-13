@@ -775,11 +775,7 @@ The phase panel labels them, in order:
    indicators need 5 goods and 5 bads before they judge anything, but a
    target with fewer than 5 to find (one person's face, often) does not
    wait forever: once **16 borderline picks in a row were not good**,
-   they judge the detector on the goods you have. If you
-   started from a typed description on photos, the ranking behind the
-   item stays the description's until your 30th vote: the detector asks
-   the questions, but its matches only beat the description's from about
-   there.
+   they judge the detector on the goods you have.
 4. **Explore Diversity** (off by default). - Autopilot serves items from
    parts of the dataset the detector hasn't seen yet, so your votes cover
    a broad mix. The phase ends when this coverage hits your goal. The
@@ -1366,11 +1362,7 @@ VTSearch does not train a detector from its labels.
   images its text sort keeps in Train, at the detector's Threshold, so you can
   test it before your first vote. Those are the matches Autopilot shows you
   while it gathers the first labels, and on those first votes they are better
-  than the Goods' centroid's. On photos, where a picture is one point rather
-  than a set of regions, the description stays past those counts too, until
-  the detector has 30 labels: a detector trained on a few examples already
-  asks good questions, but until then its matches are worse than the
-  description's.
+  than the Goods' centroid's.
 - **A detector with no typed description** (made from media examples, or from
   a labels file) ranks everything by how close it is to the average of its
   Goods, and keeps the images that stand out from the rest. One Good is enough

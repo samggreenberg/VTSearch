@@ -1064,7 +1064,7 @@ VGGFACE2_CATEGORIES: list[str] = [name for _cid, name in VGGFACE2_IDENTITIES]
 # ------------------------------------------------------------------
 # Celebrity Together (Celebrities in Context demo) - a curated subset
 # ------------------------------------------------------------------
-# Celebrity Together (Zhong, Arandjelovic & Zisserman, ACCV 2018) is ~194k
+# Celebrity Together (Zhong, Arandjelovic & Zisserman, ECCV 2018 workshops) is ~194k
 # red-carpet / event / press photos, most holding two to four people, each
 # celebrity face boxed and named.  Where VGGFace2's photos are framed on one
 # face, these are whole scenes, so a face search has to localise the face

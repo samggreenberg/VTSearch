@@ -231,7 +231,7 @@ OPENLOGO_REPO_ID = "Voxel51/OpenLogo"
 # 8 to fetch many concurrently. Kept modest to stay under HF's public rate limits.
 OPENLOGO_DOWNLOAD_WORKERS = 16
 
-# Celebrity Together (Zhong, Arandjelovic & Zisserman, ACCV 2018): ~194k
+# Celebrity Together (Zhong, Arandjelovic & Zisserman, ECCV 2018 workshops): ~194k
 # red-carpet / event / press photos with every celebrity face boxed and named,
 # behind the Celebrities in Context demo.  The HuggingFace mirror holds the full
 # set only as an 11 GB tar, but ~100k of the photos also as loose files

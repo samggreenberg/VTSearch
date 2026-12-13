@@ -11,7 +11,7 @@ taken on these photos, beside the Smiley example every other shot uses
 this example is real photographs, and it needs real face models.
 
 **The photos** are a slice of the Celebrities in Context demo (Celebrity
-Together, Zhong, Arandjelovic & Zisserman, ACCV 2018, from the Hugging Face
+Together, Zhong, Arandjelovic & Zisserman, ECCV 2018 workshops, from the Hugging Face
 mirror in `vtscore/datasets/downloader/core.py`): the first 20 pinned photos of
 each of `PEOPLE`, 80 in all. Those four were chosen because their photos share
 people (two films' casts): Andrew Garfield and Emma Stone share about a dozen,
@@ -281,7 +281,7 @@ def pin() -> Path:
     chosen = [(person, path) for person in PEOPLE for path in manifest[person][:PHOTOS_PER_PERSON]]
     images = download_celebrity_together([path for _person, path in chosen])
     account = {
-        "source": "Celebrity Together (Zhong, Arandjelovic & Zisserman, ACCV 2018), the Celebrities in Context demo",
+        "source": "Celebrity Together (Zhong, Arandjelovic & Zisserman, ECCV 2018 workshops), the Celebrities in Context demo",
         "mirror": "https://huggingface.co/datasets/Juoguessr/celebritytogether",
         "people": PEOPLE,
         "photos": [{"person": person, "path": path, "sha256": _sha256(images / path)} for person, path in chosen],
