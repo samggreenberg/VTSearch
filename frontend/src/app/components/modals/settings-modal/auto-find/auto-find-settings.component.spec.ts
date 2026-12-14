@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { By } from '@angular/platform-browser';
+import { Observable, of, Subject, throwError } from 'rxjs';
 
 import {
   AutoFindExporterChange,
@@ -8,6 +9,7 @@ import {
 import { ExportersApiService } from '../../../../services/exporters-api.service';
 import type { ExporterEntry } from '../../../../generated/api-client/models/exporter-entry';
 import { ImporterField } from '../../../../models/api.models';
+import { PluginFieldsFormComponent } from '../../../plugin-fields-form/plugin-fields-form.component';
 import { provideZoneless } from '../../../../testing/zoneless-testbed';
 import { settleZoneless } from '../../../../testing/settle-resource';
 
@@ -130,6 +132,18 @@ describe('AutoFindSettingsComponent', () => {
     await settleZoneless(fixture);
   }
 
+  /** The active exporter's shared fields form. */
+  function fieldsForm(): PluginFieldsFormComponent {
+    return fixture.debugElement.query(By.directive(PluginFieldsFormComponent)).componentInstance;
+  }
+
+  /** Click the exporter tab labelled *label*, as a user does: the bound event
+   *  is what schedules change detection under zoneless. */
+  function clickTab(label: string): void {
+    const tabs = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.view-tab')) as HTMLButtonElement[];
+    tabs.find((t) => t.textContent?.trim() === label)!.click();
+  }
+
   function captureEmits(): AutoFindExporterChange[] {
     const out: AutoFindExporterChange[] = [];
     component.exporterChange.subscribe((v) => out.push(v));
@@ -176,7 +190,8 @@ describe('AutoFindSettingsComponent', () => {
     expect(component.activeExporter).toBe('server_json_file');
     expect(component.fieldValue('filepath')).toBe('/saved.json');
     // Cloned, not aliased — editing the working copy must not touch the input.
-    component.setFieldValue('filepath', '/edited.json');
+    fieldsForm().setValue('filepath', '/edited.json');
+    expect(component.fieldValue('filepath')).toBe('/edited.json');
     expect(fv.server_json_file.filepath).toBe('/saved.json');
   });
 
@@ -184,14 +199,15 @@ describe('AutoFindSettingsComponent', () => {
     await create();
     expect(component.activeExporter).toBe('');
 
-    fixture.componentRef.setInput('autofindExporter', 'email');
+    fixture.componentRef.setInput('autofindExporter', 'server_json_file');
     fixture.componentRef.setInput('autofindExporterFieldValues', {
-      email: { to: 'a@b.com' },
+      server_json_file: { filepath: '/x.json', mode: 'b' },
     });
     await settleZoneless(fixture);
 
-    expect(component.activeExporter).toBe('email');
-    expect(component.fieldValues).toEqual({ email: { to: 'a@b.com' } });
+    expect(component.activeExporter).toBe('server_json_file');
+    expect(component.fieldValues).toEqual({ server_json_file: { filepath: '/x.json', mode: 'b' } });
+    expect((fixture.nativeElement.querySelector('#autofind-filepath') as HTMLInputElement).value).toBe('/x.json');
   });
 
   it('selectExporter seeds default field values on first pick and emits', async () => {
@@ -200,10 +216,11 @@ describe('AutoFindSettingsComponent', () => {
     component.selectExporter('server_json_file');
 
     expect(component.activeExporter).toBe('server_json_file');
-    // 'filepath' has a default; 'mode' does not, so only the default is seeded.
-    expect(component.fieldValues['server_json_file']).toEqual({ filepath: '/out.json' });
+    // 'filepath' has a default; 'mode' is a strict select, which shows its
+    // first option, so that is the value saved.
+    expect(component.fieldValues['server_json_file']).toEqual({ filepath: '/out.json', mode: 'a' });
     expect(emits).toEqual([
-      { exporter: 'server_json_file', fieldValues: { server_json_file: { filepath: '/out.json' } } },
+      { exporter: 'server_json_file', fieldValues: { server_json_file: { filepath: '/out.json', mode: 'a' } } },
     ]);
   });
 
@@ -259,7 +276,7 @@ describe('AutoFindSettingsComponent', () => {
 
       expect(emits.at(-1)).toEqual({
         exporter: 'server_json_file',
-        fieldValues: { server_json_file: { filepath: '/out.json' } },
+        fieldValues: { server_json_file: { filepath: '/out.json', mode: 'a' } },
       });
     });
 
@@ -268,11 +285,11 @@ describe('AutoFindSettingsComponent', () => {
       // saves on every emit and flashes "Saved".
       await create({
         exporter: 'server_json_file',
-        fieldValues: { server_json_file: { filepath: '/mine.json' } },
+        fieldValues: { server_json_file: { filepath: '/mine.json', mode: 'b' } },
       });
       const emits = captureEmits();
       fixture.componentRef.setInput('autofindExporterFieldValues', {
-        server_json_file: { filepath: '/mine.json' },
+        server_json_file: { filepath: '/mine.json', mode: 'b' },
       });
       await settleZoneless(fixture);
       expect(emits).toEqual([]);
@@ -315,7 +332,7 @@ describe('AutoFindSettingsComponent', () => {
   it('does not overwrite existing field values when re-selecting an exporter', async () => {
     await create({ exporter: 'server_json_file', fieldValues: { server_json_file: { filepath: '/keep.json' } } });
     component.selectExporter('server_json_file');
-    expect(component.fieldValues['server_json_file']).toEqual({ filepath: '/keep.json' });
+    expect(component.fieldValues['server_json_file']).toEqual({ filepath: '/keep.json', mode: 'a' });
   });
 
   it('activeFields returns the active exporter fields, or none for the None tab', async () => {
@@ -326,36 +343,37 @@ describe('AutoFindSettingsComponent', () => {
     expect(component.activeFields).toEqual([]);
   });
 
-  it('setFieldValue writes the active exporter field and emits, ignoring writes with no active tab', async () => {
+  it('saves an edit made in the form, and shows no form on the None tab', async () => {
     await create({ exporter: 'server_json_file' });
     const emits = captureEmits();
 
-    component.setFieldValue('filepath', '/new.json');
+    const input = fixture.nativeElement.querySelector('#autofind-filepath') as HTMLInputElement;
+    input.value = '/new.json';
+    input.dispatchEvent(new Event('input'));
     expect(component.fieldValue('filepath')).toBe('/new.json');
     expect(emits.at(-1)).toEqual({
       exporter: 'server_json_file',
-      fieldValues: { server_json_file: { filepath: '/new.json' } },
+      fieldValues: { server_json_file: { filepath: '/new.json', mode: 'a' } },
     });
 
-    // On the None tab, writes are ignored (no emission).
-    component.selectExporter('');
-    const before = emits.length;
-    component.setFieldValue('filepath', '/ignored.json');
-    expect(emits.length).toBe(before);
+    clickTab('None');
+    await settleZoneless(fixture);
+    expect(fixture.debugElement.query(By.directive(PluginFieldsFormComponent))).toBeNull();
   });
 
-  it('inputType maps plugin field types to concrete input types', async () => {
-    await create();
-    expect(component.inputType({ field_type: 'password' } as ImporterField)).toBe('password');
-    expect(component.inputType({ field_type: 'email' } as ImporterField)).toBe('email');
-    expect(component.inputType({ field_type: 'url' } as ImporterField)).toBe('url');
-    expect(component.inputType({ field_type: 'text' } as ImporterField)).toBe('text');
-    // Double cast on purpose: `field_type` is a closed union in the generated
-    // model, so this stands in for a *future* backend field type the frontend
-    // doesn't map yet — which must still fall back to a plain text input.
-    expect(component.inputType({ field_type: 'anything-else' } as unknown as ImporterField)).toBe(
-      'text',
-    );
+  // An exporter's path names a file to write, which Browse (it picks only
+  // files that exist) cannot name.
+  it('gives a server path a plain box, not Browse', async () => {
+    const server = {
+      ...exporters[0],
+      name: 'server_csv',
+      fields: [{ key: 'filepath', field_type: 'server_path', default: 'data/hits.csv' }],
+    } as unknown as ExporterEntry;
+    exportersResponse = () => of([server]);
+    await create({ exporter: 'server_csv' });
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('vt-file-browser')).toBeNull();
+    expect((el.querySelector('#autofind-filepath') as HTMLInputElement).value).toBe('data/hits.csv');
   });
 
   describe('dynamic_options fields (issue #3360)', () => {
@@ -369,7 +387,7 @@ describe('AutoFindSettingsComponent', () => {
       expect(optionsCalls).toEqual([
         { exporter: 'remote_queue', field: 'queue', values: { account: 'team' } },
       ]);
-      expect(component.fieldOptions.optionsFor(component.activeFields[1])).toEqual([
+      expect(fieldsForm().fieldOptions.optionsFor(component.activeFields[1])).toEqual([
         { value: 'team-a', label: 'team A' },
         { value: 'team-b', label: 'team B' },
       ]);
@@ -395,7 +413,8 @@ describe('AutoFindSettingsComponent', () => {
 
     it('fetches options when the exporter tab is selected', async () => {
       await create();
-      component.selectExporter('remote_queue');
+      clickTab('Remote Queue');
+      await settleZoneless(fixture);
       expect(optionsCalls).toEqual([
         { exporter: 'remote_queue', field: 'queue', values: { account: 'personal' } },
       ]);
@@ -405,7 +424,8 @@ describe('AutoFindSettingsComponent', () => {
       await create({ exporter: 'remote_queue', fieldValues: { remote_queue: { account: 'personal' } } });
       optionsCalls = [];
 
-      component.setFieldValue('account', 'team');
+      fieldsForm().setValue('account', 'team');
+      fieldsForm().onFieldChanged('account');
 
       expect(optionsCalls).toEqual([
         { exporter: 'remote_queue', field: 'queue', values: { account: 'team', queue: '' } },
@@ -421,24 +441,43 @@ describe('AutoFindSettingsComponent', () => {
         throwError(() => ({ status: 502, error: { message: 'queue service down' } }));
       await create({ exporter: 'remote_queue' });
 
-      expect(component.fieldOptions.error()['queue']).toContain('queue service down');
+      expect(fieldsForm().fieldOptions.error()['queue']).toContain('queue service down');
       const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
       expect(text).toContain('queue service down');
     });
 
     it('drops the previous tab\'s options when switching exporters', async () => {
       await create({ exporter: 'remote_queue' });
-      expect(component.fieldOptions.options()['queue']).toBeTruthy();
+      expect(fieldsForm().fieldOptions.options()['queue']).toBeTruthy();
 
-      component.selectExporter('server_json_file');
-      expect(component.fieldOptions.options()['queue']).toBeUndefined();
+      clickTab('JSON File');
+      await settleZoneless(fixture);
+      expect(fieldsForm().fieldOptions.options()['queue']).toBeUndefined();
+    });
+
+    it('never saves a list for the tab just left under the exporter just picked', async () => {
+      const pending = new Subject<{ options: { value: string; label: string }[] }>();
+      optionsResponse = () => pending;
+      await create({ exporter: 'remote_queue' });
+      const emits = captureEmits();
+
+      // The list lands after the click but before the form takes the new
+      // exporter's fields.
+      clickTab('JSON File');
+      pending.next({ options: [{ value: 'q-1', label: 'Q 1' }] });
+      pending.complete();
+      await settleZoneless(fixture);
+
+      // Every save, not just the last: each one is a PUT of the settings.
+      expect(emits.map((e) => e.fieldValues['server_json_file'])).toEqual([{ filepath: '/out.json', mode: 'a' }]);
+      expect(component.fieldValues['server_json_file']).toEqual({ filepath: '/out.json', mode: 'a' });
     });
   });
 
   it('emits a cloned field-value map so the parent cannot mutate the working copy', async () => {
     await create({ exporter: 'server_json_file' });
     const emits = captureEmits();
-    component.setFieldValue('filepath', '/x.json');
+    fieldsForm().setValue('filepath', '/x.json');
     const emitted = emits.at(-1)!.fieldValues;
     expect(emitted).not.toBe(component.fieldValues);
     expect(emitted['server_json_file']).not.toBe(component.fieldValues['server_json_file']);

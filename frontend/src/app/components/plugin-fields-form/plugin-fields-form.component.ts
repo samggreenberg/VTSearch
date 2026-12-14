@@ -38,6 +38,15 @@ export interface PluginFieldsState {
   blocker: string;
 }
 
+/** The fields whose option lists the form fetches: every one the user could
+ *  ever reach, whatever the current values make of each ``visible_when``, so
+ *  a field a condition brings back arrives with a current list. A ``hidden``
+ *  field is left out: its value is the one its author fixed, which neither a
+ *  fetched list nor a ``depends_on`` blanking may replace. */
+function reachableFields(fields: readonly ImporterField[]): ImporterField[] {
+  return visibleFields(fields);
+}
+
 /** Field types rendered as a one-line ``<input>`` of that same type. */
 const TEXT_INPUT_TYPES: ReadonlySet<string> = new Set(['password', 'email', 'url']);
 
@@ -231,7 +240,7 @@ export class PluginFieldsFormComponent {
     this.workingValues = seededFieldValues(fields, this.initialValues());
     this.file = null;
     this.fileFieldKey = null;
-    this.fieldOptions.refreshAll(fields, this.workingValues);
+    this.fieldOptions.refreshAll(reachableFields(fields), this.workingValues);
     this.publish();
   }
 
@@ -252,9 +261,10 @@ export class PluginFieldsFormComponent {
     const keys = Object.keys(values).filter((k) => fields.some((f) => f.key === k));
     if (keys.length === 0) return;
     for (const key of keys) this.workingValues[key] = values[key];
+    const reachable = reachableFields(fields);
     for (const key of keys) {
-      if (fields.some((f) => f.dynamic_options && (f.depends_on ?? []).includes(key))) {
-        this.fieldOptions.refreshDependentsOf(key, fields, this.workingValues);
+      if (reachable.some((f) => f.dynamic_options && (f.depends_on ?? []).includes(key))) {
+        this.fieldOptions.refreshDependentsOf(key, reachable, this.workingValues);
       }
     }
     this.publish();
@@ -262,11 +272,11 @@ export class PluginFieldsFormComponent {
 
   /** A field's value was committed (picked, ticked, chosen, or typed and
    *  left): re-fetch the option list of every field that ``depends_on`` it,
-   *  blanking each dependent's stale value first. Every declared field is
+   *  blanking each dependent's stale value first. Every reachable field is
    *  considered, so one a condition hides now cannot come back later with a
    *  list fetched for the old value. */
   onFieldChanged(key: string): void {
-    const fields = this.fields();
+    const fields = reachableFields(this.fields());
     if (!fields.some((f) => f.dynamic_options && (f.depends_on ?? []).includes(key))) return;
     this.fieldOptions.refreshDependentsOf(key, fields, this.workingValues);
     this.publish();

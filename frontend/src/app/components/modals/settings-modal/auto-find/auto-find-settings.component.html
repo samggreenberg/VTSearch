@@ -39,84 +39,19 @@
   <div class="view-tab-content">
     @if (activeExporter === '') {
       <p class="form-hint">Results stay in the app; nothing is exported automatically.</p>
-    } @else if (activeFields.length === 0) {
-      <p class="form-hint">This exporter needs no configuration.</p>
     } @else {
-      @for (field of activeFields; track field.key) {
-        <div class="form-group">
-          <label class="form-label" [for]="'autofind-' + field.key">
-            @if (field.field_type === 'checkbox') {
-              <vt-plugin-checkbox
-                [inputId]="'autofind-' + field.key"
-                [value]="fieldValue(field.key)"
-                (valueChange)="setFieldValue(field.key, $event)"
-                [title]="field.description || field.label || field.key"
-              ></vt-plugin-checkbox>
-            }
-            {{ field.label || field.key }}{{ field.field_type === 'checkbox' ? '' : ':' }}
-            @if (field.required) {
-              <span class="required">*</span>
-            }
-          </label>
-          @if (field.field_type === 'select' && field.allow_free_text) {
-            <vt-plugin-combobox
-              [options]="fieldOptions.optionsFor(field)"
-              [value]="fieldValue(field.key)"
-              (valueChange)="setFieldValue(field.key, $event)"
-              [required]="!!field.required"
-              [disabled]="!!fieldOptions.loading()[field.key]"
-              [placeholder]="fieldOptions.loading()[field.key] ? 'Loading…' : (field.placeholder || field.description || '')"
-              [ariaLabel]="field.label || field.key"
-            ></vt-plugin-combobox>
-            @if (field.dynamic_options && fieldOptions.error()[field.key]) {
-              <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
-            }
-          } @else if (field.field_type === 'select') {
-            <select
-              class="form-select"
-              [required]="!!field.required"
-              [ngModel]="fieldValue(field.key)"
-              (ngModelChange)="setFieldValue(field.key, $event)"
-              [disabled]="!!fieldOptions.loading()[field.key] || (!!field.dynamic_options && fieldOptions.optionsFor(field).length === 0)"
-              [attr.aria-label]="field.label || field.key">
-              @if (field.dynamic_options && fieldOptions.loading()[field.key]) {
-                <option value="">Loading…</option>
-              } @else if (field.dynamic_options && fieldOptions.optionsFor(field).length === 0 && !fieldOptions.error()[field.key]) {
-                <option value="">No options available</option>
-              }
-              @for (opt of fieldOptions.optionsFor(field); track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
-              }
-            </select>
-            @if (field.dynamic_options && fieldOptions.error()[field.key]) {
-              <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
-            }
-          } @else if (field.field_type === 'number') {
-            <input
-              type="number"
-              class="form-input"
-              [required]="!!field.required"
-              [ngModel]="fieldValue(field.key)"
-              (ngModelChange)="setFieldValue(field.key, $event)"
-              [placeholder]="field.placeholder || field.description || ''"
-              [attr.min]="field.min || null"
-              [attr.max]="field.max || null"
-              [attr.step]="field.step || null" />
-          } @else if (field.field_type !== 'checkbox') {
-            <input
-              [id]="'autofind-' + field.key"
-              [type]="inputType(field)"
-              class="form-input"
-              [required]="!!field.required"
-              [ngModel]="fieldValue(field.key)"
-              (ngModelChange)="setFieldValue(field.key, $event)"
-              [placeholder]="field.placeholder || field.description || ''" />
-          }
-          @if (field.hint) {
-            <p class="form-hint">{{ field.hint }}</p>
-          }
-        </div>
-      }
+      <!-- An exporter's server path names a file to write, so it gets a
+           plain path box rather than Browse. -->
+      <vt-plugin-fields-form
+        #fieldsForm
+        [fields]="activeFields"
+        [fetchOptions]="fetchFieldOptions"
+        [initialValues]="activeInitialValues"
+        idPrefix="autofind-"
+        serverPathMode="save"
+        emptyText="This exporter needs no configuration."
+        (stateChange)="onFieldsState($event, fieldsForm.fields())"
+      ></vt-plugin-fields-form>
     }
   </div>
 }

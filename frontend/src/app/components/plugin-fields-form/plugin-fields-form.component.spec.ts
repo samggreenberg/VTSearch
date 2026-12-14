@@ -260,6 +260,20 @@ describe('PluginFieldsFormComponent', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.error-text')?.textContent).toContain('boom');
   });
 
+  it('fetches nothing for a hidden field, and never blanks its fixed value', () => {
+    setFields([
+      { key: 'account', field_type: 'select', options: ['a', 'b'] },
+      { key: 'queue', field_type: 'select', hidden: true, dynamic_options: true, depends_on: ['account'], default: 'fixed' },
+    ]);
+    expect(requests).toEqual([]);
+
+    component.setValue('account', 'b');
+    component.onFieldChanged('account');
+
+    expect(requests).toEqual([]);
+    expect(lastState().values).toEqual({ account: 'b', queue: 'fixed' });
+  });
+
   it('coerces static string options into {value,label} pairs', () => {
     expect(component.fieldOptions.optionsFor({ key: 's', field_type: 'select', options: ['x', 'y'] } as never)).toEqual([
       { value: 'x', label: 'x' },
