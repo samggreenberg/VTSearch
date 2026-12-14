@@ -28,9 +28,7 @@ member tables, field normalization and template variables, entry-point
 packaging, the `MediaType` thumbnail hooks, `FetchedItem`, exporter
 streaming) is stated canonically in the library guide; the app guide
 summarises it and links there. App-tier wiring (routes, the SPA's forms
-and pickers, settings sync, auth) lives only here. The media guides
-(embedders, clippers, converters, media sources) still keep a contract
-table on both sides.
+and pickers, settings sync, auth) lives only here.
 
 `scripts/gates/check-extension-docs.py` (a `./run-tests.sh` gate) holds
 the contract tables to the code: every member a registered contract

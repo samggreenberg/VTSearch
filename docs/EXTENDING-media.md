@@ -74,10 +74,10 @@ datasets are available, and how to load media-specific fields from files.
 
 **Library contract:**
 [`vtscore/docs/extending/media-types.md`](../vtscore/docs/extending/media-types.md)
-states the same contract from the library side, and is the guide to follow
-when shipping a media type as a separate distribution rather than adding one
-to this repo. This section is the in-repo path: the same contract plus the
-app-tier wiring.
+owns the contract, member tables included, and is the guide to follow when
+shipping a media type as a separate distribution rather than adding one to
+this repo. This section is the in-repo path: where the file goes, a worked
+example, and the app-tier wiring.
 
 ### File structure
 
@@ -241,10 +241,10 @@ media type may have multiple embedders.
 
 **Library contract:**
 [`vtscore/docs/extending/embedders.md`](../vtscore/docs/extending/embedders.md)
-states the same contract from the library side, and is the guide to follow
-when shipping an embedder as a separate distribution rather than adding one
-to this repo. This section is the in-repo path: the same contract plus the
-app-tier wiring.
+owns the contract, member tables included, and is the guide to follow when
+shipping an embedder as a separate distribution rather than adding one to
+this repo. This section is the in-repo path: where the file goes, a worked
+example, and the app-tier wiring.
 
 ### File structure
 
@@ -498,65 +498,22 @@ sentinel. To wire in a custom embedder living outside the VTSearch
 source tree, symlink the file in. Symlinked embedder modules are
 loaded via `spec_from_file_location` so discovery still works.
 
-### MediaEmbedder abstract interface reference
+### MediaEmbedder reference
 
-**Required abstract properties:**
+The `MediaEmbedder` member tables (the required `_impl` hooks, the optional
+overrides with their defaults, and the public wrappers not to override)
+live in one place, the library guide: [`vtscore/docs/extending/embedders.md`
+§ The contract](../vtscore/docs/extending/embedders.md#the-contract). The
+threading and progress contract behind `_on_progress` (per-thread, so use
+`progress_scope()` / `silent_progress()` rather than assigning it) is in
+[`vtscore/docs/packages/media.md` §
+`MediaEmbedder`](../vtscore/docs/packages/media.md#mediaembedder---mediatext--vector).
 
-| Property        | Returns | Description                              |
-|-----------------|---------|------------------------------------------|
-| `name`          | `str`   | Unique identifier (e.g. `"clap"`, `"clip"`) |
-| `media_type_id` | `str`  | Which media type this embedder works with |
-
-**Required abstract methods:**
-
-| Method                      | Signature                              | Description                    |
-|-----------------------------|----------------------------------------|--------------------------------|
-| `_load_models_impl()`       | `() -> None`                           | Load model; must be idempotent. Override this, not `load_models()` |
-| `_embed_media_impl(media)`  | `(dict) -> Optional[np.ndarray]`       | Embed a single media item. Override this, not `embed_media()`      |
-
-**Optional overridable methods:**
-
-| Method                                | Signature                                          | Description                          |
-|---------------------------------------|----------------------------------------------------|--------------------------------------|
-| `_embed_text_impl(text)`              | `(str) -> Optional[np.ndarray]`                    | Embed a text query (default: `None`). Override this, not `embed_text` — the public wrapper handles locking and L2-normalisation. |
-| `embed_text_enriched(text)`           | `(str) -> Optional[np.ndarray]`                    | Average over `description_wrappers`  |
-| `_embed_media_bulk_impl(medias)`      | `(list[dict]) -> list[Optional[np.ndarray]]`       | Embed a list of medias. Default loops over `embed_media` with per-item progress. Override for a native bulk path (e.g. a remote API that accepts many items per request); overrides that batch internally must emit their own progress through `self._on_progress`. |
-| `models_loaded()`                     | `() -> bool`                                       | Whether the model is already resident in this process, without loading it. Default reads the same private model attribute `load_models()` sets; override it alongside `loaded_backbone()` if the backbone lives elsewhere. Read by code that plans around the load rather than performing it — the text-sort bar budgets nothing for its model-load step when this is `True`. |
-
-**Convenience wrappers (don't override these):**
-
-| Method                                | Signature                                                       | Description                          |
-|---------------------------------------|-----------------------------------------------------------------|--------------------------------------|
-| `embed_media(media)`                  | `(dict) -> Optional[np.ndarray]`                                | Single-item public entrypoint. Acquires `_embed_lock`, calls `_embed_media_impl`, L2-normalises the result. |
-| `embed_text(text)`                    | `(str) -> Optional[np.ndarray]`                                 | Single-item text-query entrypoint. Calls `_embed_text_impl` and L2-normalises the result. |
-| `embed_media_bulk(medias)`            | `(list[dict]) -> list[Optional[np.ndarray]]`                    | List-shaped public entrypoint. Calls `_embed_media_bulk_impl` and short-circuits empty input. |
-| `embed_medias(medias)`                | `(dict[int, dict]) -> dict[int, Optional[np.ndarray]]`          | Sugar for callers with id-keyed medias (e.g. importers). Delegates to `embed_media_bulk`, pairs vectors back to input keys. |
-
-**Optional overridable properties:**
-
-| Property               | Returns     | Description                                |
-|------------------------|-------------|--------------------------------------------|
-| `is_default`           | `bool`      | `True` on exactly one embedder per media type. Default `False` |
-| `display_name`         | `str`       | Friendly picker label. Default: `name` |
-| `model_id`             | `str \| None` | The downloadable checkpoint (HF repo id or weights URL); surfaced in portable-detector bundles. Default `None` |
-| `embedding_dim`        | `int \| None` | Output width, declared without loading weights. Pre-computed vectors an importer tags with this embedder are width-checked against it, and the generated docs tables read it. Built-ins all declare one. Default `None` |
-| `eval_only`            | `bool`      | `True` hides the embedder from every app picker and listing while keeping it resolvable by name (research arms). Default `False` |
-| `embed_batch_size`     | `int`       | Items per forward pass. Default reads `VTSEARCH_EMBED_BATCH_SIZE`; override for tight VRAM budgets |
-| `description_wrappers` | `list[str]` | Templates with `{text}` for enriched embedding (e.g. `["the sound of {text}"]`). Default `[]` — see below |
-
-Whether a prompt ensemble helps is a property of the **embedder**, not of the
-media type, and the default (`[]`) is a real answer rather than an unfilled
-slot: measured over the eval datasets (#3127), enrichment was a clear loss on
-`e5`, `bge`, `siglip` and `clap` and a gain only on `clap_general` and `xclip`,
-so those four ship an empty list and *Enrich descriptions* is a no-op on them.
-Leave `description_wrappers` empty unless you have measured a gain on **your**
-checkpoint; a sibling model's templates are not evidence.
-
-**Instance attributes:**
-
-| Attribute       | Type               | Description                         |
-|-----------------|--------------------|-------------------------------------|
-| `_on_progress`  | `ProgressCallback` | Progress callback (default: no-op). Process-wide default set via `vtscore.media.set_progress_callback()` (per embedder, `set_default_progress_callback()`); **reads and writes are per-thread**, so wrap a temporary redirect in `with emb.progress_scope(cb):` rather than saving/restoring by hand. Embedders are singletons — a process-wide swap would cross concurrent loads' progress bars and cancellations. A background warm-up with no progress surface should use `with emb.silent_progress():`; an unscoped `load_models()` reports through the process-wide default, which resolves to the calling thread's tracker and is a no-op on a thread that bound none. |
+In the app, *Enrich descriptions* averages a text query over the
+embedder's `description_wrappers`, so it is a no-op on an embedder that
+leaves them empty. Measured over the eval datasets (#3127), enrichment was a
+loss on `e5`, `bge`, `siglip` and `clap` and a gain only on `clap_general`
+and `xclip`, so those four ship an empty list.
 
 ### Built-in embedders
 
@@ -569,22 +526,21 @@ The image embedders come in **single/patch pairs**: `_single` slugs expose only 
 
 ### Embedder capability flags
 
-`MediaEmbedder` carries four capability flags consumed by the routes layer and the frontend. They are **read-only properties on the base class, not plain class attributes** — override them with `@property` on your subclass rather than assigning `supports_text = False` in the class body:
+The flags, their defaults and when to override each are in
+[`vtscore/docs/extending/embedders.md` § Capability
+flags](../vtscore/docs/extending/embedders.md#capability-flags). They are
+read-only properties, so override them with `@property`. What they change
+in the app:
 
-```python
-@property
-def supports_text(self) -> bool:
-    return False
-```
-
-| Flag | Default | When to override |
-|---|---|---|
-| `supports_text: bool` | **True** | Return `False` for vision-only or patch-based encoders with no text tower (DINOv2/v3, EUPE, SIFT/VLAD, the face embedder, BEATs, AST, Whisper-encoder, VideoMAE). The default is `True` because most shipped embedders are cross-modal (CLIP, SigLIP, CLAP, E5, BGE); leaving it unset on a vision-only encoder wrongly advertises `POST /api/sort` text queries. |
-| `supports_patch_regions: bool` | False | Return `True` for image embedders that implement `_patch_forward_impl(media) -> PatchEmbedOutput` (the hook behind the public `patch_forward`, which takes the `_embed_lock` for you). Loaders that see this flag run the patch pass after the standard CLS pass and store a hierarchical region set plus the raw patch grid. |
-| `supports_geometric_verification: bool` | False | Return `True` for structural embedders that produce local features for instance matching (SIFT/VLAD). The loader then asks for a `StructuralFeatures` per image and stores it as `media["local_features"]` (it skips media your `embed_media_bulk` already stored them on, which is how the shipped SIFT/VLAD embedders detect once per image), enabling the geometric re-rank and match-stat verification paths. Deliberately media-agnostic, so an audio fingerprint backend can reuse it. |
-| `license_notice: Optional[str]` | None | Return a short human-readable string when the upstream weights carry a usage restriction (e.g. FAIR Noncommercial). The frontend embedder picker surfaces this as a warning chip; the dataset-create flow surfaces it inline. |
-
-All four are included in `MediaEmbedder.to_dict()` and exposed via `GET /api/embedders`. Two further properties also change framework behaviour but stay out of that payload: `eval_only` (above) and `supports_tiled_stage1`, which only document structural embedders turn on (see [`vtscore/docs/packages/media.md`](../vtscore/docs/packages/media.md)).
+- **`supports_text`** gates `POST /api/sort` text queries and the
+  frontend's text-search affordances. It defaults to `True`, so a
+  vision-only encoder that leaves it unset advertises text search it cannot
+  serve. The built-ins that return `False` are DINOv2/v3, EUPE, SIFT/VLAD,
+  the face embedder, BEATs, AST, Whisper-encoder and VideoMAE.
+- **`license_notice`** shows as a warning chip in the embedder picker and
+  inline in the dataset-create flow.
+- Every flag except `eval_only` and `supports_tiled_stage1` is in
+  `MediaEmbedder.to_dict()` and so in `GET /api/embedders`.
 
 ---
 
@@ -596,10 +552,10 @@ original, not metadata about it.
 
 **Library contract:**
 [`vtscore/docs/extending/clippers.md`](../vtscore/docs/extending/clippers.md)
-states the same contract from the library side, and is the guide to follow
-when shipping a clipper as a separate distribution rather than adding one to
-this repo. This section is the in-repo path: the same contract plus the
-app-tier wiring.
+owns the contract, member tables included, and is the guide to follow when
+shipping a clipper as a separate distribution rather than adding one to
+this repo. This section is the in-repo path: where the file goes, a worked
+example, and the app-tier wiring.
 
 ### Built-in clippers
 
@@ -740,47 +696,15 @@ Each entry is registered under `clipper.name`, so list **one instance
 per clipper class** — a second instance of the same class would
 overwrite the first.
 
-### MediaClipper abstract interface reference
+### MediaClipper reference
 
-**Required abstract properties:**
-
-| Property     | Returns | Description                                    |
-|--------------|---------|------------------------------------------------|
-| `name`       | `str`   | Unique identifier, with no parameter suffix (e.g. `"sound_tiling"`) |
-| `media_type` | `str`   | The `type_id` this clipper operates on          |
-
-**Required abstract methods:**
-
-| Method          | Signature              | Description                        |
-|-----------------|------------------------|------------------------------------|
-| `clip(media)`   | `(dict) -> list[dict]` | Split one media into one or more   |
-
-**Optional overridable methods/properties:**
-
-| Method/Property      | Signature / Returns      | Description                                                       |
-|----------------------|--------------------------|-------------------------------------------------------------------|
-| `display_name`       | `str`                    | Human-readable name for UI tabs (default: `name` minus its type prefix, title-cased) |
-| `description`        | `str`                    | Short tooltip text shown on hover in the clipper chooser UI       |
-| `summary_template`   | `str`                    | One-line preview with `{key}` placeholders for parameter values (defaults to `description`) |
-| `to_dict()`          | `() -> dict`             | JSON-serialisable metadata (default: name, display_name, media_type, plus description / summary_template / parameters / creation_questions when set). A parameterised clipper adds its current values: every extra key is recorded as the chain step's `params`, so without it a replay falls back to the defaults |
-| `parameters`         | `list[dict[str, Any]]`   | Configurable parameters (key, label, type, default, description)  |
-| `creation_questions` | `list[dict[str, Any]]`   | Questions shown at creation time (defaults to `parameters`)       |
-| `with_params(p)`     | `(dict) -> MediaClipper` | Return a **new** clipper with overridden parameters; never mutate `self` |
-| `resolve_for_durations(d)` | `(list[float]) -> MediaClipper` | **Reserved - never called.** An override here is inert; use `resolve_for_media` |
-| `resolve_for_media(m)` | `(dict) -> MediaClipper` | Per-media hook; used by auto-selecting clippers (e.g. `video_auto`) |
-
-Parameter dicts support an optional `description` key alongside `label`
-(shown as a tooltip when the user hovers over the setting in
-the clipper chooser dialog).
-
-### Clip method contract
-
-Each dict in the returned list must:
-- Preserve the structure of the original (`id`, `media_type`,
-  `category`, `origin`, `origin_name`, etc.)
-- Contain the clipped content (updated `media_bytes`/`media_string`,
-  `duration`, and any type-specific fields)
-- Default clippers return `[media]` unchanged
+The `MediaClipper` member tables (required and optional members, with their
+defaults) and what each dict returned by `clip()` must preserve live in one
+place, the library guide: [`vtscore/docs/extending/clippers.md` § The
+contract](../vtscore/docs/extending/clippers.md#the-contract). Parameter
+dicts, `with_params()` and the `to_dict()` values a chain replay reads are
+in [§ Parameters and
+re-parameterisation](../vtscore/docs/extending/clippers.md#parameters-and-re-parameterisation).
 
 ---
 
@@ -1013,10 +937,10 @@ just like other plugin families.
 
 **Library contract:**
 [`vtscore/docs/extending/converters.md`](../vtscore/docs/extending/converters.md)
-states the same contract from the library side, and is the guide to follow
-when shipping a converter as a separate distribution rather than adding one
-to this repo. This section is the in-repo path: the same contract plus the
-app-tier wiring.
+owns the contract, member tables included, and is the guide to follow when
+shipping a converter as a separate distribution rather than adding one to
+this repo. This section is the in-repo path: where the file goes, a worked
+example, and the app-tier wiring.
 
 ### Built-in converters
 
@@ -1149,43 +1073,12 @@ A converter's `name` is always `"{source_type}2{target_type}"`, so a
 third-party converter for a pair that already ships in-tree is skipped (the
 built-in wins).
 
-### MediaConverter abstract interface reference
+### MediaConverter reference
 
-**Required abstract properties:**
-
-| Property      | Returns | Description                                |
-|---------------|---------|--------------------------------------------|
-| `source_type` | `str`   | The `type_id` of the input media type      |
-| `target_type` | `str`   | The `type_id` of the output media type     |
-
-**Required abstract methods:**
-
-| Method                        | Signature                             | Description                              |
-|-------------------------------|---------------------------------------|------------------------------------------|
-| `convert(media, params=None)` | `(dict, dict \| None) -> list[dict]`  | Convert one media into target-type dicts |
-
-**Optional class attributes:**
-
-| Attribute               | Type                | Default | Description                              |
-|-------------------------|---------------------|---------|------------------------------------------|
-| `display_name`          | `str`               | `""`    | Human-readable label (auto-derived if empty) |
-| `description`           | `str`               | `""`    | Short description of the conversion      |
-| `summary_template`      | `str`               | `""`    | One-line preview with `{key}` placeholders for parameter values; shown on the import row (falls back to `description`) |
-| `fields`                | `list[PluginField]` | `[]`    | User-configurable parameters, delivered to `convert()` as `params` |
-
-**Framework-owned methods (call, don't override):**
-
-| Method                                   | Description |
-|------------------------------------------|-------------|
-| `convert_normalized(media, params=None)` | The framework entry point: validates `params` against `fields`, default-fills every declared key, then calls `convert()`. Raises `ValueError` on a bad value. Third-party call sites should use this rather than `convert()`. |
-| `normalize_params(params)`               | Validate + default-fill only; `convert_normalized()` wraps it. |
-| `get_param(params, key)`                 | Read one param with a `default` fallback. A shim for converters whose callers bypass `convert_normalized()`; framework-routed calls can just index `params[key]`. |
-
-**Derived property (not overridable):**
-
-| Property | Returns | Description |
-|----------|---------|-------------|
-| `name`   | `str`   | Auto-generated as `"{source_type}2{target_type}"` |
+The `MediaConverter` member tables, what `convert()` must return, and the
+framework-owned `convert_normalized()` entry point live in one place, the
+library guide: [`vtscore/docs/extending/converters.md` § The
+contract](../vtscore/docs/extending/converters.md#the-contract).
 
 ---
 
@@ -1356,31 +1249,13 @@ embed step) and `extra` (source-authoritative media fields such as
 them in the same round trip. The field-by-field contract is in
 [media-sources.md § `FetchedItem`](../vtscore/docs/extending/media-sources.md#fetcheditem-returning-more-than-a-path).
 
-### MediaSource abstract interface reference
+### MediaSource reference
 
-**Required abstract methods** — must return `FetchedItem`, not `Path | None`:
-
-| Method | Signature | Description |
-|--------|-----------|-------------|
-| `list_items()` | `(extensions: list[str] \| None) -> Iterator[MediaItem]` | Yield all media items, optionally filtered |
-| `fetch_item()` | `(key: str) -> FetchedItem` | Fetch by key; `item.path` is `None` if not found |
-| `resolve_path()` | `(origin_name: str, filename: str) -> FetchedItem` | Find by origin_name or filename; `item.path` is `None` if not found |
-
-**Optional methods** — default implementations loop over the single-item
-counterparts; override for parallelism or to surface pre-computed data:
-
-| Method | Signature | Description |
-|--------|-----------|-------------|
-| `fetch_items()` | `(keys: list[str]) -> dict[str, FetchedItem]` | Bulk form of `fetch_item`. Override to parallelise downloads or return pre-computed embeddings/metadata |
-| `resolve_paths()` | `(entries: list[tuple[str, str]]) -> list[FetchedItem]` | Bulk form of `resolve_path`, result aligned with input. The ingest fast-path calls this; override to parallelise re-ingestion |
-| `cleanup()` | `() -> None` | Release temporary resources (default: no-op) |
-
-**Data types:**
-
-| Type | Fields | Description |
-|------|--------|-------------|
-| `MediaItem` | `key`, `filename`, `source_name` | A discoverable file within a source (yielded by `list_items`) |
-| `FetchedItem` | `path`, `embedding`, `embedder_name`, `extra` | Result of any fetch or resolve call; `path` may be `None` |
+The `MediaSource` member table (the three abstract methods, which return
+`FetchedItem` rather than `Path | None`, and the optional bulk and cleanup
+overrides) and the factory contract live in one place, the library guide:
+[`vtscore/docs/extending/media-sources.md` § The
+contract](../vtscore/docs/extending/media-sources.md#the-contract).
 
 ### How it gets invoked
 
