@@ -35,12 +35,14 @@ import { Directive, ElementRef, HostBinding, HostListener, NgZone, OnDestroy, in
  * listeners: invoking a template listener notifies the scheduler, so every
  * emission costs one change-detection pass.
  *
- * That cost is the reason this directive is not a universal win. A parent that
- * already writes a signal per mousemove pays it either way and should adopt.
- * A parent that deliberately avoids per-pixel change detection — `find-view`
- * sets a `--left-width` CSS custom property imperatively and binds nothing —
- * would *gain* a change-detection pass per mousemove by adopting, on its
- * heaviest view. Check which of the two you are before wiring this up.
+ * Where every component is `OnPush` (all of them, today), that pass is cheap:
+ * it re-checks the parent's own template and its ancestors', and skips its
+ * children unless an input changed. The drag itself costs far more, since each
+ * width it writes lays the whole grid out again. #3433 kept Tune's hand-rolled
+ * drag to save the pass. #5795 moved Tune onto this directive anyway, so that
+ * both three-panel views share one drag and snap (`PanelLayoutService`).
+ * Before adopting this elsewhere, check that the parent's template is cheap to
+ * re-check at pointer rate.
  *
  * Likewise, prefer constants or cached signals for the clamping inputs: they
  * are re-evaluated on every change-detection cycle, so binding a DOM-measuring
@@ -60,7 +62,8 @@ import { Directive, ElementRef, HostBinding, HostListener, NgZone, OnDestroy, in
  * Outputs:
  *   - `(widthChange)` fires on every mousemove with the new width.
  *   - `(resizeEnd)` fires once on mouseup with the final width, after which
- *     the parent typically snaps to a grid-column boundary and persists.
+ *     the parent typically snaps to a grid-column boundary and persists
+ *     (`PanelLayoutService` does both for the Train and Tune views).
  */
 @Directive({
   selector: '[vtPanelResize]',

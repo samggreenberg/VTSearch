@@ -27,7 +27,7 @@
       [sortToken]="sortState.sortToken"
       [loadingMore]="loadingMoreSort()"
       [labelingStatus]="labelingStatus()"
-      [gridGoalWidth]="gridGoalWidthLeft"
+      [gridGoalWidth]="panels.gridGoalWidthLeft()"
       [focusMode]="focusModeLeft"
       [loadSortLabel]="sortState.loadSortLabel"
       [textQuery]="sortState.textQuery"
@@ -62,12 +62,12 @@
     class="pane-divider"
     vtPanelResize="left"
     [layoutEl]="layoutRef().nativeElement"
-    [minWidth]="leftMin"
-    [opposingWidth]="rightExtent()"
-    [centerMin]="CENTER_MIN"
-    [dividerTotal]="DIVIDER_TOTAL"
-    (widthChange)="onLeftWidthChange($event)"
-    (resizeEnd)="onLeftResizeEnd($event)"
+    [minWidth]="panels.leftMin()"
+    [opposingWidth]="panels.rightExtent()"
+    [centerMin]="panels.CENTER_MIN"
+    [dividerTotal]="panels.DIVIDER_TOTAL"
+    (widthChange)="panels.onWidthChange('left', $event)"
+    (resizeEnd)="panels.onResizeEnd('left', $event)"
   ></div>
   <div class="panel-center">
     <!-- One pane for every way of running out (#4028): Autopilot's terminal
@@ -98,12 +98,12 @@
     class="pane-divider"
     vtPanelResize="right"
     [layoutEl]="layoutRef().nativeElement"
-    [minWidth]="rightMin"
-    [opposingWidth]="leftExtent()"
-    [centerMin]="CENTER_MIN"
-    [dividerTotal]="DIVIDER_TOTAL"
-    (widthChange)="onRightWidthChange($event)"
-    (resizeEnd)="onRightResizeEnd($event)"
+    [minWidth]="panels.rightMin()"
+    [opposingWidth]="panels.leftExtent()"
+    [centerMin]="panels.CENTER_MIN"
+    [dividerTotal]="panels.DIVIDER_TOTAL"
+    (widthChange)="panels.onWidthChange('right', $event)"
+    (resizeEnd)="panels.onResizeEnd('right', $event)"
   ></div>
   <div class="panel-right" #labelsPanel>
     <vt-side-panel-toggle side="right" label="Labels" [collapsed]="rightCollapsed()" (toggle)="onTogglePanel('right')" />

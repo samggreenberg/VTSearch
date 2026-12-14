@@ -71,6 +71,12 @@ what is on `dev` but not yet on `main`; each release dates that section
   dataset it was trained on stays loaded. A dataset bound to a different embedder, even one of the same kind,
   still re-embeds.
 
+- **Tune sizes its side panels the way Train does** (issue #5795). The two views share their saved panel widths,
+  but only Train fitted a panel to its grid when it opened and after an icon-size change. Tune left a gap after the
+  last column of thumbnails until you touched the divider. Tune now fits both panels when it opens, again a moment
+  after you change an icon size, and when a panel that had no grid shows one (the **Labels** panel on **Review**).
+  Releasing a divider and folding a side now animate there too, as they do on Train.
+
 ### Fixed
 
 - **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
