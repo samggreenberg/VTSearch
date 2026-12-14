@@ -2,8 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 
 import { CombineDetectorsModalComponent } from './combine-detectors-modal.component';
-import { DetectorsCrudApiService } from '../../../services/detectors-crud-api.service';
-import type { DetectorCombineResponse } from '../../../generated/api-client/models/detector-combine-response';
+import { DetectorsRegistryApiService } from '../../../services/detectors-registry-api.service';
+import type { DetectorRegistryCombineResponse } from '../../../generated/api-client/models/detector-registry-combine-response';
 import { DetectorRegistryEntry } from '../../../generated/api-client/models/detector-registry-entry';
 import { configureZoneless } from '../../../testing/zoneless-testbed';
 import { settleZoneless } from '../../../testing/settle-resource';
@@ -12,27 +12,35 @@ describe('CombineDetectorsModalComponent', () => {
   let component: CombineDetectorsModalComponent;
   let fixture: ComponentFixture<CombineDetectorsModalComponent>;
   /** Controllable stand-in for the combine request. */
-  let combine$: Subject<DetectorCombineResponse>;
+  let combine$: Subject<DetectorRegistryCombineResponse>;
+  /** The source ids each combine request named. */
+  let combinedIds: string[][];
 
-  const source = (name: string, numTraining: number): DetectorRegistryEntry =>
-    ({ name, num_training: numTraining, media_type: 'audio' }) as DetectorRegistryEntry;
+  const source = (id: string, name: string, numTraining: number): DetectorRegistryEntry =>
+    ({ id, name, num_training: numTraining, media_type: 'audio' }) as DetectorRegistryEntry;
 
   beforeEach(async () => {
-    combine$ = new Subject<DetectorCombineResponse>();
+    combine$ = new Subject<DetectorRegistryCombineResponse>();
+    combinedIds = [];
 
     await configureZoneless({
       imports: [CombineDetectorsModalComponent],
       providers: [
         {
-          provide: DetectorsCrudApiService,
-          useValue: { combine: () => combine$.asObservable() },
+          provide: DetectorsRegistryApiService,
+          useValue: {
+            combine: (ids: string[]) => {
+              combinedIds.push(ids);
+              return combine$.asObservable();
+            },
+          },
         },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CombineDetectorsModalComponent);
     component = fixture.componentInstance;
-    fixture.componentRef.setInput('sources', [source('Barks', 3), source('Yips', 5)]);
+    fixture.componentRef.setInput('sources', [source('id-barks', 'Barks', 3), source('id-yips', 'Yips', 5)]);
     fixture.componentRef.setInput('existingNames', ['Barks', 'Yips']);
   });
 
@@ -136,13 +144,14 @@ describe('CombineDetectorsModalComponent', () => {
     expect(errorText()?.textContent).toContain('Every label was a conflict');
   });
 
-  it('emits the created name on success', async () => {
+  it('names the sources by registry id, and emits the created name on success', async () => {
     await fixture.whenStable();
     let created = '';
     component.created.subscribe((n) => (created = n));
     await submitAs('All Dog Sounds');
 
-    combine$.next({ name: 'All Dog Sounds' } as DetectorCombineResponse);
+    expect(combinedIds).toEqual([['id-barks', 'id-yips']]);
+    combine$.next({ ok: true, detector: { name: 'All Dog Sounds' } } as DetectorRegistryCombineResponse);
     await settleZoneless(fixture);
 
     expect(created).toBe('All Dog Sounds');

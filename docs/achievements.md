@@ -62,6 +62,30 @@ free-form `achievement_state` key, written through `mutate_user` under the
 settings lock. So it is per user, survives restarts, and travels with that
 user's settings sync source like any other per-user setting.
 
+**Votes are buffered, not written through.** A user labelling by hand votes
+several times a second, and each `mutate_user` is a file lock, a re-read, an
+fsync'd rewrite and a settings-source push. So `record_vote` only folds its
+credits into a per-user buffer in memory (`_PendingVotes`), and
+`flush_pending_votes()` writes it in one `mutate_user` at most
+`FLUSH_INTERVAL_SECONDS` (5 s) after the first buffered vote, and again at
+exit. A bulk label apply is one write, not one per item. The flush adds the
+buffer to the file as it stands under the lock, so another process's writes
+in between are kept, and a failed write goes back in the buffer for the next
+flush.
+
+- `get_full_state()` reads through the buffer, so the panel and the toasts
+  see a vote at once. It reads the file first and the buffer second: a flush
+  landing in between drops those credits from one payload rather than
+  counting them twice.
+- The Marathoner streak crosses the buffer as a `_StreakRun`, a summary of
+  the buffered hand-clicks that applies to the stored `current_streak` and
+  `last_vote_ts` with the same result as folding the clicks in one at a time.
+- What the buffer costs is a window: a crash loses up to 5 s of vote credits,
+  and another process or the sync source sees them up to 5 s late.
+
+The other events (dataset loads, imports, Find, Readme Reader, the two
+watermarks) are rare, and still write through.
+
 ```json
 {
   "counters":  {"votes_cast": 137, "...": 0},
@@ -103,7 +127,8 @@ every `record_*` returns without writing, `get_full_state()` returns the
 payload of an empty state, and the frontend hides the trophy button, the
 toasts and the panel. The settings route calls `wipe_state()` when the flag
 flips from on to off, so counters reset on opt-out and a user who opts back in
-starts from zero.
+starts from zero. The wipe drops the user's buffered votes too, and a flush
+that had already taken them writes nothing once the flag is off.
 
 ## Readme Reader
 
@@ -124,9 +149,10 @@ Do not write a phrase anywhere else, this page included.
    counters, so renaming one resets it for everyone), a `name`, the
    `description` the panel shows, an `icon` from the frontend's icon set, and
    four ascending `tiers`.
-2. **Credit it.** Vote-driven counts go in `_credit_vote`; anything else gets a
-   `record_*` function that checks `_is_disabled()` and writes through
-   `mutate_user`. If the event happens inside `vtscore`, raise it with
+2. **Credit it.** Vote-driven counts go in the vote buffer: a field on
+   `_PendingVotes` (and its `absorb`), set in `record_vote` and applied in
+   `_apply_pending`. Anything else gets a `record_*` function that checks
+   `_is_disabled()` and writes through `mutate_user`. If the event happens inside `vtscore`, raise it with
    `record_achievement(event, …)`, add the event to `KNOWN_EVENTS`, and install
    its recorder in `register_app_achievement_recorders()`. If the frontend
    action that credits it is a POST the refresh interceptor does not watch, add

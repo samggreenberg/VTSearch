@@ -36,6 +36,11 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Changed
 
+- **A vote no longer rewrites your settings file** (issue #5792). Each vote's achievement credit used to rewrite the
+  per-user settings file and push it to the settings source before the vote returned; a bulk label apply did that
+  once per item. Vote credits now collect in memory and are written once, at most 5 seconds after the first vote
+  (and at shutdown), so fast labelling no longer queues behind settings writes. The Achievements panel and its
+  unlock toasts still update at once; a crash can lose up to 5 seconds of vote credit.
 - **Import Labels and New Detector › Trained share one form, and check required fields** (issue #5793). The two
   forms, and the small importer form on New Detector's example and seed tabs, now render a plugin's fields from one
   shared form, so they behave alike: **Import** and **Create & Import** stay disabled, naming the field still owed,
@@ -79,6 +84,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Creating, renaming, combining and deleting a detector check who may** (issue #5791). A second, name-keyed set
+  of detector routes (`/api/detectors`) let any signed-in user list every detector on the server, read one's file,
+  rename or delete it, or combine it into their own, whoever owned it; a detector it created or deleted also fell out
+  of step with the Dashboard. Those routes are gone: creating, reading, renaming, combining, re-sorting and deleting a
+  detector all go through the registry's id-keyed routes, which check the caller's access. A rename now also drops a
+  label write still queued for the old file, which could otherwise land after the rename and bring the old file back.
+  The New Detector form's usage event (`detectorCreated`) is now counted; it had been watching the old route.
 - **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
   `vtsearch-data`, the same volume as the full-image compose files, and Docker seeds only a fresh volume, so a
   LabBench image started on a volume the full image had already created never got its embedder lock or its hidden

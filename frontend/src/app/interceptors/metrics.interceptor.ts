@@ -69,7 +69,7 @@ const TRACKED_ROUTES: TrackedRoute[] = [
     importer: pathName(match),
     into: 'existing_detector',
   })),
-  route(/^detectors$/, 'detectorCreated', (req) => ({
+  route(/^detectors\/registry$/, 'detectorCreated', (req) => ({
     source: 'new_detector_form',
     media_type: bodyField(req, 'media_type'),
     embedder_type: bodyField(req, 'embedder_type'),

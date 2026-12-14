@@ -363,7 +363,11 @@ def resort_world(world, monkeypatch):
 
 
 def _set_examples(client, name: str, examples: list[dict]) -> None:
-    resp = client.put(f"/api/detectors/{name}/examples", json={"examples": examples})
+    from vtscore.detectors.registry import find_by_name
+
+    entry = find_by_name(name)
+    assert entry is not None, name
+    resp = client.put(f"/api/detectors/registry/{entry['id']}/examples", json={"examples": examples})
     assert resp.status_code == 200, resp.get_json()
 
 

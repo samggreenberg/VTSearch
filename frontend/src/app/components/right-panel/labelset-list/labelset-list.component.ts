@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import type { DetectorLabelView } from '../../../generated/api-client/models/detector-label-view';
 import { LabelSortMode } from '../label-sort/label-sort.component';
 import { ActiveDatasetService } from '../../../services/active-dataset.service';
-import { DetectorsCrudApiService } from '../../../services/detectors-crud-api.service';
+import { DetectorsLabelsApiService } from '../../../services/detectors-labels-api.service';
 import { MediaTypeCapabilityService } from '../../../services/media-type-capability.service';
 import { VoteGridComponent, VoteGridEntry } from '../vote-grid/vote-grid.component';
 import { sortListEntries } from '../../../utils/sort-list-entries';
@@ -22,7 +22,7 @@ interface SortedElement extends DetectorLabelView, VoteGridEntry {
   styleUrls: ['../label-list/label-list.component.scss'],
 })
 export class LabelsetListComponent {
-  private detectorsCrudApi = inject(DetectorsCrudApiService);
+  private detectorsLabelsApi = inject(DetectorsLabelsApiService);
   private activeDataset = inject(ActiveDatasetService);
   private mediaTypeCaps = inject(MediaTypeCapabilityService);
 
@@ -69,7 +69,7 @@ export class LabelsetListComponent {
   private buildThumbnailUrl(entry: DetectorLabelView): string {
     const modelName = this.modelName();
     if (!modelName || !this.mediaTypeCaps.usesThumbnails(entry.media_type)) return '';
-    return withRegionParam(this.detectorsCrudApi.labelThumbnailUrl(modelName, entry.id), entry.region_box);
+    return withRegionParam(this.detectorsLabelsApi.labelThumbnailUrl(modelName, entry.id), entry.region_box);
   }
 
   onEntrySelected(entry: VoteGridEntry): void {

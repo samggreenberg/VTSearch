@@ -108,7 +108,7 @@ class TestDetectorCreateRejection:
     def test_structural_detector_rejected_when_locked(self, client):
         settings_mod.set_cli_semantic_only(True)
         resp = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={
                 "name": "locked-structural",
                 "media_type": "image",
@@ -122,7 +122,7 @@ class TestDetectorCreateRejection:
     def test_patch_detector_rejected_when_locked(self, client):
         settings_mod.set_cli_semantic_only(True)
         resp = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={
                 "name": "locked-patch",
                 "media_type": "image",
@@ -135,14 +135,14 @@ class TestDetectorCreateRejection:
     def test_semantic_detector_still_allowed_when_locked(self, client):
         settings_mod.set_cli_semantic_only(True)
         resp = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "locked-semantic", "media_type": "image", "text_query": "a dog", "embedder_type": "semantic"},
         )
         assert resp.status_code == 201
 
     def test_structural_detector_allowed_when_unlocked(self, client):
         resp = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={
                 "name": "unlocked-structural",
                 "media_type": "image",

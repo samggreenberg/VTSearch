@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import pathlib
 
+import numpy as np
 import pytest
 
 from vtsearch import achievements, achievements_catalog
@@ -427,6 +428,7 @@ class TestVoteStreak:
 class TestVoteStateRoundTrip:
     def test_new_state_keys_persisted(self, isolated_settings):
         achievements.record_vote("det", "audio", now=_ts(2026, 5, 13, 9))
+        achievements.flush_pending_votes()
         raw = json.loads(isolated_settings.read_text())
         state = raw["achievement_state"]
         assert state["days_seen"] == ["2026-05-13"]
@@ -435,6 +437,245 @@ class TestVoteStateRoundTrip:
         assert state["current_streak"] == 1
         assert state["counters"]["vote_streak"] == 1
         assert state["last_vote_ts"] > 0.0
+
+
+# ---------------------------------------------------------------------------
+# The vote buffer (#5792): votes credit memory, a timed flush writes the file
+# ---------------------------------------------------------------------------
+
+
+def _count_achievement_writes(monkeypatch) -> list[int]:
+    """Count the settings writes ``vtsearch.achievements`` makes from here on."""
+    calls = [0]
+    real = achievements.mutate_user
+
+    def _counting(mutator):
+        calls[0] += 1
+        real(mutator)
+
+    monkeypatch.setattr(achievements, "mutate_user", _counting)
+    return calls
+
+
+def _has_stored_state(username: str = "default") -> bool:
+    from vtsearch.settings import snapshot_user
+
+    return "achievement_state" in snapshot_user(username)
+
+
+def _stored_state(username: str = "default") -> dict:
+    from vtsearch.settings import snapshot_user
+
+    state = snapshot_user(username).get("achievement_state")
+    assert isinstance(state, dict), f"no achievement_state stored for {username!r}"
+    return state
+
+
+def _fold_streak(events: list[tuple[float, bool]]) -> tuple[float, int, int]:
+    """The vote-by-vote streak fold ``record_vote`` ran before the buffer: the oracle.
+
+    Returns ``(last_vote_ts, current_streak, vote_streak)``.
+    """
+    last, current, best = 0.0, 0, 0
+    for ts, counted in events:
+        if not counted:
+            continue
+        current = 1 if last <= 0.0 or ts - last > achievements.STREAK_GAP_SECONDS else current + 1
+        last = ts
+        best = max(best, current)
+    return last, current, best
+
+
+def _random_clicks(rng, n: int) -> list[tuple[float, bool]]:
+    """*n* clicks with gaps either side of the streak limit, some of them bulk."""
+    ts = _ts(2026, 5, 13, 8)
+    events = []
+    for _ in range(n):
+        ts += float(rng.choice([1, 30, 599, 600, 601, 3600]))
+        events.append((ts, bool(rng.random() < 0.8)))
+    return events
+
+
+class TestVoteBuffer:
+    def test_votes_write_nothing_until_flushed(self, monkeypatch):
+        writes = _count_achievement_writes(monkeypatch)
+        for i in range(50):
+            achievements.record_vote(f"det-{i % 3}", "audio", now=_ts(2026, 5, 13, 9, 0, i))
+        assert writes[0] == 0
+        assert not _has_stored_state()
+        # The panel reads through the buffer, and reading leaves the cache alone.
+        state = achievements.get_full_state()
+        assert _by_id(state, "votes_cast")["counter"] == 50
+        assert _by_id(state, "detectors_trained")["counter"] == 3
+        assert not _has_stored_state()
+
+    def test_flush_writes_every_credit_in_one_write(self, monkeypatch):
+        writes = _count_achievement_writes(monkeypatch)
+        for day in (13, 14, 15):
+            for i, media_type in enumerate(("audio", "image")):
+                achievements.record_vote(f"det-{day}", media_type, now=_ts(2026, 5, day, 9 + i))
+        before = achievements.get_full_state()
+
+        achievements.flush_pending_votes()
+
+        assert writes[0] == 1
+        assert achievements.get_full_state() == before
+        stored = _stored_state()
+        assert stored["counters"]["votes_cast"] == 6
+        assert stored["trained_detector_ids"] == ["det-13", "det-14", "det-15"]
+        assert stored["media_types_seen"] == ["audio", "image"]
+        assert stored["days_seen"] == ["2026-05-13", "2026-05-14", "2026-05-15"]
+        assert stored["hours_seen"] == [9, 10]
+        assert stored["current_streak"] == 1
+        # A second flush with nothing buffered writes nothing.
+        achievements.flush_pending_votes()
+        assert writes[0] == 1
+
+    def test_flush_adds_to_what_the_file_holds_when_it_lands(self):
+        achievements.record_vote("det-1", "audio", now=_ts(2026, 5, 13, 9))
+        achievements.record_vote("det-1", "audio", now=_ts(2026, 5, 13, 9, 1))
+
+        # Another writer (a second process, a settings-source pull) moves the
+        # stored state on before the flush lands.
+        def _other_writer(cache):
+            state = achievements._ensure_state(cache)
+            state["counters"]["votes_cast"] = 100
+            state["counters"]["days_active"] = 1
+            state["days_seen"] = ["2026-05-13"]
+
+        settings_mod.mutate_user(_other_writer)
+        achievements.flush_pending_votes()
+
+        stored = _stored_state()
+        assert stored["counters"]["votes_cast"] == 102
+        assert stored["counters"]["days_active"] == 1  # already seen: no second credit
+        assert stored["days_seen"] == ["2026-05-13"]
+
+    def test_buffered_streak_matches_the_vote_by_vote_fold(self):
+        rng = np.random.default_rng(42)
+        events = _random_clicks(rng, 400)
+        for ts, counted in events:
+            achievements.record_vote("det", "audio", now=ts, count_streak=counted)
+            if rng.random() < 0.05:
+                achievements.flush_pending_votes()
+        achievements.flush_pending_votes()
+
+        stored = _stored_state()
+        last, current, best = _fold_streak(events)
+        assert stored["last_vote_ts"] == last
+        assert stored["current_streak"] == current
+        assert stored["counters"]["vote_streak"] == best
+        assert stored["counters"]["votes_cast"] == len(events)
+
+    def test_streak_spans_compose_in_any_grouping(self):
+        """Combining spans of any length gives the same streak as one click at a time.
+
+        A failed flush puts its credits back ahead of the votes buffered
+        since, which joins two multi-click spans; this pins that join.
+        """
+        rng = np.random.default_rng(7)
+        for _ in range(50):
+            clicks = [ts for ts, counted in _random_clicks(rng, 40) if counted]
+            cuts = sorted({int(c) for c in rng.integers(1, len(clicks), size=4)})
+            chunks = [clicks[a:b] for a, b in zip([0, *cuts], [*cuts, len(clicks)])]
+            spans = []
+            for chunk in chunks:
+                span = achievements._StreakRun.single(chunk[0])
+                for ts in chunk[1:]:
+                    span = span.then(achievements._StreakRun.single(ts))
+                spans.append(span)
+            joined = spans[0]
+            for span in spans[1:]:
+                joined = joined.then(span)
+            last, current, best = _fold_streak([(ts, True) for ts in clicks])
+            assert (joined.last_ts, joined.tail, joined.best) == (last, current, best)
+
+    def test_the_timer_flushes_without_being_asked(self, monkeypatch):
+        import threading
+
+        fired = threading.Event()
+        real_flush = achievements._flush_on_timer
+
+        def _flush_then_signal():
+            real_flush()
+            fired.set()
+
+        monkeypatch.setattr(achievements, "_flush_on_timer", _flush_then_signal)
+        monkeypatch.setattr(achievements, "FLUSH_INTERVAL_SECONDS", 0.0)
+
+        achievements.record_vote("det-1", "audio")
+        assert fired.wait(timeout=30)
+        assert _stored_state()["counters"]["votes_cast"] == 1
+
+        # The fired timer cleared its slot, so the next vote schedules another.
+        fired.clear()
+        achievements.record_vote("det-1", "audio")
+        assert fired.wait(timeout=30)
+        assert _stored_state()["counters"]["votes_cast"] == 2
+
+    def test_a_failed_flush_keeps_the_credits_for_the_next_one(self, monkeypatch):
+        real = achievements.mutate_user
+
+        def _disk_full(mutator):
+            raise OSError("No space left on device")
+
+        achievements.record_vote("det-1", "audio", now=_ts(2026, 5, 13, 9))
+        monkeypatch.setattr(achievements, "mutate_user", _disk_full)
+        achievements.flush_pending_votes()
+        # A vote between the failure and the retry joins the kept credits.
+        achievements.record_vote("det-2", "image", now=_ts(2026, 5, 13, 9, 1))
+        assert _by_id(achievements.get_full_state(), "votes_cast")["counter"] == 2
+
+        monkeypatch.setattr(achievements, "mutate_user", real)
+        achievements.flush_pending_votes()
+        stored = _stored_state()
+        assert stored["counters"]["votes_cast"] == 2
+        assert stored["trained_detector_ids"] == ["det-1", "det-2"]
+        assert stored["current_streak"] == 2
+
+    def test_each_user_is_flushed_into_their_own_file(self):
+        from vtsearch.auth import thread_user
+
+        with thread_user("alice"):
+            achievements.record_vote("det-a", "audio")
+            achievements.record_vote("det-a", "audio")
+        with thread_user("bob"):
+            achievements.record_vote("det-b", "image")
+
+        achievements.flush_pending_votes()
+
+        assert _stored_state("alice")["counters"]["votes_cast"] == 2
+        assert _stored_state("alice")["trained_detector_ids"] == ["det-a"]
+        assert _stored_state("bob")["counters"]["votes_cast"] == 1
+        assert _stored_state("bob")["media_types_seen"] == ["image"]
+        assert not _has_stored_state("default")
+
+    def test_wipe_drops_buffered_votes(self):
+        achievements.record_vote("det-1", "audio")
+        achievements.wipe_state()
+        achievements.flush_pending_votes()
+        assert not _has_stored_state()
+        assert _by_id(achievements.get_full_state(), "votes_cast")["counter"] == 0
+
+    def test_a_flush_racing_an_opt_out_does_not_restore_the_state(self):
+        """The flush took the buffer before the opt-out wiped it: its write must not land."""
+        achievements.record_vote("det-1", "audio")
+        taken = achievements._take_pending()
+        settings_mod.set_enable_achievements(False)
+        achievements.wipe_state()
+
+        achievements._write_pending("default", taken["default"])
+
+        assert not _has_stored_state()
+
+    def test_bulk_vote_endpoint_writes_no_settings(self, client, monkeypatch):
+        writes = _count_achievement_writes(monkeypatch)
+        ids = [m["id"] for m in client.get("/api/medias/ids").get_json()][:5]
+        resp = client.post("/api/medias/vote-bulk", json={"target": "good", "ids": ids})
+        assert resp.status_code == 200, resp.get_json()
+        client.post(f"/api/medias/{ids[0]}/vote", json={"target": "bad"})
+        assert writes[0] == 0
+        assert _by_id(achievements.get_full_state(), "votes_cast")["counter"] == 6
 
 
 # ---------------------------------------------------------------------------
@@ -705,6 +946,7 @@ class TestPersistence:
     def test_state_round_trips_via_settings(self, isolated_settings):
         achievements.record_vote("det-1")
         achievements.record_find(50)
+        achievements.flush_pending_votes()
         raw = json.loads(isolated_settings.read_text())
         state = raw["achievement_state"]
         assert state["counters"]["votes_cast"] == 1
@@ -1012,6 +1254,7 @@ class TestDisableAchievements:
     def test_wipe_state_clears_stored_counters(self):
         achievements.record_vote("det-1", media_type="audio")
         achievements.record_find(123)
+        achievements.flush_pending_votes()
         # Sanity check that something was stored.
         from vtsearch.auth import get_current_user
         from vtsearch.settings.tiers import _user_caches

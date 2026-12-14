@@ -3,6 +3,7 @@
 Endpoints
 ---------
 GET    /api/detectors/registry                        List registered detectors.
+GET    /api/detectors/registry/<id>                   One detector, with its labelset.
 POST   /api/detectors/registry                        Register a new detector.
 POST   /api/detectors/registry/from-labelset/<imp>    Seed a new detector from a label importer.
 
@@ -24,17 +25,19 @@ from vtscore.detectors.embedder_type import detector_embedder_type_from_data
 from vtscore.detectors.store import (
     _detector_path,
     _read_detector,
-    _write_detector,
 )
 from vtsearch.routes.detectors.registry._common import (
     _abort_if_name_taken,
+    _create_detector,
     _creation_beta,
-    _keep_creation_beta,
+    _entry_or_404,
+    _require_access,
     detectors_registry_bp,
 )
 from vtsearch.schemas.detectors import (
     DetectorRegistryCreateRequestSchema,
     DetectorRegistryCreateResponseSchema,
+    DetectorRegistryDetailSchema,
     DetectorRegistryListResponseSchema,
 )
 
@@ -227,6 +230,33 @@ def list_registered_detectors():
 
 
 # ---------------------------------------------------------------------------
+# GET /api/detectors/registry/<detector_id>
+# ---------------------------------------------------------------------------
+
+
+@detectors_registry_bp.route("/api/detectors/registry/<detector_id>", methods=["GET"])
+@detectors_registry_bp.response(200, DetectorRegistryDetailSchema)
+@detectors_registry_bp.alt_response(403, description="Access denied for the current user.")
+@detectors_registry_bp.alt_response(404, description="Detector not found, or its labelset file is missing.")
+def get_registered_detector(detector_id: str):
+    """Return one detector as its labelset file holds it: name, query, examples and the full labelset.
+
+    The listing's entry is the registry's summary; this is the detector
+    itself, for a client that exports or inspects its labels.  The caller
+    must be able to access the detector.
+    """
+    entry = _entry_or_404(detector_id)
+    _require_access(entry)
+    data = _read_detector(_detector_path(entry.get("name", "")))
+    if data is None:
+        abort(404, message="Detector labelset file not found")
+    data["id"] = detector_id
+    # Reflect the effective (legacy-migrated) embedder type in the detail.
+    data["embedder_type"] = detector_embedder_type_from_data(data)
+    return data
+
+
+# ---------------------------------------------------------------------------
 # POST /api/detectors/registry
 # ---------------------------------------------------------------------------
 
@@ -237,9 +267,7 @@ def list_registered_detectors():
 @detectors_registry_bp.alt_response(400, description="Empty name after stripping, or media_type is 'any'.")
 @detectors_registry_bp.alt_response(409, description="A detector with this name already exists.")
 def register_detector_route(body: dict):
-    """Register a new detector in the detector registry."""
-    from vtscore.detectors.registry import register_detector
-
+    """Create a new detector: its labelset file and its registry entry."""
     name = body["name"].strip()
     media_type = body["media_type"].strip()
     text_query = body["text_query"]
@@ -257,11 +285,6 @@ def register_detector_route(body: dict):
     if type_err:
         abort(400, message=type_err)
     abort_if_semantic_only_type(embedder_type)
-
-    # Two registry entries sharing one labelset file silently overwrite each
-    # other's labels, so a name that is already taken is a hard 409 (matching
-    # the sibling create routes) rather than a reuse of the existing file.
-    _abort_if_name_taken(name)
 
     beta = _creation_beta(body.get("beta"))
 
@@ -294,19 +317,9 @@ def register_detector_route(body: dict):
         "embedder_type": embedder_type,
         "labelset": LabelSet(example_labels).to_dict(),
     }
-    _keep_creation_beta(detector_data, beta)
-    _write_detector(_detector_path(name), detector_data)
-
-    entry = register_detector(
-        name=name,
-        media_type=media_type,
-        num_training=len(example_labels),
-        text_query=text_query,
-        media_example=media_example,
-        examples=examples,
-        embedder_type=embedder_type,
-        created_by=get_current_user(),
-    )
+    # A taken name is a 409 (``_create_detector``), never a reuse of the
+    # existing file: two detectors sharing one silently overwrite each other's labels.
+    entry = _create_detector(detector_data, beta=beta)
     return {"ok": True, "detector": entry}
 
 
@@ -428,7 +441,7 @@ def register_detector_from_labelset(importer_name: str):  # noqa: C901
     from vtscore.detectors.domain_summary import adopt_domain_summary
     from vtscore.detectors.import_record import build_import_record
     from vtscore.detectors.training_domain import record_ingested_labels
-    from vtscore.detectors.registry import register_detector, update_detector
+    from vtscore.detectors.registry import update_detector
     from vtsearch.routes._plugins import get_plugin_or_404, run_label_importer_or_error, validate_plugin_args
     from vtsearch.routes._policy import abort_if_semantic_only_type
 
@@ -456,8 +469,9 @@ def register_detector_from_labelset(importer_name: str):  # noqa: C901
         abort(400, message=type_err)
     abort_if_semantic_only_type(embedder_type_val)
 
+    # Checked again when the detector is written; checked now so that a taken
+    # name refuses before the importer runs.
     _abort_if_name_taken(name)
-    det_path = _detector_path(name)
 
     imported, err = run_label_importer_or_error(importer, field_values)
     if imported is None:
@@ -509,7 +523,6 @@ def register_detector_from_labelset(importer_name: str):  # noqa: C901
         "embedder_type": embedder_type_val,
         "labelset": labelset.to_dict(),
     }
-    _keep_creation_beta(detector_data, beta)
     # A labelset this app exported carries the sending detector's
     # training-domain summary, so the overlap check runs here without its
     # training dataset (#5571), weighed at the labels that came with it (#5572).
@@ -519,14 +532,10 @@ def register_detector_from_labelset(importer_name: str):  # noqa: C901
     # was trained (#5572).
     ingest_dataset_id, missing = _labels_to_ingest([el.to_dict() for el in elements])
     record_ingested_labels(detector_data, ingest_dataset_id, missing)
-    _write_detector(det_path, detector_data)
 
-    entry = register_detector(
-        name=name,
-        media_type=media_type,
-        num_training=len(labelset),
-        embedder_type=embedder_type_val,
-        created_by=get_current_user(),
+    entry = _create_detector(
+        detector_data,
+        beta=beta,
         # The importer, its fields and the time, for the Stats window (#5334).
         imported=build_import_record(importer, field_values, imported_at=detector_data["created_at"]),
     )

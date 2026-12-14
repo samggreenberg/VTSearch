@@ -1,30 +1,22 @@
-"""Schemas for the detector CRUD, registry, scoring, find, and label APIs.
+"""Schemas for the detector registry, scoring, find, and label APIs.
 
-CRUD endpoints (``vtsearch/routes/detectors/crud.py``):
-
-* ``GET    /api/detectors``                 -> :class:`DetectorsListResponseSchema`
-* ``POST   /api/detectors``                 -> :class:`DetectorCreateRequestSchema` ->
-                                              :class:`DetectorCreateResponseSchema`
-* ``GET    /api/detectors/<name>``          -> :class:`DetectorDetailSchema`
-* ``DELETE /api/detectors/<name>``          -> :class:`DetectorDeleteResponseSchema`
-* ``PUT    /api/detectors/<name>/rename``   -> :class:`DetectorRenameRequestSchema` ->
-                                              :class:`DetectorRenameResponseSchema`
-* ``PUT    /api/detectors/<name>/examples`` -> :class:`DetectorExamplesRequestSchema` ->
-                                              :class:`DetectorExamplesResponseSchema`
-* ``POST   /api/detectors/combine``         -> :class:`DetectorCombineRequestSchema` ->
-                                              :class:`DetectorCombineResponseSchema`
-
-Registry endpoints (``vtsearch/routes/detectors/registry/``):
+Registry endpoints (``vtsearch/routes/detectors/registry/``), the one API that
+creates, edits and deletes detectors:
 
 * ``GET    /api/detectors/registry``                   -> :class:`DetectorRegistryListResponseSchema`
+* ``GET    /api/detectors/registry/<id>``              -> :class:`DetectorRegistryDetailSchema`
 * ``POST   /api/detectors/registry``                   -> :class:`DetectorRegistryCreateRequestSchema` ->
                                                          :class:`DetectorRegistryCreateResponseSchema`
+* ``POST   /api/detectors/registry/combine``           -> :class:`DetectorRegistryCombineRequestSchema` ->
+                                                         :class:`DetectorRegistryCombineResponseSchema`
 * ``POST   /api/detectors/registry/load``              -> :class:`DetectorRegistryLoadRequestSchema` ->
                                                          :class:`DetectorRegistryLoadResponseSchema`
 * ``POST   /api/detectors/registry/<id>/unload``       -> :class:`DetectorRegistryUnloadResponseSchema`
 * ``DELETE /api/detectors/registry/<id>``              -> :class:`DetectorRegistryDeleteResponseSchema`
 * ``PUT    /api/detectors/registry/<id>/rename``       -> :class:`DetectorRegistryRenameRequestSchema` ->
                                                          :class:`DetectorRegistryRenameResponseSchema`
+* ``PUT    /api/detectors/registry/<id>/examples``     -> :class:`DetectorRegistryExamplesRequestSchema` ->
+                                                         :class:`DetectorRegistryExamplesResponseSchema`
 * ``PUT    /api/detectors/registry/<id>/autofind``      -> :class:`DetectorRegistryAutofindRequestSchema` ->
                                                          :class:`DetectorRegistryAutofindResponseSchema`
 * ``POST   /api/detectors/cancel/<task_id>``           -> :class:`DetectorCancelResponseSchema`
@@ -119,156 +111,6 @@ class _ExampleSchema(Schema):
 
     class Meta:
         unknown = "include"
-
-
-class _DetectorSummarySchema(Schema):
-    """Summary entry returned by ``GET /api/detectors``."""
-
-    name = fields.String(required=True)
-    text_query = fields.String(required=True)
-    media_example = fields.String(required=True)
-    media_type = fields.String(required=True)
-    examples = fields.List(fields.Dict())
-    num_labels = fields.Integer(required=True)
-    created_at = fields.Float(required=True)
-    # The detector's locked embedder type (the *kind* of vector space it
-    # trains/scores in): "semantic" / "patch_semantic" / "structural".  Chosen at
-    # create time, immutable.  Empty for a legacy detector that has neither a
-    # type nor a (migratable) primary name.  See docs/ARCHITECTURE.md →
-    # "Per-detector embedder type".
-    embedder_type = fields.String()
-
-
-class DetectorsListResponseSchema(Schema):
-    """Response for ``GET /api/detectors``."""
-
-    detectors = fields.List(fields.Nested(_DetectorSummarySchema), required=True)
-
-
-class _LabelSetSchema(Schema):
-    """The ``labelset`` field of an on-disk detector JSON file."""
-
-    labels = fields.List(fields.Nested(LabeledElementSchema), required=True)
-
-    class Meta:
-        unknown = "include"
-
-
-class DetectorDetailSchema(Schema):
-    """Full detector returned by ``GET /api/detectors/<name>``.
-
-    Mirrors the on-disk JSON written by ``_write_detector``.
-    """
-
-    name = fields.String(required=True)
-    text_query = fields.String()
-    media_example = fields.String()
-    media_type = fields.String()
-    examples = fields.List(fields.Dict())
-    created_at = fields.Float()
-    embedder_type = fields.String()
-    labelset = fields.Nested(_LabelSetSchema)
-    combined_from = fields.List(fields.String())
-
-    class Meta:
-        # Detector files may carry transitional / extension fields; tolerate
-        # them on ``load`` instead of raising.  This is load-only: ``dump``
-        # emits the declared fields and nothing else, here and everywhere
-        # else a schema does not inherit
-        # :class:`~vtsearch.schemas.common.PluginExtrasSchema`.
-        unknown = "include"
-
-
-class DetectorCreateRequestSchema(Schema):
-    """Body for ``POST /api/detectors``.
-
-    The route requires ``name`` and ``media_type``; at least one of
-    ``text_query``, ``media_example``, or ``examples`` must be present
-    (enforced inside the handler; marshmallow can't express
-    "at least one of these three" as a single declaration).
-    """
-
-    name = fields.String(required=True, validate=validate.Length(min=1, max=MAX_NAME_LENGTH))
-    media_type = fields.String(required=True, validate=validate.Length(min=1))
-    text_query = fields.String(load_default="")
-    media_example = fields.String(load_default="")
-    examples = fields.List(fields.Dict(), load_default=None, allow_none=True)
-    # The detector's locked embedder type ("semantic" / "patch_semantic" /
-    # "structural").  Empty lets the server pick: the sole type a
-    # single-type dataset supplies, or a 400 on a multi-type dataset (the client
-    # must choose).  A concrete embedder name is also accepted and classified.
-    embedder_type = fields.String(load_default="")
-
-
-class DetectorCreateResponseSchema(Schema):
-    """Response for ``POST /api/detectors``."""
-
-    success = fields.Boolean(required=True)
-    name = fields.String(required=True)
-    text_query = fields.String(required=True)
-    media_example = fields.String(required=True)
-    media_type = fields.String(required=True)
-    examples = fields.List(fields.Dict(), required=True)
-    num_labels = fields.Integer(required=True)
-
-
-class DetectorDeleteResponseSchema(Schema):
-    """Response for ``DELETE /api/detectors/<name>``."""
-
-    success = fields.Boolean(required=True)
-    name = fields.String(required=True)
-
-
-class DetectorRenameRequestSchema(Schema):
-    """Body for ``PUT /api/detectors/<name>/rename``."""
-
-    new_name = fields.String(required=True, validate=validate.Length(min=1, max=MAX_NAME_LENGTH))
-
-
-class DetectorRenameResponseSchema(Schema):
-    """Response for ``PUT /api/detectors/<name>/rename``."""
-
-    success = fields.Boolean(required=True)
-    old_name = fields.String(required=True)
-    new_name = fields.String(required=True)
-
-
-class DetectorExamplesRequestSchema(Schema):
-    """Body for ``PUT /api/detectors/<name>/examples``."""
-
-    examples = fields.List(fields.Dict(), required=True)
-
-
-class DetectorExamplesResponseSchema(Schema):
-    """Response for ``PUT /api/detectors/<name>/examples``."""
-
-    success = fields.Boolean(required=True)
-    name = fields.String(required=True)
-    examples = fields.List(fields.Dict(), required=True)
-
-
-class DetectorCombineRequestSchema(Schema):
-    """Body for ``POST /api/detectors/combine``."""
-
-    names = fields.List(
-        fields.String(),
-        required=True,
-        validate=validate.Length(min=2, error="names must be a list of at least 2 detector names"),
-    )
-    new_name = fields.String(required=True, validate=validate.Length(min=1, max=MAX_NAME_LENGTH))
-    conflict_policy = fields.String(load_default="drop")
-
-
-class DetectorCombineResponseSchema(Schema):
-    """Response for ``POST /api/detectors/combine``."""
-
-    success = fields.Boolean(required=True)
-    name = fields.String(required=True)
-    media_type = fields.String(required=True)
-    num_labels = fields.Integer(required=True)
-    combined_from = fields.List(fields.String(), required=True)
-    source_label_counts = fields.List(fields.Integer(), required=True)
-    examples = fields.List(fields.Dict(), required=True)
 
 
 # ---------------------------------------------------------------------------
@@ -398,6 +240,41 @@ class DetectorRegistryListResponseSchema(Schema):
     detectors = fields.List(fields.Nested(DetectorRegistryEntrySchema), required=True)
 
 
+class _DetectorLabelSetSchema(Schema):
+    """The ``labelset`` field of an on-disk detector JSON file."""
+
+    labels = fields.List(fields.Nested(LabeledElementSchema), required=True)
+
+    class Meta:
+        unknown = "include"
+
+
+class DetectorRegistryDetailSchema(Schema):
+    """Response for ``GET /api/detectors/registry/<id>``: the detector's labelset file, with its registry ``id``.
+
+    Mirrors the on-disk JSON written by ``_write_detector``.
+    """
+
+    id = fields.String(required=True)
+    name = fields.String(required=True)
+    text_query = fields.String()
+    media_example = fields.String()
+    media_type = fields.String()
+    examples = fields.List(fields.Dict())
+    created_at = fields.Float()
+    embedder_type = fields.String()
+    labelset = fields.Nested(_DetectorLabelSetSchema)
+    combined_from = fields.List(fields.String())
+
+    class Meta:
+        # Detector files may carry transitional / extension fields; tolerate
+        # them on ``load`` instead of raising.  This is load-only: ``dump``
+        # emits the declared fields and nothing else, here and everywhere
+        # else a schema does not inherit
+        # :class:`~vtsearch.schemas.common.PluginExtrasSchema`.
+        unknown = "include"
+
+
 class DetectorRegistryCreateRequestSchema(Schema):
     """Body for ``POST /api/detectors/registry``.
 
@@ -477,13 +354,7 @@ class DetectorRegistryDeleteResponseSchema(Schema):
 
 
 class DetectorRegistryRenameRequestSchema(Schema):
-    """Body for ``PUT /api/detectors/registry/<id>/rename``.
-
-    Note the field name: the registry rename uses ``name`` (matching the
-    frontend's call site, not ``new_name`` as in the CRUD rename route.
-    Renaming both endpoints would be a frontend-visible breaking change,
-    so the discrepancy is deliberate.
-    """
+    """Body for ``PUT /api/detectors/registry/<id>/rename``."""
 
     name = fields.String(required=True, validate=validate.Length(min=1, max=MAX_NAME_LENGTH))
 
@@ -493,6 +364,43 @@ class DetectorRegistryRenameResponseSchema(Schema):
 
     ok = fields.Boolean(required=True)
     name = fields.String(required=True)
+
+
+class DetectorRegistryExamplesRequestSchema(Schema):
+    """Body for ``PUT /api/detectors/registry/<id>/examples``."""
+
+    examples = fields.List(fields.Dict(), required=True)
+
+
+class DetectorRegistryExamplesResponseSchema(Schema):
+    """Response for ``PUT /api/detectors/registry/<id>/examples``."""
+
+    ok = fields.Boolean(required=True)
+    examples = fields.List(fields.Dict(), required=True)
+
+
+class DetectorRegistryCombineRequestSchema(Schema):
+    """Body for ``POST /api/detectors/registry/combine``: the sources by registry id, and the new detector's name."""
+
+    detector_ids = fields.List(
+        fields.String(),
+        required=True,
+        validate=validate.Length(min=2, error="detector_ids must list at least 2 detectors"),
+    )
+    name = fields.String(required=True, validate=validate.Length(min=1, max=MAX_NAME_LENGTH))
+    conflict_policy = fields.String(load_default="drop")
+
+
+class DetectorRegistryCombineResponseSchema(Schema):
+    """Response for ``POST /api/detectors/registry/combine``."""
+
+    ok = fields.Boolean(required=True)
+    detector = fields.Nested(DetectorRegistryEntrySchema, required=True)
+    source_label_counts = fields.List(
+        fields.Integer(),
+        required=True,
+        metadata={"description": "Each source's label count, in ``detector_ids`` order"},
+    )
 
 
 class DetectorRegistryAutofindRequestSchema(Schema):
@@ -1574,24 +1482,21 @@ __all__ = [
     "DetectorBrowsePositivesReleaseResponseSchema",
     "DetectorBrowsePositivesResponseSchema",
     "DetectorCancelResponseSchema",
-    "DetectorCombineRequestSchema",
-    "DetectorCombineResponseSchema",
-    "DetectorCreateRequestSchema",
-    "DetectorCreateResponseSchema",
-    "DetectorDeleteResponseSchema",
-    "DetectorDetailSchema",
-    "DetectorExamplesRequestSchema",
-    "DetectorExamplesResponseSchema",
     "DetectorLabelsDetailResponseSchema",
     "DetectorLabelVoteRequestSchema",
     "DetectorLabelVoteResponseSchema",
     "DetectorRegistryAutofindRequestSchema",
     "DetectorRegistryAutofindResponseSchema",
+    "DetectorRegistryCombineRequestSchema",
+    "DetectorRegistryCombineResponseSchema",
     "DetectorRegistryCreateRequestSchema",
     "DetectorRegistryCreateResponseSchema",
     "DetectorRegistryDeleteResponseSchema",
+    "DetectorRegistryDetailSchema",
     "DetectorForkedFromSchema",
     "DetectorRegistryEntrySchema",
+    "DetectorRegistryExamplesRequestSchema",
+    "DetectorRegistryExamplesResponseSchema",
     "DetectorSharingIntegritySchema",
     "DetectorSharingStateSchema",
     "DetectorForkRequestSchema",
@@ -1617,10 +1522,7 @@ __all__ = [
     "DetectorRegistryRenameResponseSchema",
     "DetectorRegistryStatsResponseSchema",
     "DetectorRegistryUnloadResponseSchema",
-    "DetectorRenameRequestSchema",
-    "DetectorRenameResponseSchema",
     "DetectorSaveLabelsResponseSchema",
-    "DetectorsListResponseSchema",
     "FindBoundaryNextQuerySchema",
     "FindBoundaryNextResponseSchema",
     "FindCancelResponseSchema",

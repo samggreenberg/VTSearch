@@ -227,7 +227,7 @@ def main() -> int:
         name = detector_name(cls)
         api(
             args.api,
-            "/api/detectors",
+            "/api/detectors/registry",
             {
                 "name": name,
                 "media_type": "image",

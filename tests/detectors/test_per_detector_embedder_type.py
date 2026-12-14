@@ -130,20 +130,6 @@ class TestCreateValidation:
         assert res.status_code == 201, res.get_json()
         assert _read_detector_json("multi-ok")["embedder_type"] == "patch_semantic"
 
-    def test_crud_route_also_persists(self, client):
-        _activate_dataset(["siglip", "dinov3_patch"])
-        res = client.post(
-            "/api/detectors",
-            json={
-                "name": "crud-ok",
-                "media_type": "image",
-                "text_query": "x",
-                "embedder_type": "semantic",
-            },
-        )
-        assert res.status_code == 201, res.get_json()
-        assert _read_detector_json("crud-ok")["embedder_type"] == "semantic"
-
 
 class TestReloadStampsType:
     def test_loaded_context_carries_type(self, client):
