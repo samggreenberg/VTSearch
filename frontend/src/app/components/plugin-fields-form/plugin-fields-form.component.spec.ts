@@ -367,6 +367,16 @@ describe('PluginFieldsFormComponent', () => {
     expect(enter.defaultPrevented).toBe(true);
   });
 
+  it('asks the host to submit on Enter in a server path box', async () => {
+    setFields([{ key: 'path', field_type: 'server_path' }]);
+    await settleZoneless(fixture);
+    const input = (fixture.nativeElement as HTMLElement).querySelector('#t-path') as HTMLInputElement;
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+    expect(submits).toBe(1);
+  });
+
   it('shows the host\'s empty text when no field renders', async () => {
     fixture.componentRef.setInput('emptyText', 'Nothing to configure.');
     setFields([{ key: 'token', field_type: 'text', default: 'x', hidden: true }]);

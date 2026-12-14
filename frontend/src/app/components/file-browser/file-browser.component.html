@@ -6,6 +6,7 @@
       [required]="required()"
       [(ngModel)]="inputValue"
       (ngModelChange)="onInputChange()"
+      (keydown.enter)="entered.emit()"
       [placeholder]="placeholder()"
       [attr.id]="inputId() || null"
       [attr.aria-label]="inputId() ? null : 'File path'"

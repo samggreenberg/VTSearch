@@ -27,6 +27,7 @@
         [placeholder]="field.placeholder || field.description || field.label || field.key"
         [required]="!!field.required"
         (pathSelected)="setValue(field.key, $event); onFieldChanged(field.key)"
+        (entered)="submitRequested.emit()"
       ></vt-file-browser>
     } @else if (field.field_type === 'file') {
       <input

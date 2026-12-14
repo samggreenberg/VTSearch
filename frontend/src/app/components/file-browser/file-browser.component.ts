@@ -47,6 +47,9 @@ export class FileBrowserComponent {
   /** Emits the selected file path (relative to root). */
   readonly pathSelected = output<string>();
 
+  /** Enter in the path input, for a host whose form runs on Enter. */
+  readonly entered = output<void>();
+
   browserOpen = false;
 
   /** The text value in the manual input field. */
