@@ -153,6 +153,7 @@ class TestImportRoute:
         from vtsearch.settings.tiers import _user_caches
 
         achievements.record_vote("det-1", media_type="audio")
+        achievements.flush_pending_votes()
         assert "achievement_state" in _user_caches["default"]
 
         _import(client, tmp_path, {"enable_achievements": False})

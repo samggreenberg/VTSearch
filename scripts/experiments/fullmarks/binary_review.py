@@ -1385,7 +1385,7 @@ def drawn_boxes(
         take((json.loads(path.read_text(encoding="utf-8")).get("labelset") or {}).get("labels"))
     if base:
         for d in fullmarks_detectors(api(base, "/api/detectors/registry").get("detectors", [])):
-            take((api(base, f"/api/detectors/{urllib.parse.quote(d['name'])}").get("labelset") or {}).get("labels"))
+            take((api(base, f"/api/detectors/registry/{d['id']}").get("labelset") or {}).get("labels"))
     if not sheets:
         return {}
     from sources._common import read_manifest  # noqa: PLC0415

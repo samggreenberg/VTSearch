@@ -26,7 +26,7 @@ import { PairRecoveryService } from '../../services/pair-recovery.service';
 import { PairScopeService } from '../../services/pair-scope.service';
 import { SortRunnerService } from '../../services/sort-runner.service';
 import { adaptivePoll } from '../../services/adaptive-poll';
-import { DetectorsCrudApiService } from '../../services/detectors-crud-api.service';
+import { DetectorsLabelsApiService } from '../../services/detectors-labels-api.service';
 import { DetectorsFindApiService } from '../../services/detectors-find-api.service';
 import { DetectorsRegistryApiService } from '../../services/detectors-registry-api.service';
 import { LabelSessionService } from '../../services/label-session.service';
@@ -91,7 +91,7 @@ const AUTOPILOT_OPENING: ReadonlySet<AutopilotPhase> = new Set<AutopilotPhase>([
 })
 export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   private sortingApi = inject(SortingApiService);
-  private detectorsCrudApi = inject(DetectorsCrudApiService);
+  private detectorsLabelsApi = inject(DetectorsLabelsApiService);
   private detectorsFindApi = inject(DetectorsFindApiService);
   private detectorsRegistryApi = inject(DetectorsRegistryApiService);
   private labelSession = inject(LabelSessionService);
@@ -134,6 +134,9 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    *  Empty when no trainable model is active; the right pane then falls
    *  back to cid-based vote display. */
   readonly trainableModelName = signal<string | null>(null);
+  /** Registry id of {@link trainableModelName}'s detector: what the
+   *  registry routes key on. Null whenever the name is. */
+  private trainableModelId: string | null = null;
 
   /**
    * The stored label on screen in the centre whose item is not in this
@@ -165,7 +168,7 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
       const model = this.trainableModelName();
       const thumbnailUrl =
         model && this.mediaTypeCaps.usesThumbnails(elem.media_type)
-          ? withRegionParam(this.detectorsCrudApi.labelThumbnailUrl(model, elem.id), elem.region_box)
+          ? withRegionParam(this.detectorsLabelsApi.labelThumbnailUrl(model, elem.id), elem.region_box)
           : '';
       return {
         id: elem.id,
@@ -1520,18 +1523,23 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private refreshTrainableModelName(modelId: string): void {
     if (!modelId) {
-      this.trainableModelName.set(null);
+      this.setTrainableModel(null);
       return;
     }
     this.detectorsRegistryApi.getRegistry().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (resp) => {
-        const entry = resp.detectors.find((m: DetectorRegistryEntry) => m.id === modelId);
-        this.trainableModelName.set(entry?.name || null);
+        this.setTrainableModel(resp.detectors.find((m: DetectorRegistryEntry) => m.id === modelId) ?? null);
       },
       error: () => {
-        this.trainableModelName.set(null);
+        this.setTrainableModel(null);
       },
     });
+  }
+
+  private setTrainableModel(entry: DetectorRegistryEntry | null): void {
+    const name = entry?.name || null;
+    this.trainableModelId = entry && name ? entry.id : null;
+    this.trainableModelName.set(name);
   }
 
   onHoverVote(event: { id: number; vote: 'good' | 'bad' }): void {
@@ -1895,9 +1903,9 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    * saves nothing: it is a browse, not the detector's query.
    */
   private saveResortExample(): void {
-    const name = this.trainableModelName();
-    if (!name) return;
-    this.detectorsCrudApi.setExamples(name, this.labelSession.examples).subscribe({
+    const detectorId = this.trainableModelId;
+    if (!detectorId) return;
+    this.detectorsRegistryApi.setExamples(detectorId, this.labelSession.examples).subscribe({
       error: () =>
         this.toast.error({
           message: "Couldn't save the new example to the detector",

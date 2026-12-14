@@ -126,25 +126,27 @@ class TestImportingADetector:
 
 
 class TestCombining:
-    def _source(self, client, name: str, beta: float | None) -> None:
-        assert _create(client, name, beta=beta).status_code == 201
+    def _source(self, client, name: str, beta: float | None) -> str:
+        res = _create(client, name, beta=beta)
+        assert res.status_code == 201
         data = _file(name)
         origin = {"importer": "server_folder", "params": {"path": "/data"}}
         data["labelset"] = {
             "labels": [{"md5": "aa", "label": "good", "origin": origin, "origin_name": "aa"}],
         }
         _write_detector(_detector_path(name), data)
+        return res.get_json()["detector"]["id"]
 
     def test_keeps_the_balance_every_source_keeps(self, client):
-        self._source(client, "src-a", 4.0)
-        self._source(client, "src-b", 4.0)
-        res = client.post("/api/detectors/combine", json={"names": ["src-a", "src-b"], "new_name": "both"})
+        a = self._source(client, "src-a", 4.0)
+        b = self._source(client, "src-b", 4.0)
+        res = client.post("/api/detectors/registry/combine", json={"detector_ids": [a, b], "name": "both"})
         assert res.status_code == 201, res.get_json()
         assert _file("both")[BETA_KEY] == 4.0
 
     def test_keeps_none_when_the_sources_disagree(self, client):
-        self._source(client, "src-c", 4.0)
-        self._source(client, "src-d", None)
-        res = client.post("/api/detectors/combine", json={"names": ["src-c", "src-d"], "new_name": "mixed"})
+        c = self._source(client, "src-c", 4.0)
+        d = self._source(client, "src-d", None)
+        res = client.post("/api/detectors/registry/combine", json={"detector_ids": [c, d], "name": "mixed"})
         assert res.status_code == 201, res.get_json()
         assert BETA_KEY not in _file("mixed")

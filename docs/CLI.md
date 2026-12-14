@@ -1219,7 +1219,7 @@ With the lock on:
   picker and the primary Embedder picker lists Semantic embedders only.
 - The New-detector modal drops its "Detector Embedder Type" picker (one
   option is not a choice) and creates Semantic detectors.
-- `POST /api/detectors` and the dataset-import routes reject a
+- `POST /api/detectors/registry` and the dataset-import routes reject a
   patch/structural type with **400**, so a stale client or a hand-rolled
   request can't bind one behind the UI's back.
 

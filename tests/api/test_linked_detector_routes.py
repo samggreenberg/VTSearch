@@ -125,13 +125,6 @@ CASES = [
         ("POST", "/api/detectors/<name>/labels/<element_id>/vote"),
     ),
     (
-        "rename",
-        "put",
-        "/api/detectors/{name}/rename",
-        {"json": {"new_name": "{name} renamed"}},
-        ("PUT", "/api/detectors/<name>/rename"),
-    ),
-    (
         "registry-rename",
         "put",
         "/api/detectors/registry/{id}/rename",
@@ -141,9 +134,9 @@ CASES = [
     (
         "examples",
         "put",
-        "/api/detectors/{name}/examples",
+        "/api/detectors/registry/{id}/examples",
         {"json": {"examples": [{"type": "text", "value": "a dog"}]}},
-        ("PUT", "/api/detectors/<name>/examples"),
+        ("PUT", "/api/detectors/registry/<detector_id>/examples"),
     ),
     (
         "bind-labelset-source",
@@ -281,10 +274,11 @@ class TestWhatStaysOpen:
         assert client.put(f"/api/detectors/registry/{detector_id}/readers", json={"readers": ["*"]}).status_code == 200
 
     def test_a_linked_detector_may_be_a_combine_source(self, client, detectors):
-        _linked_id, linked = detectors["linked"]
-        _forked_id, forked = detectors["forked"]
+        linked_id, _linked = detectors["linked"]
+        forked_id, _forked = detectors["forked"]
         resp = client.post(
-            "/api/detectors/combine", json={"names": [linked, forked], "new_name": "Both", "conflict_policy": "drop"}
+            "/api/detectors/registry/combine",
+            json={"detector_ids": [linked_id, forked_id], "name": "Both", "conflict_policy": "drop"},
         )
         assert resp.status_code == 201, resp.get_data(as_text=True)
 

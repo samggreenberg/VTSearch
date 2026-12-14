@@ -3,13 +3,14 @@ import { TitleCasePipe } from '@angular/common';
 
 import { FormsModule } from '@angular/forms';
 import { ModalComponent } from '../../modal/modal.component';
-import { DetectorsCrudApiService } from '../../../services/detectors-crud-api.service';
-import type { DetectorCombineResponse } from '../../../generated/api-client/models/detector-combine-response';
+import { DetectorsRegistryApiService } from '../../../services/detectors-registry-api.service';
+import type { DetectorRegistryCombineResponse } from '../../../generated/api-client/models/detector-registry-combine-response';
 import { DetectorRegistryEntry } from '../../../generated/api-client/models/detector-registry-entry';
 import { apiErrorMessage } from '../../../utils/api-error';
 import { isSoloMediaType } from '../../../utils/solo-media-type';
 
 interface SourceRow {
+  id: string;
   name: string;
   numLabels: number;
   textQuery: string;
@@ -24,7 +25,7 @@ interface SourceRow {
   styleUrl: './combine-detectors-modal.component.scss',
 })
 export class CombineDetectorsModalComponent implements OnInit {
-  private detectorsCrudApi = inject(DetectorsCrudApiService);
+  private detectorsRegistryApi = inject(DetectorsRegistryApiService);
 
   /** Trainable models the user has selected on the dashboard. */
   readonly sources = input<DetectorRegistryEntry[]>([]);
@@ -58,17 +59,13 @@ export class CombineDetectorsModalComponent implements OnInit {
 
   ngOnInit(): void {
     this.rows = this.sources().map((m) => ({
-      name: this.trainableNameOf(m),
+      id: m.id,
+      name: (m.name || '').trim(),
       numLabels: (m.num_training as number) ?? 0,
       textQuery: (m.text_query as string) ?? '',
     }));
     this.totalLabels = this.rows.reduce((sum, r) => sum + r.numLabels, 0);
     this.mediaType = this.sources()[0]?.media_type ?? '';
-  }
-
-  /** The combine API operates on the registry name (= labelset filename). */
-  private trainableNameOf(m: DetectorRegistryEntry): string {
-    return (m.name || '').trim();
   }
 
   get nameCollision(): boolean {
@@ -100,14 +97,14 @@ export class CombineDetectorsModalComponent implements OnInit {
   submit(): void {
     if (!this.canSubmit) return;
     const trimmed = this.newName.trim();
-    const names = this.rows.map((r) => r.name);
+    const ids = this.rows.map((r) => r.id);
     this.submitting.set(true);
     this.error.set('');
 
-    this.detectorsCrudApi.combine(names, trimmed, this.conflictPolicy).subscribe({
-      next: (resp: DetectorCombineResponse) => {
+    this.detectorsRegistryApi.combine(ids, trimmed, this.conflictPolicy).subscribe({
+      next: (resp: DetectorRegistryCombineResponse) => {
         this.submitting.set(false);
-        this.created.emit(resp?.name || trimmed);
+        this.created.emit(resp?.detector?.name || trimmed);
       },
       error: (err) => {
         this.submitting.set(false);
@@ -120,6 +117,8 @@ export class CombineDetectorsModalComponent implements OnInit {
           );
         } else if (status === 409) {
           this.error.set(serverMsg || `A detector named "${trimmed}" already exists.`);
+        } else if (status === 403) {
+          this.error.set(serverMsg || 'You do not have access to a source detector.');
         } else if (status === 404) {
           this.error.set(serverMsg || 'A source detector was not found.');
         } else if (status === 400) {

@@ -1645,7 +1645,7 @@ endpoints:
 |--------------------------------|--------|-------------------------------------------|-----------------|
 | `/api/dataset/export`          | GET    | Full dataset (clips + embeddings + media)  | Pickle (`.pkl`) |
 | `/api/labels/export`           | GET    | LabelSet: labels with per-element origin  | JSON            |
-| `/api/detectors/{name}` | GET    | Detector labelset + examples              | JSON            |
+| `/api/detectors/registry/{id}` | GET    | Detector labelset + examples              | JSON            |
 
 ---
 
@@ -1785,8 +1785,7 @@ classifier:
    `POST /api/detectors/registry/from-labelset/<importer>`) to create a
    detector file under `data/detectors/` (named after a slug of the
    detector name, e.g. `Dog Barks` → `dog_barks.json`) and its registry
-   entry. (`POST /api/detectors` writes the file alone, with no registry
-   entry to toggle in step 2.)
+   entry, together.
 2. Toggle its AutoFind flag with
    `PUT /api/detectors/registry/<id>/autofind` so it runs on every web
    import, from a dataset's Run AutoFind, from `/api/auto-detect`, and in
