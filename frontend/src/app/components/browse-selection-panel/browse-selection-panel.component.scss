@@ -4,7 +4,7 @@
 // of the selected items. Mirrors the Find right panel's labeled-item lists.
 :host {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
   min-height: 0;
   height: 100%;
   overflow: hidden;
@@ -12,7 +12,7 @@
 
 .bsp {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
   min-height: 0;
   height: 100%;
 }
@@ -158,7 +158,7 @@
 
 .bsp-entry {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a thumbnail cell; the image and its caption sit flush
   align-items: center;
   // Tight cell padding (2px) matching the bin-details grid, so the thumbnails
   // pack close together rather than floating in the roomier padding this list

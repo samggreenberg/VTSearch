@@ -301,7 +301,7 @@ h4 { font-size: var(--font-lg); font-weight: var(--weight-medium); }
 // tab rail; extract-and-fold target for any other vertical rail.
 .side-tab-bar {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a tab strip; each tab carries its own padding
   flex-shrink: 0;
   width: 140px;
   border-right: 1px solid var(--border);
@@ -578,7 +578,7 @@ h4 { font-size: var(--font-lg); font-weight: var(--weight-medium); }
   // and footer stay pinned even when the body overflows, so primary
   // actions (Cancel / Import / etc.) remain visible.
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): header, scrolling body and footer each carry their own margins
   overflow: hidden;
 
   // A dialog opened with `initialFocus="dialog"` focuses this box rather than a
@@ -627,7 +627,7 @@ h4 { font-size: var(--font-lg); font-weight: var(--weight-medium); }
   // scrollbar nested inside the body's scrollbar. Normal block stacking
   // is preserved for modals whose children all use natural height.
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): children keep their own margins (see above)
 }
 
 .modal-footer {

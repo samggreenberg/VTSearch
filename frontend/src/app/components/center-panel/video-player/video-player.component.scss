@@ -14,7 +14,7 @@
 .video-frame {
   position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
   flex: 1;
   min-width: 0;
   max-height: 100%;

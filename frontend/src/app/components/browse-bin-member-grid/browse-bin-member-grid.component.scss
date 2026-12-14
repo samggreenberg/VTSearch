@@ -15,7 +15,7 @@
 // count sits at the column's top-left; the grid fills the remaining height.
 :host {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
   width: 280px;
   height: 100%;
   flex-shrink: 0;
@@ -98,7 +98,7 @@
   cursor: pointer;
   color: var(--text-vote);
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a thumbnail cell; the image and its caption sit flush
   align-items: center;
   padding: var(--space-2xs);
   // Sharp: one item per cell, so its hover fill and selection ring stay square

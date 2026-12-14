@@ -51,7 +51,7 @@
 .stage-done {
   display: flex;
   flex: 1;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a scroll shell round one column, which sets its own gap
   min-height: 0;
   overflow-y: auto;
 }

@@ -596,7 +596,7 @@ A greyed-out button with no explanation leaves the user hunting through the dial
 
 This covers anything that looks clickable and isn't: a `.disabled` context-menu item (its `title`), a disabled demo row, a locked segmented toggle, a disabled tab.
 
-**Finding the ones that don't.** `.claude/scripts/style-check.py` lists every `<button>` in a template whose `[disabled]` is bound but whose `title` is missing or static (§5 item 18). It cannot tell a reason from a description, so read each hit; the in-progress-label exemption above is the usual false positive.
+**Finding the ones that don't.** `.claude/scripts/style-check.py` lists every `<button>` in a template whose `[disabled]` is bound but whose `title` is missing or static (§5 item 18), and `./run-tests.sh` fails on each one. It cannot tell a reason from a description, so read each hit; the in-progress-label exemption above is the usual false positive, and is marked with `<!-- style-ok(disabled-reason): <why> -->` on the line above the `<button>`.
 
 ### 3.7 Truncated text shows the rest on hover
 
@@ -733,12 +733,22 @@ detector-stats table (standard ML terminology in that context).
 19. **A `title` that only repeats its own text.** Truncated text gets its full text on hover without one, and text that fits needs none. See §3.7.
 
 > A static scan for items 1-3, 6-7, 10, 13-15 and 18 lives at
-> `.claude/scripts/style-check.py` (invoked via the `/style-check`
-> skill). It also checks the token-level rules that aren't anti-pattern
-> items: raw `z-index` (§1.8), raw decorative-dim opacity (§1.10),
-> hand-rolled accent tints, unresolvable `var()`s, and deleted token
-> aliases. Run it before a styling-heavy PR, or whenever a layout
-> regression shows up that you can't explain by reading one file.
+> `.claude/scripts/style-check.py`. It also checks the token-level rules
+> that aren't anti-pattern items: raw `z-index` (§1.8), raw
+> decorative-dim opacity (§1.10), hand-rolled accent tints, unresolvable
+> `var()`s, and deleted token aliases. `./run-tests.sh` runs it as the
+> *frontend style audit* gate, which fails on any hit not marked as a
+> deliberate exception beside its code:
+>
+> ```scss
+> opacity: 0.7;  // style-ok(dim-opacity): a hover-brighten rest state (1 on hover)
+> ```
+>
+> The marker names the rule by its key and says why; one on a line of
+> its own covers the line below it (`<!-- style-ok(...): ... -->` in a
+> template). A marker that excuses nothing fails the gate too. Mark a hit
+> only when the rule's own text above allows the exception; otherwise fix
+> it. The `/style-check` skill runs the same scan as a curating report.
 
 ---
 
@@ -764,4 +774,4 @@ When you add a new token:
 - `frontend/src/app/components/modal/` - the `<vt-modal>` component every dialog uses (§2.4).
 - `docs/FRONTEND.md` - SPA architecture: feature areas, service layer, zoneless change detection, component conventions.
 - `CLAUDE.md` - Back vs Cancel rules, desktop-only scope.
-- `.claude/scripts/style-check.py` - static SCSS audit (invoked via the `/style-check` skill).
+- `.claude/scripts/style-check.py` - static SCSS audit: the `/style-check` skill's report, and the `./run-tests.sh` *frontend style audit* gate (`--check`).

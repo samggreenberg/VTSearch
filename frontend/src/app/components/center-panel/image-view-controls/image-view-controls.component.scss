@@ -17,7 +17,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  opacity: 0.7;
+  opacity: 0.7;  // style-ok(dim-opacity): a hover-brighten rest state (1 on hover)
   transition: opacity var(--transition-base);
   flex-shrink: 0;
 

@@ -37,7 +37,7 @@ vt-image-viewer {
 
 .reference-caption {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): text lines that read as one block
   min-width: 0;
   max-width: 20ch;
   font-size: var(--font-sm);

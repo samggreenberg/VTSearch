@@ -3,59 +3,98 @@
 
 Scans `frontend/src/**/*.scss` - and, for the one template rule (§3.6, a
 disabled button says why), `frontend/src/**/*.html` - for violations of the
-rules in `docs/style-guide.md`.  Designed to be invoked by the `/style-check`
-skill: prints findings grouped by rule, with file:line and a one-line
-explanation per hit.  Exits 0 even when violations are found - this is
-a report tool, not one of the `run-tests.sh` gates; it runs only when
-someone invokes it.
+rules in `docs/style-guide.md`, and prints findings grouped by rule, with
+file:line and a one-line explanation per hit.
+
+Two modes:
+
+- **Report** (the default, what the `/style-check` skill runs): every rule,
+  every unmarked hit, and any marker problems. Exits 0 - it is for curating.
+- **`--check`** (the `run-tests.sh` gate): silent but for a one-line summary
+  when the tree is clean; otherwise prints what is wrong and exits 1. Clean
+  means no unmarked hit and no broken marker.
+
+A deliberate exception is marked in the source, beside the code it excuses:
+
+    padding: var(--space-xs) 0.625rem;  // style-ok(raw-length): 10px kept exact
+
+    // style-ok(column-gap): a fill layout; the body below takes the rest
+    flex-direction: column;
+
+    <!-- style-ok(disabled-reason): its label reads "Importing…" while disabled -->
+    <button [disabled]="importing()">…</button>
+
+A marker that shares its line with code covers that line; a marker on a line
+of its own covers the line directly below it. It names one rule by its key
+(the `[key]` in the report) and must give a reason. A marker that suppresses
+no hit, names no rule, names a rule that takes no exceptions, or gives no
+reason fails `--check`, so the markers cannot outlive the code they excuse.
 
 Run from the repo root or via the skill.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCSS_DIR = REPO_ROOT / "frontend" / "src"
+SRC_DIR = REPO_ROOT / "frontend" / "src"
 
-# Files where raw values are legitimate (token source-of-truth).
+# Files where raw values are legitimate (token source-of-truth), relative to
+# the source root.
 EXCLUDE_FILES = {
-    SCSS_DIR / "scss" / "_variables.scss",
+    "scss/_variables.scss",
 }
 
 # Files where shared utility classes are the source-of-truth (allowed
-# to define `.info-text`, `.form-label`, etc.).
+# to define `.info-text`, `.form-label`, etc.), relative to the source root.
 SHARED_UTILITY_FILES = {
-    SCSS_DIR / "scss" / "_components.scss",
-    SCSS_DIR / "scss" / "_picker-shared.scss",
-    SCSS_DIR / "scss" / "_data-table.scss",
-    SCSS_DIR / "scss" / "_layout.scss",
+    "scss/_components.scss",
+    "scss/_picker-shared.scss",
+    "scss/_data-table.scss",
+    "scss/_layout.scss",
 }
 
 
 @dataclass
 class Finding:
+    key: str
     rule: str
     description: str
     hits: list[tuple[Path, int, str]] = field(default_factory=list)
+    # Hits a `style-ok(<key>)` marker excuses, each with the marker's reason.
+    marked: list[tuple[Path, int, str, str]] = field(default_factory=list)
+    # False for the rules with no legitimate hits: a marker naming one fails.
+    markable: bool = True
 
 
-def scss_files() -> list[Path]:
-    files = sorted(SCSS_DIR.rglob("*.scss"))
-    return [f for f in files if f not in EXCLUDE_FILES]
+def _is_under(path: Path, src_dir: Path, names: set[str]) -> bool:
+    try:
+        return path.relative_to(src_dir).as_posix() in names
+    except ValueError:
+        return False
 
 
-def all_scss_files() -> list[Path]:
+def scss_files(src_dir: Path) -> list[Path]:
+    return [f for f in all_scss_files(src_dir) if not _is_under(f, src_dir, EXCLUDE_FILES)]
+
+
+def all_scss_files(src_dir: Path) -> list[Path]:
     """Every SCSS file, including the token source-of-truth (_variables.scss).
 
     The token-resolution checks below validate the token file's own internal
     `var()` references too, so they intentionally do not exclude it.
     """
-    return sorted(SCSS_DIR.rglob("*.scss"))
+    return sorted(src_dir.rglob("*.scss"))
+
+
+def html_files(src_dir: Path) -> list[Path]:
+    return sorted(src_dir.rglob("*.html"))
 
 
 def rel(p: Path) -> str:
@@ -63,6 +102,70 @@ def rel(p: Path) -> str:
         return str(p.relative_to(REPO_ROOT))
     except ValueError:
         return str(p)
+
+
+# ---------------------------------------------------------------------------
+# Exception markers: `// style-ok(<rule-key>): <reason>`
+# ---------------------------------------------------------------------------
+# Opened by `//` or `/*` in SCSS and by `<!--` in a template, and runs to the
+# end of its line.
+MARKER_RE = re.compile(r"(?P<open>//|/\*|<!--)\s*style-ok\((?P<key>[^)]*)\)(?P<rest>.*)$")
+MARKER_CLOSERS = {"/*": "*/", "<!--": "-->"}
+
+
+@dataclass
+class Marker:
+    path: Path
+    line: int  # where the marker is written
+    target: int  # the line it covers
+    key: str
+    reason: str
+    used: bool = False
+
+
+def _parse_markers(path: Path) -> list[Marker]:
+    markers: list[Marker] = []
+    for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        m = MARKER_RE.search(line)
+        if not m:
+            continue
+        rest = m.group("rest").strip()
+        closer = MARKER_CLOSERS.get(m.group("open"))
+        if closer and rest.endswith(closer):
+            rest = rest[: -len(closer)].rstrip()
+        reason = rest[1:].strip() if rest.startswith(":") else ""
+        on_own_line = not line[: m.start()].strip()
+        markers.append(
+            Marker(
+                path=path,
+                line=lineno,
+                target=lineno + 1 if on_own_line else lineno,
+                key=m.group("key").strip(),
+                reason=reason,
+            )
+        )
+    return markers
+
+
+@cache
+def _source(path: Path) -> str:
+    """The file's text with every exception marker blanked out.
+
+    The checks read this rather than the raw file, so a marker's own words (a
+    reason that quotes `opacity: 0.7`, an issue number that reads as a hex
+    color) can never raise a hit of their own. Blanking keeps every offset and
+    line number, so hits still point at the real source.
+    """
+    lines = path.read_text().split("\n")
+    for i, line in enumerate(lines):
+        m = MARKER_RE.search(line)
+        if m:
+            lines[i] = line[: m.start()] + " " * (len(line) - m.start())
+    return "\n".join(lines)
+
+
+def _lines(path: Path) -> list[str]:
+    return _source(path).splitlines()
 
 
 # ---------------------------------------------------------------------------
@@ -80,13 +183,14 @@ RAW_OK_VALUES = {"0px", "0rem", "1px"}
 
 def check_raw_lengths(files: list[Path]) -> Finding:
     f = Finding(
+        key="raw-length",
         rule="§5.1-2 Hardcoded px/rem in spacing/font-size",
         description=(
             "Use --space-* / --font-* tokens. Raw values in padding | margin | gap | font-size bypass the token system."
         ),
     )
     for path in files:
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             stripped = line.strip()
             if stripped.startswith("//"):
                 continue
@@ -115,6 +219,7 @@ HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
 def check_hex_colors(files: list[Path]) -> Finding:
     f = Finding(
+        key="hex-color",
         rule="§5.3 Hex colors in component SCSS",
         description=(
             "Theme variables only. Component-local hex literals don't respond "
@@ -122,13 +227,13 @@ def check_hex_colors(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             stripped = line.strip()
             if stripped.startswith("//"):
                 continue
             # Skip URL-like sequences.
             sanitized = re.sub(r"url\([^)]+\)", "", line)
-            for m in HEX_COLOR.finditer(sanitized):
+            for _m in HEX_COLOR.finditer(sanitized):
                 f.hits.append((path, lineno, line.rstrip()))
                 break
     return f
@@ -142,11 +247,12 @@ BOLD_RE = re.compile(r"font-weight\s*:\s*(700|bold)\b")
 
 def check_bold_weight(files: list[Path]) -> Finding:
     f = Finding(
+        key="bold-weight",
         rule="§5.6 font-weight: 700 / bold",
         description="Use --weight-semibold (600). <strong> is fine; raw 700 is not.",
     )
     for path in files:
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             if BOLD_RE.search(line) and not line.strip().startswith("//"):
                 f.hits.append((path, lineno, line.rstrip()))
     return f
@@ -158,8 +264,9 @@ def check_bold_weight(files: list[Path]) -> Finding:
 HEADING_RULE_RE = re.compile(r"^\s*h[1-6]\s*\{")
 
 
-def check_heading_restyling(files: list[Path]) -> Finding:
+def check_heading_restyling(files: list[Path], src_dir: Path) -> Finding:
     f = Finding(
+        key="heading-restyle",
         rule="§5.7 Heading tags visually restyled in component SCSS",
         description=(
             "Use the right tag; let the global rule style it. Margin-only "
@@ -170,10 +277,9 @@ def check_heading_restyling(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        if path in SHARED_UTILITY_FILES:
+        if _is_under(path, src_dir, SHARED_UTILITY_FILES):
             continue
-        text = path.read_text()
-        lines = text.splitlines()
+        lines = _lines(path)
         i = 0
         while i < len(lines):
             if HEADING_RULE_RE.match(lines[i]):
@@ -209,6 +315,7 @@ TRANSITION_ALL_RE = re.compile(r"transition\s*:\s*all\s+0?\.\d+s")
 
 def check_transition_all(files: list[Path]) -> Finding:
     f = Finding(
+        key="transition-all",
         rule="§5.10 transition: all <custom-duration>",
         description=(
             "Use var(--transition-base) (or a specific property). `transition: "
@@ -216,7 +323,7 @@ def check_transition_all(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             if TRANSITION_ALL_RE.search(line) and "var(--transition" not in line:
                 f.hits.append((path, lineno, line.rstrip()))
     return f
@@ -230,6 +337,7 @@ RAW_ZINDEX_RE = re.compile(r"\bz-index\s*:\s*(-?\d+)\b")
 
 def check_raw_zindex(files: list[Path]) -> Finding:
     f = Finding(
+        key="raw-zindex",
         rule="§1.8 Raw z-index (bypasses the --z-* scale)",
         description=(
             "Never use a raw z-index. Resolve stacking through a --z-* token "
@@ -239,7 +347,7 @@ def check_raw_zindex(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             stripped = line.strip()
             if stripped.startswith("//"):
                 continue
@@ -264,6 +372,7 @@ RAW_OPACITY_RE = re.compile(r"\bopacity\s*:\s*(0?\.\d+|1(?:\.0+)?|0)\b")
 
 def check_raw_dim_opacity(files: list[Path]) -> Finding:
     f = Finding(
+        key="dim-opacity",
         rule="§1.10 Raw decorative-dim opacity",
         description=(
             f"A raw `opacity: {DIM_OPACITY_VALUE}` on a decorative/secondary "
@@ -274,7 +383,7 @@ def check_raw_dim_opacity(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             stripped = line.strip()
             if stripped.startswith("//"):
                 continue
@@ -300,6 +409,7 @@ ACCENT_MIX_RE = re.compile(r"color-mix\(\s*in\s+srgb\s*,\s*var\(--accent\)\s+\d"
 
 def check_bespoke_accent_tint(files: list[Path]) -> Finding:
     f = Finding(
+        key="accent-tint",
         rule="Bespoke accent selection tint (use --accent-highlight-bg)",
         description=(
             "The selected/highlight tint has one canonical token, "
@@ -309,7 +419,7 @@ def check_bespoke_accent_tint(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             if line.strip().startswith("//"):
                 continue
             if ACCENT_MIX_RE.search(line):
@@ -322,6 +432,7 @@ def check_bespoke_accent_tint(files: list[Path]) -> Finding:
 # ---------------------------------------------------------------------------
 def check_font_inherit_trap(files: list[Path]) -> Finding:
     f = Finding(
+        key="font-inherit",
         rule="§5.13 `font: inherit` may silently override .form-select",
         description=(
             "Angular view encapsulation gives component-scoped rules higher "
@@ -332,7 +443,7 @@ def check_font_inherit_trap(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             if re.search(r"\bfont\s*:\s*inherit\b", line) and not line.strip().startswith("//"):
                 f.hits.append((path, lineno, line.rstrip()))
     return f
@@ -343,6 +454,7 @@ def check_font_inherit_trap(files: list[Path]) -> Finding:
 # ---------------------------------------------------------------------------
 def check_flex_column_no_gap(files: list[Path]) -> Finding:
     f = Finding(
+        key="column-gap",
         rule="§5.14 `flex-direction: column` block missing explicit `gap`",
         description=(
             "Stacked-column containers must own their inter-row spacing. "
@@ -351,7 +463,7 @@ def check_flex_column_no_gap(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        text = path.read_text()
+        text = _source(path)
         # Walk through SCSS, tracking brace depth and per-block flags.
         # When a block closes, if it set flex-direction: column without a
         # `gap` declaration anywhere in its OWN body, flag the line where
@@ -415,8 +527,9 @@ SHARED_CLASSES = [
 ]
 
 
-def check_redeclared_utility(files: list[Path]) -> Finding:
+def check_redeclared_utility(files: list[Path], src_dir: Path) -> Finding:
     f = Finding(
+        key="redeclared-utility",
         rule="§5.15 Shared utility classes redeclared in component SCSS",
         description=(
             "The classes in _components.scss are the source of truth. "
@@ -431,11 +544,10 @@ def check_redeclared_utility(files: list[Path]) -> Finding:
     # classes, not redeclarations of `.btn` or `.form-group`) don't match.
     pattern = re.compile(r"^\.(" + "|".join(re.escape(c) for c in SHARED_CLASSES) + r")(?![-\w])[^{]*\{")
     for path in files:
-        if path in SHARED_UTILITY_FILES:
+        if _is_under(path, src_dir, SHARED_UTILITY_FILES):
             continue
-        text = path.read_text()
         depth = 0
-        for lineno, line in enumerate(text.splitlines(), 1):
+        for lineno, line in enumerate(_lines(path), 1):
             stripped = re.sub(r"//.*$", "", line)
             # Only flag declarations at top level (depth 0). Nested
             # `.parent { .form-input { ... } }` is a scoped override,
@@ -548,24 +660,25 @@ def _line_of(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
-def _defined_props() -> set[str]:
+def _defined_props(src_dir: Path) -> set[str]:
     """All custom properties that resolve at runtime: every `--x:` definition
     across the SCSS tree plus properties set from templates/TS style bindings.
     """
     defined: set[str] = set()
-    for path in all_scss_files():
-        for line in path.read_text().splitlines():
+    for path in all_scss_files(src_dir):
+        for line in _lines(path):
             m = PROP_DEF.match(line)
             if m:
                 defined.add(m.group(1))
-    for path in sorted(SCSS_DIR.rglob("*.ts")) + sorted(SCSS_DIR.rglob("*.html")):
+    for path in sorted(src_dir.rglob("*.ts")) + html_files(src_dir):
         for m in TEMPLATE_PROP.finditer(path.read_text()):
             defined.add(next(g for g in m.groups() if g))
     return defined
 
 
-def check_broken_var(files: list[Path]) -> Finding:
+def check_broken_var(files: list[Path], src_dir: Path) -> Finding:
     f = Finding(
+        key="broken-var",
         rule="Broken var(): custom property resolves to nothing",
         description=(
             "A `var(--x)` with no fallback whose `--x` is not defined anywhere "
@@ -574,10 +687,11 @@ def check_broken_var(files: list[Path]) -> Finding:
             "catch. Add the token to _variables.scss, fix the name, or give it "
             "a fallback: `var(--x, <fallback>)`."
         ),
+        markable=False,
     )
-    defined = _defined_props()
+    defined = _defined_props(src_dir)
     for path in files:
-        text = path.read_text()
+        text = _source(path)
         for name, has_fallback, offset in _var_refs(_strip_comments(text)):
             if has_fallback or name in defined:
                 continue
@@ -587,6 +701,7 @@ def check_broken_var(files: list[Path]) -> Finding:
 
 def check_deleted_alias(files: list[Path]) -> Finding:
     f = Finding(
+        key="deleted-alias",
         rule="Deleted design-token alias in use",
         description=(
             "These alias tokens were removed in the token-consolidation pass; "
@@ -594,9 +709,10 @@ def check_deleted_alias(files: list[Path]) -> Finding:
             "var() fallback) resurrects a token that no longer exists. Swap to "
             "the canonical name: " + ", ".join(f"{a} -> {c}" for a, c in sorted(DELETED_ALIASES.items())) + "."
         ),
+        markable=False,
     )
     for path in files:
-        text = path.read_text()
+        text = _source(path)
         for name, _has_fallback, offset in _var_refs(_strip_comments(text)):
             if name in DELETED_ALIASES:
                 f.hits.append((path, _line_of(text, offset), _read_line(text, _line_of(text, offset))))
@@ -616,6 +732,7 @@ BUSY_NAME = re.compile(r"(?i)submitting|loading|busy|saving|exporting|retrying|a
 
 def check_disabled_without_reason(files: list[Path]) -> Finding:
     f = Finding(
+        key="disabled-reason",
         rule="§5.18 Disabled button with no reason on hover (templates)",
         description=(
             "A <button> whose [disabled] is bound must say why while disabled: "
@@ -626,7 +743,7 @@ def check_disabled_without_reason(files: list[Path]) -> Finding:
         ),
     )
     for path in files:
-        text = path.read_text()
+        text = _source(path)
         for m in BUTTON_TAG.finditer(text):
             attrs = m.group(1)
             disabled = DISABLED_BINDING.search(attrs)
@@ -640,57 +757,180 @@ def check_disabled_without_reason(files: list[Path]) -> Finding:
 
 
 # ---------------------------------------------------------------------------
-# Reporting
+# Running every rule and applying the markers
 # ---------------------------------------------------------------------------
-def print_report(findings: list[Finding]) -> int:
-    total = 0
-    bold = "\033[1m"
-    reset = "\033[0m"
-    dim = "\033[2m"
-    yellow = "\033[33m"
-    for finding in findings:
-        count = len(finding.hits)
-        total += count
-        header = f"{bold}── {finding.rule} ──{reset}  {yellow}{count} hit{'s' if count != 1 else ''}{reset}"
-        print()
-        print(header)
-        print(f"{dim}{finding.description}{reset}")
-        if not finding.hits:
-            print("  (clean)")
-            continue
-        for path, lineno, snippet in finding.hits:
-            print(f"  {rel(path)}:{lineno}: {snippet.strip()}")
-    print()
-    print(f"{bold}Total findings: {total}{reset}")
-    print(
-        "Findings are informational - review and curate before fixing; "
-        "some hits (e.g. a column-header button intentionally inheriting "
-        "its parent's small uppercase font) are legitimate."
-    )
-    return 0
+@dataclass
+class Audit:
+    findings: list[Finding]
+    # (path, line, message) for every marker that fails the gate.
+    marker_problems: list[tuple[Path, int, str]]
+
+    @property
+    def unmarked(self) -> int:
+        return sum(len(f.hits) for f in self.findings)
+
+    @property
+    def marked(self) -> int:
+        return sum(len(f.marked) for f in self.findings)
+
+    @property
+    def clean(self) -> bool:
+        return self.unmarked == 0 and not self.marker_problems
 
 
-def main() -> int:
-    files = scss_files()
-    all_files = all_scss_files()
-    findings = [
+def run_checks(src_dir: Path) -> list[Finding]:
+    files = scss_files(src_dir)
+    all_files = all_scss_files(src_dir)
+    return [
         # Objective token-resolution bugs first (these have no legitimate hits).
-        check_broken_var(all_files),
+        check_broken_var(all_files, src_dir),
         check_deleted_alias(all_files),
         check_raw_lengths(files),
         check_hex_colors(files),
         check_bold_weight(files),
-        check_heading_restyling(files),
+        check_heading_restyling(files, src_dir),
         check_transition_all(files),
         check_raw_zindex(files),
         check_raw_dim_opacity(files),
         check_bespoke_accent_tint(files),
         check_font_inherit_trap(files),
         check_flex_column_no_gap(files),
-        check_redeclared_utility(files),
-        check_disabled_without_reason(sorted(SCSS_DIR.rglob("*.html"))),
+        check_redeclared_utility(files, src_dir),
+        check_disabled_without_reason(html_files(src_dir)),
     ]
-    return print_report(findings)
+
+
+def audit(src_dir: Path = SRC_DIR) -> Audit:
+    """Run every rule over *src_dir*, then let the markers excuse what they cover."""
+    _source.cache_clear()
+    findings = run_checks(src_dir)
+    by_key = {f.key: f for f in findings}
+    markers = [m for p in all_scss_files(src_dir) + html_files(src_dir) for m in _parse_markers(p)]
+    problems: list[tuple[Path, int, str]] = []
+
+    usable: dict[tuple[Path, int, str], Marker] = {}
+    for m in markers:
+        finding = by_key.get(m.key)
+        if finding is None:
+            problems.append((m.path, m.line, f"style-ok({m.key}) names no rule; the keys are: {', '.join(by_key)}"))
+        elif not finding.markable:
+            problems.append(
+                (m.path, m.line, f"style-ok({m.key}): this rule has no legitimate hits and takes no exceptions; fix it")
+            )
+        elif not m.reason:
+            problems.append((m.path, m.line, f"style-ok({m.key}) gives no reason; write `style-ok({m.key}): <why>`"))
+        else:
+            usable[(m.path.resolve(), m.target, m.key)] = m
+
+    for finding in findings:
+        kept = []
+        for path, lineno, snippet in finding.hits:
+            m = usable.get((path.resolve(), lineno, finding.key))
+            if m is None:
+                kept.append((path, lineno, snippet))
+            else:
+                m.used = True
+                finding.marked.append((path, lineno, snippet, m.reason))
+        finding.hits = kept
+
+    for m in usable.values():
+        if not m.used:
+            where = "its own line" if m.target == m.line else "the line below it"
+            problems.append(
+                (m.path, m.line, f"style-ok({m.key}) is stale: no {m.key} hit on {where} (line {m.target}) to excuse")
+            )
+    problems.sort(key=lambda p: (rel(p[0]), p[1]))
+    return Audit(findings, problems)
+
+
+# ---------------------------------------------------------------------------
+# Reporting
+# ---------------------------------------------------------------------------
+MARKER_HINT = (
+    "Fix the hit, or - if it is deliberate - mark it beside the code: "
+    "`// style-ok(<key>): <why>` on its line or the line above "
+    "(`<!-- ... -->` in a template). See .claude/skills/style-check/SKILL.md."
+)
+
+
+def print_report(result: Audit, show_marked: bool) -> int:
+    color = sys.stdout.isatty()
+    bold = "\033[1m" if color else ""
+    reset = "\033[0m" if color else ""
+    dim = "\033[2m" if color else ""
+    yellow = "\033[33m" if color else ""
+    for finding in result.findings:
+        count = len(finding.hits)
+        marked = f", {len(finding.marked)} marked deliberate" if finding.marked else ""
+        header = (
+            f"{bold}── {finding.rule} [{finding.key}] ──{reset}  "
+            f"{yellow}{count} hit{'s' if count != 1 else ''}{marked}{reset}"
+        )
+        print()
+        print(header)
+        print(f"{dim}{finding.description}{reset}")
+        if not finding.hits and not (show_marked and finding.marked):
+            print("  (clean)")
+            continue
+        for path, lineno, snippet in finding.hits:
+            print(f"  {rel(path)}:{lineno}: {snippet.strip()}")
+        if show_marked:
+            for path, lineno, snippet, reason in finding.marked:
+                print(f"  {dim}marked {rel(path)}:{lineno}: {snippet.strip()}  -- {reason}{reset}")
+    if result.marker_problems:
+        print()
+        print(f"{bold}── Broken style-ok markers ──{reset}  {yellow}{len(result.marker_problems)}{reset}")
+        for path, lineno, message in result.marker_problems:
+            print(f"  {rel(path)}:{lineno}: {message}")
+    print()
+    print(
+        f"{bold}Total findings: {result.unmarked}{reset} ({result.marked} marked deliberate; --show-marked lists them)"
+    )
+    print(
+        "Findings are informational - review and curate before fixing; "
+        "some hits (e.g. a column-header button intentionally inheriting "
+        "its parent's small uppercase font) are legitimate. " + MARKER_HINT
+    )
+    return 0
+
+
+def print_check(result: Audit) -> int:
+    if result.clean:
+        rules = sum(1 for f in result.findings if f.marked)
+        print(
+            f"style audit OK: no unmarked findings ({result.marked} deliberate exceptions marked, across {rules} rules)"
+        )
+        return 0
+    for finding in result.findings:
+        if not finding.hits:
+            continue
+        print(f"{finding.rule} [{finding.key}]: {len(finding.hits)} hit(s)")
+        print(f"  {finding.description}")
+        for path, lineno, snippet in finding.hits:
+            print(f"  {rel(path)}:{lineno}: {snippet.strip()}")
+        print()
+    if result.marker_problems:
+        print(f"Broken style-ok markers: {len(result.marker_problems)}")
+        for path, lineno, message in result.marker_problems:
+            print(f"  {rel(path)}:{lineno}: {message}")
+        print()
+    print(MARKER_HINT)
+    print(f"style audit FAILED: {result.unmarked} unmarked finding(s), {len(result.marker_problems)} broken marker(s)")
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="gate mode: exit 1 on any unmarked finding or broken marker (what run-tests.sh runs)",
+    )
+    parser.add_argument("--show-marked", action="store_true", help="also list the hits a marker excuses")
+    parser.add_argument("--src", type=Path, default=SRC_DIR, help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    result = audit(args.src)
+    return print_check(result) if args.check else print_report(result, args.show_marked)
 
 
 if __name__ == "__main__":

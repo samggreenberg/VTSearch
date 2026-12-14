@@ -2,7 +2,7 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
 }
 
 // Shared scroll container for both render modes. `snapPanelWidthToGridColumns`

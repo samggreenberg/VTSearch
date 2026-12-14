@@ -53,7 +53,7 @@
 #      construction on the wrong tree, so whether it is the right tree is asked
 #      first.
 #   2. The cheap gates, CONCURRENTLY, every one to completion. Linters, doc
-#      invariants, snapshot drift: fourteen single-threaded checks that read
+#      invariants, snapshot drift: fifteen single-threaded checks that read
 #      the tree and write nothing, bounded by codespell (~9s warm). Serially
 #      they were 37s; together they are the length of the slowest one, and one
 #      pass reports every stage-2 failure instead of the first.
@@ -743,7 +743,7 @@ fi
 # ---------------------------------------------------------------------------
 # Stage 2: the cheap gates, concurrently, every one to completion.
 #
-# Fourteen single-threaded checks that read the tree and write nothing but
+# Fifteen single-threaded checks that read the tree and write nothing but
 # temp files, so they cannot interfere with each other. Serially they took
 # 37s on a warm box (codespell ~9s, check-docs ~4s, the rest a second or two
 # each, plus a cold page cache on the first run of a session); together they
@@ -799,6 +799,12 @@ _gate_dockerfiles() { python scripts/gates/check-dockerfiles.py ; }
 # browser-free (see scripts/screenshots/README.md); the pixel-diff
 # (check.sh) needs chromium and stays a manual chore.
 _gate_screenshot_wiring() { python scripts/screenshots/wiring-check.py ; }
+# Frontend style audit: the docs/style-guide.md rules the static scan can see
+# (token bypasses, specificity traps, a disabled button that doesn't say why),
+# over frontend/src. A deliberate exception is marked beside its code with
+# `// style-ok(<rule>): <why>`; a marker that excuses nothing fails too, so
+# the exceptions can't outlive their code. See .claude/skills/style-check/.
+_gate_style_audit() { python .claude/scripts/style-check.py --check ; }
 # vtscore package docs: every top-level module / sub-package of vtscore/ is
 # covered by a packages/ doc. (Line-number anchors are check-docs.py's, repo-wide.)
 _gate_vtscore_docs() { python scripts/gates/check-vtscore-docs.py ; }
@@ -827,14 +833,15 @@ _start_lane gate "documentation" _gate_check_docs
 # Skipped on a `slides` run: none of these can see a deck. deptry reads
 # imports, the OpenAPI and doc-inventory snapshots are generated from the
 # app's registries, and the rest scan Dockerfiles / user-docs screenshots /
-# vtscore. The guard above has already established that nothing outside
-# slides/ changed, so there is nothing here for them to find.
+# frontend SCSS / vtscore. The guard above has already established that
+# nothing outside slides/ changed, so there is nothing here for them to find.
 if ! $_is_slides_run; then
     _start_lane gate "deptry" _gate_deptry
     _start_lane gate "OpenAPI snapshot drift" _gate_openapi_drift
     _start_lane gate "generated doc inventories" _gate_doc_inventories
     _start_lane gate "Dockerfiles" _gate_dockerfiles
     _start_lane gate "user-docs screenshot wiring" _gate_screenshot_wiring
+    _start_lane gate "frontend style audit" _gate_style_audit
     _start_lane gate "vtscore package docs" _gate_vtscore_docs
     _start_lane gate "extension docs" _gate_extension_docs
     _start_lane gate "calibration script index" _gate_calibration_index
