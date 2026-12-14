@@ -76,7 +76,8 @@ def test_create_and_import_keeps_the_box(client, tmp_path, fmt, filename):
     )
     assert res.status_code == 201, res.get_json()
 
-    rebuilt = LabelSet.from_dict(client.get("/api/detectors/Moved").get_json()["labelset"])
+    detector_id = res.get_json()["detector"]["id"]
+    rebuilt = LabelSet.from_dict(client.get(f"/api/detectors/registry/{detector_id}").get_json()["labelset"])
     boxes = {el.md5: el.region_box for el in rebuilt.elements}
     assert boxes[medias[1]["md5"]] == tuple(_BOX)
     assert boxes[medias[2]["md5"]] is None

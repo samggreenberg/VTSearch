@@ -38,6 +38,30 @@ describe('DetectorsRegistryApiService', () => {
     req.flush({ ok: true, message: '' });
   });
 
+  it('setExamples should PUT the examples to the detector, by id', () => {
+    const examples = [{ type: 'text', value: 'a dog' }];
+    service.setExamples('d1', examples).subscribe();
+    const req = httpMock.expectOne('/api/detectors/registry/d1/examples');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ examples });
+    req.flush({ ok: true, examples });
+  });
+
+  it('combine should POST the sources by id, the new name and the policy', () => {
+    service.combine(['a', 'b'], 'merged', 'rename').subscribe();
+    const req = httpMock.expectOne('/api/detectors/registry/combine');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ detector_ids: ['a', 'b'], name: 'merged', conflict_policy: 'rename' });
+    req.flush({});
+  });
+
+  it('combine defaults the conflict policy to drop', () => {
+    service.combine(['a', 'b'], 'merged').subscribe();
+    const req = httpMock.expectOne('/api/detectors/registry/combine');
+    expect(req.request.body).toEqual({ detector_ids: ['a', 'b'], name: 'merged', conflict_policy: 'drop' });
+    req.flush({});
+  });
+
   it('setAutofind should PUT to the model registry', () => {
     service.setAutofind('m1', true).subscribe();
     const req = httpMock.expectOne('/api/detectors/registry/m1/autofind');

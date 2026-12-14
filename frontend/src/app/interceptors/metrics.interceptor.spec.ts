@@ -67,7 +67,7 @@ describe('metricsInterceptor', () => {
       attributes: { importer: 'csv_file', into: 'existing_detector' },
     },
     {
-      url: '/api/detectors',
+      url: '/api/detectors/registry',
       body: { name: 'dogs', media_type: 'audio', embedder_type: 'semantic', text_query: 'bark' },
       group: 'detectorCreated',
       attributes: { source: 'new_detector_form', media_type: 'audio', embedder_type: 'semantic' },

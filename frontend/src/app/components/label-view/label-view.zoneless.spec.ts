@@ -2023,10 +2023,10 @@ describe('LabelViewComponent', () => {
 
       component.onResortNewExample({ action: 'new-example', type: 'text', value: 'new query' });
 
-      const put = httpMock.expectOne('/api/detectors/my-det/examples');
+      const put = httpMock.expectOne('/api/detectors/registry/det1/examples');
       expect(put.request.method).toBe('PUT');
       expect(put.request.body).toEqual({ examples: [{ type: 'text', value: 'new query' }] });
-      put.flush({ success: true, name: 'my-det', examples: put.request.body.examples });
+      put.flush({ ok: true, examples: put.request.body.examples });
     });
 
     it('saves a new media example as an unlabeled seed, not a Good', () => {
@@ -2034,9 +2034,9 @@ describe('LabelViewComponent', () => {
 
       component.onResortNewExample({ action: 'new-example', type: 'media', value: 'x.png' });
 
-      const put = httpMock.expectOne('/api/detectors/my-det/examples');
+      const put = httpMock.expectOne('/api/detectors/registry/det1/examples');
       expect(put.request.body).toEqual({ examples: [{ type: 'media', value: 'x.png', labeled: false }] });
-      put.flush({ success: true, name: 'my-det', examples: put.request.body.examples });
+      put.flush({ ok: true, examples: put.request.body.examples });
     });
   });
 
