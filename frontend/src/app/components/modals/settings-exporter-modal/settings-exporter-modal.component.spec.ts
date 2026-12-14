@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 
 import { HttpTestingController } from '@angular/common/http/testing';
 import { SettingsExporterModalComponent } from './settings-exporter-modal.component';
+import { PluginFieldsFormComponent } from '../../plugin-fields-form/plugin-fields-form.component';
 import { configureZoneless } from '../../../testing/zoneless-testbed';
 import { settleResource, settleZoneless } from '../../../testing/settle-resource';
 import { provideHttpTesting } from '../../../testing/test-providers';
@@ -50,12 +52,19 @@ describe('SettingsExporterModalComponent', () => {
 
   /** `flushInit` with a caller-supplied exporter list, then a real click on the
    *  first picker card. The bound event is what schedules change detection under
-   *  zoneless, so the form view actually renders for DOM assertions. */
+   *  zoneless, so the form view actually renders, and seeds (fetching its
+   *  ``dynamic_options`` lists), before the test looks. */
   async function openFirstExporter(exporters: unknown[]): Promise<void> {
     TestBed.tick();
     httpMock.expectOne('/api/settings-exporters').flush(exporters);
     await settleResource();
     (fixture.nativeElement.querySelector('.picker-card') as HTMLButtonElement).click();
+    await settleZoneless(fixture);
+  }
+
+  /** The shared fields form the open exporter renders. */
+  function fieldsForm(): PluginFieldsFormComponent {
+    return fixture.debugElement.query(By.directive(PluginFieldsFormComponent)).componentInstance;
   }
 
   it('should create and render exporter cards', async () => {
@@ -69,20 +78,52 @@ describe('SettingsExporterModalComponent', () => {
   // content), so the buttons scrolled with the body instead of staying pinned.
   it('projects the action buttons into the modal footer', async () => {
     await openFirstExporter(mockExporters);
-    await settleZoneless(fixture);
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.modal-footer .form-actions .btn--primary')?.textContent).toContain('Export');
     expect(el.querySelector('.modal-body .form-actions')).toBeNull();
   });
 
-  it('does not auto-select the first option for a free-text combobox', async () => {
-    await flushInit();
-    const freeTextExporter = {
-      name: 'free_text_exporter',
-      fields: [{ key: 'q', field_type: 'select', options: ['a', 'b'], allow_free_text: true }],
-    } as any;
-    component.selectExporter(freeTextExporter);
-    expect(component.formValues['q']).toBeUndefined();
+  // #5816: Export used to be live with a required field empty.
+  it('keeps Export disabled until every required field has a value, and says why', async () => {
+    await openFirstExporter(mockExporters);
+    const button = fixture.nativeElement.querySelector('.modal-footer .btn--primary') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe('File Path is required');
+
+    fieldsForm().submitRequested.emit();
+    httpMock.expectNone('/api/settings-exporters/export');
+
+    fieldsForm().setValue('filepath', 'data/backup.json');
+    await settleZoneless(fixture);
+    expect(button.disabled).toBe(false);
+    expect(button.title).toBe('Export settings to JSON File');
+
+    fieldsForm().submitRequested.emit();
+    const req = httpMock.expectOne('/api/settings-exporters/export');
+    expect(req.request.body.field_values).toEqual({ filepath: 'data/backup.json' });
+    req.flush({ message: 'ok' });
+    component.close();
+  });
+
+  // An exporter's path names a file to write, which Browse (it picks only
+  // files that exist) cannot name.
+  it('gives a server path a plain box, not Browse', async () => {
+    await openFirstExporter([
+      { name: 'srv', fields: [{ key: 'filepath', field_type: 'server_path', default: 'data/settings_backup.json' }] },
+    ]);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('vt-file-browser')).toBeNull();
+    expect((el.querySelector('#sef-filepath') as HTMLInputElement).value).toBe('data/settings_backup.json');
+  });
+
+  it('exports at once when there is nothing to ask, hidden fields still sent', async () => {
+    await openFirstExporter([
+      { name: 'download', fields: [{ key: 'format', field_type: 'text', default: 'json', hidden: true }] },
+    ]);
+    const req = httpMock.expectOne('/api/settings-exporters/export');
+    expect(req.request.body).toEqual({ exporter_name: 'download', field_values: { format: 'json' } });
+    req.flush({ message: 'done' });
+    component.close();
   });
 
   // Zoneless staleness canary: the success message lands in an HTTP subscribe (an
@@ -90,9 +131,8 @@ describe('SettingsExporterModalComponent', () => {
   // read in the template. Drive a successful export and assert it renders with no
   // manual `detectChanges`.
   it('repaints the success message after a successful export (zoneless canary)', async () => {
-    await flushInit();
-    component.selectExporter(mockExporters[0] as any);
-    await settleZoneless(fixture);
+    await openFirstExporter(mockExporters);
+    fieldsForm().setValue('filepath', 'data/backup.json');
 
     component.submit();
     httpMock
@@ -109,9 +149,8 @@ describe('SettingsExporterModalComponent', () => {
   });
 
   it('repaints the error text after a failed export (zoneless canary)', async () => {
-    await flushInit();
-    component.selectExporter(mockExporters[0] as any);
-    await settleZoneless(fixture);
+    await openFirstExporter(mockExporters);
+    fieldsForm().setValue('filepath', 'data/backup.json');
 
     component.submit();
     httpMock.expectOne('/api/settings-exporters/export').flush(
@@ -139,7 +178,7 @@ describe('SettingsExporterModalComponent', () => {
       .flush({ options: [{ value: 'b1', label: 'Bucket One' }] });
     await settleZoneless(fixture);
 
-    expect(component.formValues['bucket']).toBe('b1');
+    expect(component.fieldsState().values['bucket']).toBe('b1');
     const options = fixture.nativeElement.querySelectorAll('select option');
     expect([...options].map((o: any) => o.textContent.trim())).toContain('Bucket One');
   });
