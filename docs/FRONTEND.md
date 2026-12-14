@@ -212,7 +212,7 @@ when the dialog is opened from Label, and the request would be lost (#5498).
 The training loop. A three-panel layout (`vt-left-panel`, `vt-center-panel`,
 `vt-right-panel`) with draggable dividers (the shared
 `directives/panel-resize.directive.ts`). The three panels are shared with the
-Tune view:
+Tune view, and so is what sizes the side ones, `PanelLayoutService`:
 
 - **Left** — media list (virtual scroller), sort bar, the Threshold
   (`vt-balance`), stripe overview, select mode, and the **Autopilot panel**
@@ -231,7 +231,11 @@ name (see the note on `SortStateService` in `PairScopeService.seedBeta`).
   balance's write path, and the typed query's hold (#4736).
 - `SpotCheckRunnerService` — Autopilot's Spot Check step, run inside the
   ordinary vote flow (#5136).
-- `LabelViewPanelStateService` — per-media-type panel preferences.
+- `LabelViewPanelStateService` — the media type, and the focus modes kept
+  per media type.
+- `PanelLayoutService` — the side panels' widths, shared with Tune (#5795):
+  the divider drag, the pop tight to the grid's columns on release, on load
+  and after an icon-size change, and the widths saved per media type.
 
 The component keeps one-line forwarders for the handlers its template binds,
 so what is left in `label-view.component.ts` is panel chrome, Autopilot's
@@ -318,7 +322,8 @@ pick is drawn from a band, and the list would show its rank (#4267).
 
 **Component-provided services:** `PairScopeService` and
 `LineTestSessionService` (the last `/api/line-test` response plus the round as
-dealt), so the test lives exactly as long as the pair.
+dealt), so the test lives exactly as long as the pair, and
+`PanelLayoutService`, the side panels' widths, as in the Label view.
 
 **Ordering rules:**
 
@@ -646,6 +651,7 @@ The ones worth knowing before changing anything:
 | `AutoFindService` | The end of a background AutoFind: opens the results of a Find this tab started (the Dashboard's big **Find** button, one run per ticked dataset) unless the dialog already shows another, toasts any other run of the user's (an import's, a dataset's ⋯ **Run AutoFind**, or a Find that landed while the dialog was open) with a **View Results** action, and holds the run the app-root Find Results dialog shows. AutoFind is the unattended path and never opens the dialog on its own (#4615) |
 | `MediaMetadataCacheService` | Lazy batched fetch of full metadata for whatever is in the viewport |
 | `PairScopeService` | **Component-provided** (`find-view`, `label-view`): the active pair's lifetime, the `scoped()` teardown operator, and the pair-change reset in its one correct order |
+| `PanelLayoutService` | **Component-provided** (`find-view`, `label-view`): the side panels' widths. Drives both views' `vtPanelResize` dividers, pops a panel tight to its grid's columns (on release, on load, after an icon-size change, and once a grid that was missing mounts), and restores and saves the widths per media type, so the two views share them |
 | `SortRunnerService` | **Component-provided** (`label-view`): runs the sorts — text, learned (with its job poll), detector, example — and advances the selection they end on. Lives beside the view rather than on the root-singleton `SortStateService` because every call in it is torn down by `pairScope.scoped()` |
 | `MetricsService` | Usage events (#5475): `logEvent()`, the `data-metric` click listener, and the `METRICS_PROVIDER` token that decides where events go ([Usage metrics](#usage-metrics)) |
 | `KeyboardService`, `ThemeService`, `AchievementsService`, `AuthService` | App-wide concerns wired in `AppComponent` |
@@ -734,9 +740,9 @@ this codebase, and it is silent.
   that replaced the dict would wipe every other media type's preference. It takes a plain key, or a *signal* of a key where
   the key itself varies (`vt-view-controls` picks `focus_mode_left` /
   `_right` / `_popup` from its `side` input). `LabelViewPanelStateService` is
-  the reference use; `find-view`, `browse-view`, `browse-bin-popup`,
-  `browse-selection-panel`, `right-panel` and `view-controls` are the other
-  consumers.
+  the reference use; `PanelLayoutService`, `find-view`, `browse-view`,
+  `browse-bin-popup`, `browse-selection-panel`, `right-panel` and
+  `view-controls` are the other consumers.
 
   Two notes on where the seams are. **The Settings modal is deliberately not a
   consumer**: it edits a *draft* settings signal across *every* media type via
@@ -1489,7 +1495,8 @@ next to the Browse canvas from swallowing keyboard focus on mousedown.
 Services are root-provided by default; provide one on a component only when
 per-instance state or a component-bound lifetime is the point.  The complete
 list today: `LabelViewPanelStateService`, `SortRunnerService` and
-`SpotCheckRunnerService` (`label-view`), `PairScopeService` (`label-view`, `find-view`),
+`SpotCheckRunnerService` (`label-view`), `PairScopeService` and
+`PanelLayoutService` (`label-view`, `find-view`),
 `LineTestSessionService` (`find-view`), `BrowseViewportService` /
 `BrowseSelectionService` (`browse-view`), `PeopleViewStateService`
 (`people-view`), and `SiblingLoadService` (`photo-grid`,
