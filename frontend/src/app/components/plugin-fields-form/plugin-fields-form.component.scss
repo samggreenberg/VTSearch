@@ -1,0 +1,6 @@
+// No box of its own: each field's `.form-group` is laid out by the host's
+// container, so a host keeps the spacing its form had before it shared this
+// component.
+:host {
+  display: contents;
+}

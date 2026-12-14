@@ -23,7 +23,6 @@ import { FormsModule } from '@angular/forms';
 import { ModalComponent } from '../../modal/modal.component';
 import { ToastyHintComponent } from '../../toasty-hint/toasty-hint.component';
 import { IconComponent } from '../../icon/icon.component';
-import { FieldHintIconComponent } from '../../field-hint-icon/field-hint-icon.component';
 import { DetectorsRegistryApiService } from '../../../services/detectors-registry-api.service';
 import { DatasetsCrudApiService } from '../../../services/datasets-crud-api.service';
 import { DatasetsListingsApiService } from '../../../services/datasets-listings-api.service';
@@ -71,13 +70,16 @@ import {
 } from '../../../services/seed-importers-api.service';
 import { ColMeta, ManagedColumns } from '../../../utils/managed-columns';
 import { apiErrorMessage } from '../../../utils/api-error';
-import { DynamicFieldOptions } from '../../../utils/dynamic-field-options';
+import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
 import { visibleFields } from '../../../utils/plugin-fields';
 import { sortRowsByColumn } from '../../../utils/sort-rows';
 import { revealInScrollParent } from '../../../utils/reveal-in-scroll-parent';
 import { demoSortValue } from '../dataset-importer-modal/pickers/shared/demo-sort';
-import { PluginCheckboxComponent } from '../../plugin-checkbox/plugin-checkbox.component';
-import { PluginComboboxComponent } from '../../plugin-combobox/plugin-combobox.component';
+import {
+  EMPTY_PLUGIN_FIELDS_STATE,
+  PluginFieldsFormComponent,
+  PluginFieldsState,
+} from '../../plugin-fields-form/plugin-fields-form.component';
 import {
   fieldsComplete,
   LabelsetSourceFieldsComponent,
@@ -136,7 +138,7 @@ interface MediaExampleItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-new-detector-modal',
   standalone: true,
-  imports: [NgTemplateOutlet, FormsModule, ModalComponent, ToastyHintComponent, IconComponent, MediaCropModalComponent, DropZoneComponent, SourcePickerComponent, PluginImportFormComponent, FieldHintIconComponent, ProgressBarComponent, PluginCheckboxComponent, PluginComboboxComponent, BalanceComponent, LabelsetSourceFieldsComponent, DatasetExamplePickerComponent],
+  imports: [NgTemplateOutlet, FormsModule, ModalComponent, ToastyHintComponent, IconComponent, MediaCropModalComponent, DropZoneComponent, SourcePickerComponent, PluginImportFormComponent, PluginFieldsFormComponent, ProgressBarComponent, BalanceComponent, LabelsetSourceFieldsComponent, DatasetExamplePickerComponent],
   templateUrl: './new-detector-modal.component.html',
   styleUrl: './new-detector-modal.component.scss',
 })
@@ -378,19 +380,15 @@ export class NewDetectorModalComponent implements OnInit {
   readonly labelImporters = signal<LabelImporterEntry[]>([]);
   readonly labelImportersLoading = signal(false);
   selectedLabelImporter: LabelImporterEntry | null = null;
-  labelImporterValues: Record<string, string> = {};
-  labelImporterFile: File | null = null;
-  labelImporterFileFieldKey: string | null = null;
-  /** Option lists for the Trained tab's label-importer form, mirroring
-   *  label-importer-modal so plugins with dynamic_options / depends_on /
-   *  allow_free_text render with full parity here too. */
-  readonly labelImporterFieldOptions = new DynamicFieldOptions(
-    (key, values) => this.labelImportersApi.getFieldOptions(this.selectedLabelImporter!.name, key, values),
-    // An auto-selected option is a form change like any other, and the case
-    // the importer's own naming exists for: only it can turn an opaque option
-    // value back into a readable name.
-    () => this.requestTrainedSuggestedName(),
-  );
+  /** The selected label importer's declared fields, set once per selection so
+   *  the shared form re-seeds only when the importer changes. */
+  selectedLabelImporterFields: ImporterField[] = [];
+  /** What the Trained form's fields hold, as the shared form last reported
+   *  it: the same `vt-plugin-fields-form` the Import Labels modal renders. */
+  readonly labelImporterState = signal<PluginFieldsState>(EMPTY_PLUGIN_FIELDS_STATE);
+  /** Fetches one of the selected label importer's ``dynamic_options`` lists. */
+  readonly fetchLabelImporterOptions: FieldOptionsFetcher = (key, values) =>
+    this.labelImportersApi.getFieldOptions(this.selectedLabelImporter!.name, key, values);
   /** The name the selected label importer gives a detector made from the
    *  current form values (its ``default_detector_name``, #5342), or '' until
    *  one arrives, or when the request failed. */
@@ -635,7 +633,8 @@ export class NewDetectorModalComponent implements OnInit {
       // Until the importer's suggestion arrives, or when it failed: what the
       // stock importers would suggest, the imported file's name else theirs.
       const imp = this.selectedLabelImporter;
-      if (!base && this.labelImporterFile) base = this.sanitizeName(this.nameFromFilename(this.labelImporterFile.name));
+      const file = this.labelImporterState().file;
+      if (!base && file) base = this.sanitizeName(this.nameFromFilename(file.name));
       else if (!base && imp) base = `${imp.display_name || imp.name} detector`;
     } else {
       base = this.nameFromExample();
@@ -695,6 +694,12 @@ export class NewDetectorModalComponent implements OnInit {
     if (this.tab === 'blank' ? this.canSubmitBlank : this.canSubmitTrained) {
       this.submit();
     }
+  }
+
+  /** Enter in a Trained-form field means "Create & Import", as Enter in the
+   *  name box does (#4227), and only while that button would be enabled. */
+  onTrainedFieldEnter(): void {
+    if (this.canSubmitTrained) this.submit();
   }
 
   toggleMediaTypeDropdown(): void {
@@ -878,6 +883,7 @@ export class NewDetectorModalComponent implements OnInit {
    *  enabled, the step still owed while disabled (#5533). */
   get trainedSubmitTitle(): string {
     if (!this.selectedLabelImporter || this.trainedView !== 'form') return 'Choose where to import labels from';
+    if (this.labelImporterState().blocker) return this.labelImporterState().blocker;
     if (!this.autoExportReady()) return AUTO_EXPORT_HINT;
     return 'Create the detector and import labels from the selected source';
   }
@@ -886,6 +892,8 @@ export class NewDetectorModalComponent implements OnInit {
     return (
       !!this.selectedLabelImporter &&
       this.trainedView === 'form' &&
+      // A required field left empty used to fail only on the server (#5793).
+      !this.labelImporterState().blocker &&
       this.autoExportReady() &&
       !this.submitting()
     );
@@ -1419,67 +1427,36 @@ export class NewDetectorModalComponent implements OnInit {
     this.ensureLabelImportersLoaded();
   }
 
-  /** Typed view of the selected label importer's plugin fields for the
-   *  template (the generated LabelImporterEntry types `fields` as an open
-   *  dict because plugin field schemas aren't part of the OpenAPI client),
-   *  less any whose ``visible_when`` fails on `labelImporterValues`. */
-  get selectedLabelImporterFields(): ImporterField[] {
-    return visibleFields(this.allLabelImporterFields, this.labelImporterValues);
-  }
-
-  /** Every field the selected label importer declares, rendered or not. */
-  private get allLabelImporterFields(): ImporterField[] {
-    return (this.selectedLabelImporter?.fields ?? []) as ImporterField[];
-  }
-
   selectLabelImporter(importer: LabelImporterEntry): void {
     this.selectedLabelImporter = importer;
-    this.labelImporterValues = {};
-    this.labelImporterFile = null;
-    this.labelImporterFileFieldKey = null;
+    // The generated LabelImporterEntry types `fields` as an open dict, since
+    // plugin field schemas aren't part of the OpenAPI client.
+    this.selectedLabelImporterFields = (importer.fields ?? []) as ImporterField[];
+    this.labelImporterState.set(EMPTY_PLUGIN_FIELDS_STATE);
     this.error.set('');
-    this.labelImporterFieldOptions.reset();
-    const fields = (importer.fields ?? []) as ImporterField[];
-    for (const field of fields) {
-      if (field.default) {
-        this.labelImporterValues[field.key] = field.default;
-      } else if (
-        field.field_type === 'select' &&
-        !field.dynamic_options &&
-        !field.allow_free_text &&
-        (field.options?.length ?? 0) > 0
-      ) {
-        this.labelImporterValues[field.key] = field.options![0];
-      }
-    }
-    this.labelImporterFieldOptions.refreshAll(fields, this.labelImporterValues);
     this.trainedView = 'form';
-    // Defaults may already describe a detector (a preselected select); the
-    // rest just get the importer's own fallback name back.
+    // The form reports its seeded defaults as soon as it renders, and each
+    // report asks the importer for a name; until one arrives the importer's
+    // own fallback name stands.
     this.trainedSuggestedName.set('');
     this.refreshAutoName();
-    this.requestTrainedSuggestedName();
   }
 
-  /** Called whenever a Trained-form field's value changes: refreshes the
-   *  dynamic options that depend on it and re-asks the importer for a name. */
-  onLabelImporterFieldChanged(changedKey: string): void {
-    if (!this.selectedLabelImporter?.fields) return;
-    // Every field, so one a condition hides now doesn't reappear with a
-    // list fetched for the old value.
-    this.labelImporterFieldOptions.refreshDependentsOf(
-      changedKey,
-      this.allLabelImporterFields,
-      this.labelImporterValues,
-    );
+  /** The Trained form reported a change: a field edited, a file chosen, or a
+   *  dynamic list auto-selecting a value. Each is a reason to re-ask the
+   *  importer for a name, an auto-selected option above all: only the
+   *  importer can turn an opaque option value back into a readable name. */
+  onLabelImporterStateChange(state: PluginFieldsState): void {
+    this.labelImporterState.set(state);
     this.requestTrainedSuggestedName();
   }
 
   backToImporterPicker(): void {
     this.trainedView = 'picker';
     this.selectedLabelImporter = null;
+    this.selectedLabelImporterFields = [];
+    this.labelImporterState.set(EMPTY_PLUGIN_FIELDS_STATE);
     this.error.set('');
-    this.labelImporterFieldOptions.reset();
     this.trainedSuggestedName.set('');
     this.refreshAutoName();
   }
@@ -1495,25 +1472,16 @@ export class NewDetectorModalComponent implements OnInit {
 
   /** The form snapshot sent to ``suggested-name``: the selected importer's
    *  declared field values, skipping blanks. A file field carries the chosen
-   *  file's name, set by {@link onLabelImporterFileSelected}. */
+   *  file's name, as the shared form records it. */
   private trainedSuggestedNameValues(): Record<string, unknown> {
+    const current = this.labelImporterState().values;
     const values: Record<string, unknown> = {};
-    for (const field of (this.selectedLabelImporter?.fields ?? []) as ImporterField[]) {
-      const raw = this.labelImporterValues[field.key];
+    for (const field of this.selectedLabelImporterFields) {
+      const raw = current[field.key];
       if (raw === undefined || raw === null || raw === '') continue;
       values[field.key] = raw;
     }
     return values;
-  }
-
-  onLabelImporterFileSelected(event: Event, fieldName: string): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.labelImporterFile = input.files[0];
-      this.labelImporterFileFieldKey = fieldName;
-      this.labelImporterValues[fieldName] = input.files[0].name;
-      this.onLabelImporterFieldChanged(fieldName);
-    }
   }
 
   submitTrained(): void {
@@ -1521,6 +1489,12 @@ export class NewDetectorModalComponent implements OnInit {
 
     if (!this.selectedLabelImporter) {
       this.error.set('A label importer is required');
+      return;
+    }
+    const { values, file, fileFieldKey, blocker } = this.labelImporterState();
+    // Enter in the name box reaches here past the disabled button.
+    if (blocker) {
+      this.error.set(blocker);
       return;
     }
 
@@ -1531,15 +1505,15 @@ export class NewDetectorModalComponent implements OnInit {
       name: this.effectiveName,
       embedder_type: this.submittedEmbedderType(),
       beta: this.beta(),
-      ...this.labelImporterValues,
+      ...values,
     };
 
     this.detectorsRegistryApi
       .registerDetectorFromLabelset(
         this.selectedLabelImporter.name,
         params,
-        this.labelImporterFile ?? undefined,
-        this.labelImporterFileFieldKey ?? undefined,
+        file ?? undefined,
+        fileFieldKey ?? undefined,
       )
       .subscribe({
         next: (resp: any) => {
