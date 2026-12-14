@@ -37,10 +37,8 @@ def no_origin_path(monkeypatch):
     """Fail any read that reaches an element's origin file."""
     from vtscore.detectors import resolver
 
-    @contextmanager
     def _refuse(*_args, **_kwargs):
         raise AssertionError("the origin path ran: the label should have been borrowed")
-        yield  # pragma: no cover - unreachable, keeps this a generator
 
     monkeypatch.setattr(resolver, "resolve_file_context", _refuse)
 
@@ -105,7 +103,8 @@ def _populate(det_ctx, labelset, snap):
 
 
 class TestTrainingVector:
-    def test_a_label_only_in_another_loaded_dataset_borrows_its_vector(self, no_origin_path):
+    @pytest.mark.usefixtures("no_origin_path")
+    def test_a_label_only_in_another_loaded_dataset_borrows_its_vector(self):
         scored = {1: _semantic_media(1, "a" * 32, seed=1)}
         other = _load("trained-on", _semantic_media(7, "b" * 32, seed=2))
         elem = _element("b" * 32)
@@ -131,7 +130,8 @@ class TestTrainingVector:
         assert calls == ["b" * 32]
         np.testing.assert_array_equal(det_ctx.label_embeddings[stable_element_id(elem)], sentinel)
 
-    def test_the_vector_under_the_keying_name_is_borrowed_from_a_multi_embedder_media(self, no_origin_path):
+    @pytest.mark.usefixtures("no_origin_path")
+    def test_the_vector_under_the_keying_name_is_borrowed_from_a_multi_embedder_media(self):
         scored = {1: _semantic_media(1, "a" * 32, seed=1)}
         lender = _patch_media(7, "b" * 32, seed=2)
         lender["embeddings"]["siglip"] = _rng(3).standard_normal(SEM_DIM).astype(np.float32)
@@ -162,7 +162,8 @@ class TestTrainingVector:
 
 
 class TestPatchDetector:
-    def test_a_boxed_label_borrows_its_patch_and_its_score_rows(self, no_origin_path):
+    @pytest.mark.usefixtures("no_origin_path")
+    def test_a_boxed_label_borrows_its_patch_and_its_score_rows(self):
         scored = {1: _patch_media(1, "a" * 32, seed=1)}
         other = _load("trained-on", _patch_media(7, "b" * 32, seed=2))
         good = _element("b" * 32, "good", region_box=BOX)
@@ -183,7 +184,8 @@ class TestPatchDetector:
             np.stack(borrowed.label_score_regions[eid]), np.stack(in_dataset.label_score_regions[eid])
         )
 
-    def test_a_bad_label_borrows_its_flood(self, no_origin_path):
+    @pytest.mark.usefixtures("no_origin_path")
+    def test_a_bad_label_borrows_its_flood(self):
         scored = {1: _patch_media(1, "a" * 32, seed=1)}
         other = _load("trained-on", _patch_media(7, "b" * 32, seed=2))
         bad = _element("b" * 32, "bad")
@@ -213,7 +215,8 @@ class TestPatchDetector:
         np.testing.assert_array_equal(det_ctx.label_embeddings[eid], sentinel)
         assert eid not in det_ctx.label_score_regions
 
-    def test_a_boxless_label_still_borrows_the_vector_named_for_its_embedder(self, no_origin_path):
+    @pytest.mark.usefixtures("no_origin_path")
+    def test_a_boxless_label_still_borrows_the_vector_named_for_its_embedder(self):
         lender = _patch_media(7, "b" * 32, embedder="dinov2_patch", seed=2)
         lender["embeddings"]["dinov3_patch"] = _rng(3).standard_normal(PATCH_DIM).astype(np.float32)
         _load("dinov2-dataset", lender)
@@ -243,7 +246,8 @@ def _structural_media(cid: int, md5: str, *, embedder: str = "sift_vlad", seed: 
 
 
 class TestStructuralDetector:
-    def test_local_features_are_borrowed_from_a_dataset_bound_to_the_same_structural_embedder(self, no_origin_path):
+    @pytest.mark.usefixtures("no_origin_path")
+    def test_local_features_are_borrowed_from_a_dataset_bound_to_the_same_structural_embedder(self):
         scored = {1: _structural_media(1, "a" * 32, seed=1)}
         other = _load("trained-on", _structural_media(7, "b" * 32, seed=2))
         elem = _element("b" * 32)
@@ -279,7 +283,8 @@ class TestStructuralDetector:
 
 
 class TestLoadedDatasetOrder:
-    def test_the_detectors_trained_on_dataset_is_tried_first(self, no_origin_path):
+    @pytest.mark.usefixtures("no_origin_path")
+    def test_the_detectors_trained_on_dataset_is_tried_first(self):
         from vtscore.detectors.registry import record_detector_training, register_detector
 
         entry = register_detector(name="borrow-det", media_type="image")
