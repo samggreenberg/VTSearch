@@ -194,7 +194,7 @@ export class PluginFieldsFormComponent {
 
   /** A field's value was committed (picked, ticked, chosen, or typed and
    *  left): re-fetch the option list of every field that ``depends_on`` it,
-   *  blanking each dependant's stale value first. Every declared field is
+   *  blanking each dependent's stale value first. Every declared field is
    *  considered, so one a condition hides now cannot come back later with a
    *  list fetched for the old value. */
   onFieldChanged(key: string): void {

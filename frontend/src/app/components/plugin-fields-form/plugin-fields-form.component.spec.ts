@@ -160,7 +160,7 @@ describe('PluginFieldsFormComponent', () => {
     expect(req.values['doc']).toBe('doc-1');
   });
 
-  it('re-fetches a dependant when a plain text field it depends on is committed', async () => {
+  it('re-fetches a dependent when a plain text field it depends on is committed', async () => {
     setFields([
       { key: 'folder', field_type: 'text' },
       { key: 'file', field_type: 'select', dynamic_options: true, depends_on: ['folder'] },
