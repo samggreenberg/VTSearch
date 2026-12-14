@@ -4,11 +4,11 @@ import { catchError, takeUntil, tap } from 'rxjs/operators';
 import type { DetectorLabelView } from '../generated/api-client/models/detector-label-view';
 import type { DetectorLabelsDetailResponse } from '../generated/api-client/models/detector-labels-detail-response';
 import { adaptivePoll } from './adaptive-poll';
-import { DetectorsCrudApiService } from './detectors-crud-api.service';
+import { DetectorsLabelsApiService } from './detectors-labels-api.service';
 
 @Injectable({ providedIn: 'root' })
 export class LabelsetStateService implements OnDestroy {
-  private api = inject(DetectorsCrudApiService);
+  private api = inject(DetectorsLabelsApiService);
 
   private readonly goodSubject = new BehaviorSubject<DetectorLabelView[]>([]);
   private readonly badSubject = new BehaviorSubject<DetectorLabelView[]>([]);

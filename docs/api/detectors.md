@@ -22,102 +22,12 @@ rather than the name itself (`Dog Barks` → `dog_barks.json`; see
 from the labelset and lives only in `DetectorContext` once the user
 loads the detector into memory.
 
-### List detectors
-
-```
-GET /api/detectors
-```
-
-→ `{"detectors": [...]}`: a summary of every detector file (`name`,
-`text_query`, `media_example`, `media_type`, `examples`, `num_labels`,
-`created_at`, `embedder_type`), whether or not it has a registry entry.
-
-### Create detector
-
-```
-POST /api/detectors
-```
-
-**Body:** `{"name": "Dog Barks", "text_query": "dog barking sounds", "media_type": "audio"}`
-
-Or with examples: `{"name": "Dog Barks", "media_type": "audio", "examples": [{"type": "text", "value": "dog barking"}]}`
-
-`name` and `media_type` are required (`media_type: "any"` is rejected with
-400), plus at least one of `text_query`, `media_example`, or `examples`.
-Optional `embedder_type` pins which kind of embedder the detector learns in.
-
-→ `{"success": true, "name": "...", "text_query": "...", "media_type": "audio", "examples": [...], "num_labels": 0}` (201)
-
-`num_labels` counts the **media** examples, which are written into the new
-detector's labelset as `good` labels (see *Register detector* below); a
-text-only detector reports 0.
-
-409 if name already exists.
-
-This writes the detector file only; `POST /api/detectors/registry` (below) is
-what the GUI uses, and also creates the registry entry.
-
-### Get detector
-
-```
-GET /api/detectors/{name}
-```
-
-→ Full detector object including `labelset`. 404 if not found.
-
-### Delete detector
-
-```
-DELETE /api/detectors/{name}
-```
-
-Deletes the detector file only; a registry entry for it is left in place
-([`DELETE /api/detectors/registry/{detector_id}`](#delete-registered-detector)
-removes both).
-
-→ `{"success": true, "name": "..."}`. 404 if not found.
-
-### Rename detector
-
-```
-PUT /api/detectors/{name}/rename
-```
-
-**Body:** `{"new_name": "Cat Meows"}`
-
-→ `{"success": true, "old_name": "...", "new_name": "Cat Meows"}`
-
-Also renames the detector's registry entry (and its loaded context) and its
-place on the AutoFind list. 400 for a blank `new_name`; 404 if not found; 409
-if the new name already exists. When the detector syncs to a
-[labelset source](settings.md#labelset-sources-sync) whose server file path
-is templated on `{detector_name}`, the rename moves that file to the new
-name's path before the detector's next push can write there (never over an
-existing file).
-
-### Set examples
-
-```
-PUT /api/detectors/{name}/examples
-```
-
-**Body:** `{"examples": [{"type": "text", "value": "dog barking"}]}`
-
-→ `{"success": true, "name": "...", "examples": [...]}`
-
-Replaces the `examples` list (on the detector JSON and the registry entry) and
-**adds** a `good` label for each media example not already in the labelset.
-The labelset edit is additive only: no existing label is dropped, and an
-exemplar the user has since voted Bad keeps that label. An unlabeled seed
-(`"labeled": false`) adds none.
-
-`text_query` and `media_example` follow the new list, on both records: each is
-the value of its first text / media example, or `""` when there is none. So
-replacing a typed query with a media example drops the query. Under the label
-quota a typed-query detector gives its query's own set, so this is the query
-Tune, AutoFind and Find use. The Train view's re-sort prompt saves its new
-example here, as a text example or as an unlabeled media seed. The Manual sort
-bar saves nothing: it is a browse.
+Creating, reading, renaming, combining and deleting a detector all go
+through the [Detector Registry](#detector-registry) routes below, keyed by the
+detector's registry `id`: they check the caller's access and keep the registry
+entry and the labelset file in step. The labelset file is the registry's own
+persistence, never addressed by name for any of those. The label routes that
+follow (save, import, detail, preview, vote) still take the detector's name.
 
 ### Save labels
 
@@ -169,31 +79,6 @@ context is loaded); `trained` is `true` when a fresh head was retrained.
 
 404 if detector or importer not found. 422 when a field fails validation;
 400 when the importer rejects its input.
-
-### Combine detectors
-
-```
-POST /api/detectors/combine
-```
-
-**Body:** `{"names": ["A", "B"], "new_name": "A+B", "conflict_policy": "drop"}`
-
-Merges the labelsets of two or more detectors into a new detector. All
-sources must share a `media_type`. `conflict_policy="drop"` (the only
-supported policy) removes any element that appears with disagreeing
-labels across sources. The new detector keeps the sources' balance
-(`beta`, #4665) when they all keep the same one; otherwise it keeps none and
-takes the user's balance when it is loaded.
-
-The new detector also gets a registry entry, so it shows on the Dashboard; it
-keeps the sources' embedder type only when they all agree, and no source's
-labelset-source binding.
-
-→ `{"success": true, "name": "A+B", "media_type": "audio", "num_labels": 73, "combined_from": ["A", "B"], "source_label_counts": [50, 30], "examples": [...]}` (201)
-
-400 if the sources' media types differ (or are not specific); 404 if a source
-is missing; 409 if `new_name` is taken; 422 for fewer than two `names`, or a
-merge that drops every element.
 
 ### Labels detail
 
@@ -331,6 +216,22 @@ labelset and lives only in RAM. `autofind` mirrors whether the
 detector's name appears in the caller's `autofind_detectors` setting (toggle
 it with the route below).
 
+### Get a detector
+
+```
+GET /api/detectors/registry/{detector_id}
+```
+
+→ The detector as its labelset file holds it, with its registry `id`: `name`,
+`text_query`, `media_example`, `media_type`, `examples`, `created_at`,
+`embedder_type` (the effective type, legacy detectors migrated), the full
+`labelset`, and `combined_from` for a [combined](#combine-detectors) detector.
+The listing above is the registry's summary; this is the detector itself, for
+a client that exports or inspects its labels.
+
+403 if the caller cannot access the detector; 404 if it does not exist, or its
+labelset file is missing.
+
 ### Register detector
 
 ```
@@ -401,9 +302,12 @@ non-number is a 400 (422 when the JSON body's type is wrong).
 → `{"ok": true, "detector": {...}}` (201) — `detector` is the new registry entry.
 
 409 if the name is already taken — by another registry entry, or by a
-detector file created through `POST /api/detectors`. Names are compared by the
-labelset *slug* (lowercased, punctuation collapsed), so "My Cat" and "my cat"
-collide.
+labelset file with no entry (an orphan an older build's `POST /api/detectors`
+left behind). Names are compared by the labelset *slug* (lowercased,
+punctuation collapsed), so "My Cat" and "my cat" collide. Every create route —
+this one, [from a label importer](#register-detector-from-a-label-importer) and
+[combine](#combine-detectors) — writes the labelset file and the registry entry
+together, owned by the caller.
 
 ### Register detector from a label importer
 
@@ -456,6 +360,64 @@ media, so a load that starts mid-ingest silently drops the labels whose media
 haven't landed yet. The task's terminal frame carries
 `"ingest_result": {"ingested": 12}`; cancel it with
 `POST /api/detectors/cancel/{task_id}`.
+
+### Combine detectors
+
+```
+POST /api/detectors/registry/combine
+```
+
+**Body:** `{"detector_ids": ["abc123", "def456"], "name": "A+B", "conflict_policy": "drop"}`
+
+Merges the labelsets of two or more detectors into a new detector, which the
+caller owns. The caller must be able to access every source; a received
+(read-only) detector may be one, as combine only ever creates. All sources
+must share a `media_type`. `conflict_policy="drop"` (the only supported
+policy) removes any element that appears with disagreeing labels across
+sources. The new detector keeps the sources' balance (`beta`, #4665) when they
+all keep the same one; otherwise it keeps none and takes the user's balance
+when it is loaded. It keeps the sources' embedder type only when they all
+agree, and no source's labelset-source binding; its file records the sources'
+names as `combined_from`.
+
+→ `{"ok": true, "detector": {...}, "source_label_counts": [50, 30]}` (201) —
+`detector` is the new registry entry; `source_label_counts` follows
+`detector_ids`.
+
+400 for a blank `name`, an unsupported policy, or sources whose media types
+differ (or are not specific); 403 if the caller cannot access a source; 404 if
+a source, or its labelset file, is missing; 409 if `name` is taken (compared by
+slug, as on [register](#register-detector)); 422 for fewer than two
+`detector_ids`, or a merge that drops every element.
+
+### Set examples
+
+```
+PUT /api/detectors/registry/{detector_id}/examples
+```
+
+**Body:** `{"examples": [{"type": "text", "value": "dog barking"}]}`
+
+→ `{"ok": true, "examples": [...]}`
+
+Replaces the `examples` list (on the detector JSON and the registry entry) and
+**adds** a `good` label for each media example not already in the labelset.
+The labelset edit is additive only: no existing label is dropped, and an
+exemplar the user has since voted Bad keeps that label. An unlabeled seed
+(`"labeled": false`) adds none.
+
+`text_query` and `media_example` follow the new list, on both records: each is
+the value of its first text / media example, or `""` when there is none. So
+replacing a typed query with a media example drops the query. Under the label
+quota a typed-query detector gives its query's own set, so this is the query
+Tune, AutoFind and Find use. The Train view's re-sort prompt saves its new
+example here, as a text example or as an unlabeled media seed. The Manual sort
+bar saves nothing: it is a browse.
+
+Training a detector takes access to it, not ownership, so a reader may set its
+examples as they may vote. 403 if the caller cannot access the detector; 404 if
+it does not exist, or its labelset file is missing; 409 (`detector_read_only`)
+for a received detector.
 
 ### Toggle AutoFind flag
 
@@ -547,11 +509,15 @@ PUT /api/detectors/registry/{detector_id}/rename
 
 → `{"ok": true, "name": "New Name"}`
 
-A templated labelset-source file follows the rename, as on
-[`PUT /api/detectors/{name}/rename`](#rename-detector), as does the
-detector's place on the AutoFind list. 400 for a blank name; 403 if the caller
-isn't the creator; 404 if it does not exist. 409 if the new name is already
-taken. Names are compared by the labelset
+Renames the registry entry, the labelset file (a write still queued for the
+old file is carried to the new one, never left to land on the old path), the
+loaded context, and the detector's place on the AutoFind list. When the
+detector syncs to a [labelset source](settings.md#labelset-sources-sync) whose
+server file path is templated on `{detector_name}`, the rename moves that file
+to the new name's path before the detector's next push can write there (never
+over an existing file). 400 for a blank name; 403 if the caller isn't the
+creator; 404 if it does not exist; 409 (`detector_read_only`) for a received
+detector. 409 if the new name is already taken. Names are compared by the labelset
 *slug* (lowercased, punctuation collapsed), so "My Cat" and "my cat" collide;
 re-spelling a detector's own name that way is allowed.
 

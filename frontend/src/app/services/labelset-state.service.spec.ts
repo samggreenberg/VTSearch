@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, of } from 'rxjs';
 import { LabelsetStateService } from './labelset-state.service';
-import { DetectorsCrudApiService } from './detectors-crud-api.service';
+import { DetectorsLabelsApiService } from './detectors-labels-api.service';
 import type { DetectorLabelView } from '../generated/api-client/models/detector-label-view';
 import type { DetectorLabelsDetailResponse } from '../generated/api-client/models/detector-labels-detail-response';
 
@@ -23,7 +23,7 @@ describe('LabelsetStateService', () => {
     TestBed.configureTestingModule({
       providers: [
         LabelsetStateService,
-        { provide: DetectorsCrudApiService, useValue: { getLabelsDetail, voteLabelElement } },
+        { provide: DetectorsLabelsApiService, useValue: { getLabelsDetail, voteLabelElement } },
       ],
     });
     service = TestBed.inject(LabelsetStateService);

@@ -229,6 +229,33 @@ def test_parking_stops_a_writer_an_earlier_test_left_running(async_writes):
     assert json.loads(parked.read_text()) == {"n": 1}
 
 
+def test_rename_drops_the_write_queued_for_the_old_file(client, async_writes):
+    """A rename carries a queued write to the new file and drops it from the old one (#3853, #5791).
+
+    Left queued, it would land after the old file is unlinked and resurrect it:
+    a second detector file the registry knows nothing about, holding the old name.
+    """
+    from vtscore.detectors.store import _detector_path
+
+    async_writes.park()
+    res = client.post("/api/detectors/registry", json={"name": "Queued", "media_type": "audio", "text_query": "t"})
+    assert res.status_code == 201, res.get_data(as_text=True)
+    detector_id = res.get_json()["detector"]["id"]
+    old_path = _detector_path("Queued")
+    data = _read_detector(old_path)
+    assert data is not None
+    data["text_query"] = "queued edit"
+    queue_detector_write(old_path, data)
+    assert pending_detector_writes() == [old_path]
+
+    resp = client.put(f"/api/detectors/registry/{detector_id}/rename", json={"name": "Moved"})
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+
+    flush_detector_writes()
+    assert not old_path.exists()
+    assert json.loads(_detector_path("Moved").read_text())["text_query"] == "queued edit"
+
+
 class TestVoteRoute:
     """The real chain: vote -> ``sync_labels_to_loaded_detector`` -> queue -> disk."""
 
@@ -278,7 +305,7 @@ class TestVoteRoute:
             queued = _read_detector(path)
             assert queued is not None
             assert [el["label"] for el in queued["labelset"]["labels"]] == ["good"]
-            resp = client.get(f"/api/detectors/{name}")
+            resp = client.get(f"/api/detectors/registry/{res.get_json()['detector']['id']}")
             assert resp.status_code == 200
             assert [el["label"] for el in resp.get_json()["labelset"]["labels"]] == ["good"]
             # ... while the file itself still says nothing was voted.

@@ -73,6 +73,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Creating, renaming, combining and deleting a detector check who may** (issue #5791). A second, name-keyed set
+  of detector routes (`/api/detectors`) let any signed-in user list every detector on the server, read one's file,
+  rename or delete it, or combine it into their own, whoever owned it; a detector it created or deleted also fell out
+  of step with the Dashboard. Those routes are gone: creating, reading, renaming, combining, re-sorting and deleting a
+  detector all go through the registry's id-keyed routes, which check the caller's access. A rename now also drops a
+  label write still queued for the old file, which could otherwise land after the rename and bring the old file back.
+  The New Detector form's usage event (`detectorCreated`) is now counted; it had been watching the old route.
 - **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
   `vtsearch-data`, the same volume as the full-image compose files, and Docker seeds only a fresh volume, so a
   LabBench image started on a volume the full image had already created never got its embedder lock or its hidden
