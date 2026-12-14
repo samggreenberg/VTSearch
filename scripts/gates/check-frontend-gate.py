@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Decide whether `run-tests.sh` may skip the frontend gates, or must block.
 
-The gates (the production build, `npm audit`, the Vitest suite) can only judge
+The gates (the production build, the zoneless field-write check, `npm audit`,
+the Vitest suite) can only judge
 a change under `frontend/`, and they all need `frontend/node_modules`, which a
 fresh worktree does not have -- 354 MB is not worth installing for a
 backend-only change. So the script used to skip them when the directory was
@@ -128,8 +129,8 @@ def decide(repo: Path) -> tuple[str, list[str]]:
             *((f"  … and {len(hits) - 20} more",) if len(hits) > 20 else ()),
         ]
     return SKIP, [
-        "this branch changes no frontend/ path, so the frontend build, npm audit and",
-        "the Vitest suite have nothing to judge"
+        "this branch changes no frontend/ path, so the frontend build, the zoneless",
+        "field-write check, npm audit and the Vitest suite have nothing to judge"
         + (" (frontend/node_modules is missing too)." if not has_modules else "."),
     ]
 

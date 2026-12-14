@@ -2,10 +2,10 @@
   Drag the blue handles to set the start and end of the clip. Drag inside the selection to move it.
 </div>
 
-@if (errorMsg) {
-  <div class="errorMsg">{{ errorMsg }}</div>
+@if (errorMsg()) {
+  <div class="errorMsg">{{ errorMsg() }}</div>
 }
-@if (loading) {
+@if (loading()) {
   <div class="loading">Decoding audio…</div>
 }
 
@@ -28,15 +28,15 @@
 </canvas>
 
 <div class="time-readout">
-  <span>{{ formatTime(start) }}</span>
+  <span>{{ formatTime(start()) }}</span>
   <span class="separator">→</span>
-  <span>{{ formatTime(end) }}</span>
-  <span class="dur">({{ formatTime(end - start) }})</span>
+  <span>{{ formatTime(end()) }}</span>
+  <span class="dur">({{ formatTime(end() - start()) }})</span>
 </div>
 
 <div class="actions">
-  <button type="button" class="primary" [disabled]="duration <= 0 || end <= start" (click)="apply()"
-    [title]="duration <= 0 ? 'Wait for the audio to load' : end <= start ? 'Drag the blue handles to select part of the clip first' : 'Crop the clip to the selection'">
+  <button type="button" class="primary" [disabled]="duration() <= 0 || end() <= start()" (click)="apply()"
+    [title]="duration() <= 0 ? 'Wait for the audio to load' : end() <= start() ? 'Drag the blue handles to select part of the clip first' : 'Crop the clip to the selection'">
     Apply crop
   </button>
   <button type="button" class="cancel" (click)="cancel()">Back</button>

@@ -84,6 +84,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Views that waited for a click to repaint** (issue #5794). A few screens changed state from a background reply
+  without telling the page to redraw, so the change showed only at the next click or keypress: the audio crop overlay
+  kept saying "Decoding audio…" after the waveform had loaded, and choosing **Export first…** when resetting settings
+  to defaults opened nothing until the next click. Five more spots that redrew only because something else redrew
+  at the same moment now redraw on their own: the Highlight toggle (once the embedder list loads), the
+  Recent-sessions menu and settings gear, the Browse bin popup after verifying its items, and the re-sort prompt's
+  counts. A new test gate keeps the pattern from coming back.
 - **Creating, renaming, combining and deleting a detector check who may** (issue #5791). A second, name-keyed set
   of detector routes (`/api/detectors`) let any signed-in user list every detector on the server, read one's file,
   rename or delete it, or combine it into their own, whoever owned it; a detector it created or deleted also fell out

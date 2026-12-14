@@ -259,8 +259,10 @@ export class CenterPanelComponent implements OnDestroy {
   /** Embedder capability listings, loaded once in init(). Used to decide
    *  whether the active dataset's embedder emits a best-match region overlay
    *  (patch-region or structural), which gates the Highlight toggle, and
-   *  whether it is structural, which tunes the marquee copy. */
-  private embedderInfos: EmbedderInfo[] = [];
+   *  whether it is structural, which tunes the marquee copy. A signal: the
+   *  listing lands from an HTTP callback, after the template may already have
+   *  read the getters built on it. */
+  private readonly embedderInfos = signal<EmbedderInfo[]>([]);
 
   private spinTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -455,7 +457,7 @@ export class CenterPanelComponent implements OnDestroy {
       .getEmbedders()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (embedders) => (this.embedderInfos = embedders),
+        next: (embedders) => this.embedderInfos.set(embedders),
       });
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.keyboard.action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((action) => {
@@ -601,8 +603,9 @@ export class CenterPanelComponent implements OnDestroy {
 
   /** Capability listing for an embedder name, or ``undefined`` when unknown. */
   private infoFor(name: string): EmbedderInfo | undefined {
-    if (!name || this.embedderInfos.length === 0) return undefined;
-    return this.embedderInfos.find((e) => e.name === name);
+    const infos = this.embedderInfos();
+    if (!name || infos.length === 0) return undefined;
+    return infos.find((e) => e.name === name);
   }
 
   /** Whether ANY embedder bound to the active dataset emits a best-match region

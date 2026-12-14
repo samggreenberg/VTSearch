@@ -520,8 +520,8 @@
   />
 }
 
-@if (showExporterModal) {
+@if (showExporterModal()) {
   <vt-settings-exporter-modal
-    (closed)="showExporterModal = false"
+    (closed)="showExporterModal.set(false)"
   />
 }

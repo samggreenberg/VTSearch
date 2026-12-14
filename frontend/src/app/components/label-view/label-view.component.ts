@@ -449,15 +449,17 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly awaitingLine = signal(false);
 
   // Re-sort prompt state
+  // Signals, as the prompt is: the vote that raises it, and Autopilot's start
+  // that resets the tally, both arrive in async callbacks.
   readonly showResortPrompt = signal(false);
-  resortCurrentType: 'text' | 'media' = 'text';
-  resortCurrentDisplay = '';
+  readonly resortCurrentType = signal<'text' | 'media'>('text');
+  readonly resortCurrentDisplay = signal('');
   /** Labels cast, and how many of them were positive, since the current
    *  example sort began (Autopilot start or the last swapped-in example).
    *  Unlike `resortVoteCount`, these survive a "keep": the prompt reports the
    *  whole run of the sort it is asking about. */
-  resortSortClicks = 0;
-  resortSortPositives = 0;
+  readonly resortSortClicks = signal(0);
+  readonly resortSortPositives = signal(0);
   private resortInterval = 10;
   private resortVoteCount = 0;
   private resortNextThreshold = 0;
@@ -1553,11 +1555,11 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     if (phase !== 'good') return;
 
     this.resortVoteCount++;
-    this.resortSortClicks++;
+    this.resortSortClicks.update((n) => n + 1);
     // Local vote state is reconciled before the vote event fires, so this
     // skips a click that toggled an existing positive off.
     if (event.vote === 'good' && this.voteState.goodVotes.has(event.id)) {
-      this.resortSortPositives++;
+      this.resortSortPositives.update((n) => n + 1);
     }
     // The click cap in the opening (#4903): Autopilot has stopped without the
     // Goods it needs, and a different sort is the way on, so the prompt comes up
@@ -1567,11 +1569,11 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
       if (atCap) this.resortCapShown = true;
       // Determine current example info for the prompt
       if (this.labelSession.textQuery) {
-        this.resortCurrentType = 'text';
-        this.resortCurrentDisplay = this.labelSession.textQuery;
+        this.resortCurrentType.set('text');
+        this.resortCurrentDisplay.set(this.labelSession.textQuery);
       } else if (this.labelSession.mediaExample) {
-        this.resortCurrentType = 'media';
-        this.resortCurrentDisplay = this.labelSession.mediaExample;
+        this.resortCurrentType.set('media');
+        this.resortCurrentDisplay.set(this.labelSession.mediaExample);
       } else {
         return; // No example to prompt about
       }
@@ -1633,8 +1635,8 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private resetResortSortTally(): void {
-    this.resortSortClicks = 0;
-    this.resortSortPositives = 0;
+    this.resortSortClicks.set(0);
+    this.resortSortPositives.set(0);
   }
 
   onResortClosed(): void {

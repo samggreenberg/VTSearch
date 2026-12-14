@@ -494,7 +494,7 @@ A flow can legitimately carry both: a nested view shows `← Back` at the top to
 ## Commands
 
 - **Run tests (CPU, fast)**: `./run-tests.sh` (every gate listed in [`docs/TESTING.md`](docs/TESTING.md#what-run-testssh-gates), then pytest; mandatory before pushing)
-- **Run tests by group**: `./run-tests.sh core`, or several at once, `./run-tests.sh core sorting api` (see [Test Groups](docs/TESTING.md#test-groups)). A group run keeps the cheap gates but **skips the heavy whole-repo gates**, and says so: pyright, pip-audit and the vulture whitelist check (`VTSEARCH_FULL_GATES=1` forces those three back on), and the frontend gates unless the group is `core` (build + `npm audit`, when the branch touches `frontend/`) or `frontend` (build, audit and Vitest, always). Run it *before* the full run, not instead of it: the pass cache carries its passes into the full run
+- **Run tests by group**: `./run-tests.sh core`, or several at once, `./run-tests.sh core sorting api` (see [Test Groups](docs/TESTING.md#test-groups)). A group run keeps the cheap gates but **skips the heavy whole-repo gates**, and says so: pyright, pip-audit and the vulture whitelist check (`VTSEARCH_FULL_GATES=1` forces those three back on), and the frontend gates unless the group is `core` (build, zoneless field-write check and `npm audit`, when the branch touches `frontend/`) or `frontend` (all four, Vitest included, always). Run it *before* the full run, not instead of it: the pass cache carries its passes into the full run
 - **Slides-, markdown- and frontend-only changes**: `./run-tests.sh slides` (~8s) is the *complete* gate for a change confined to `slides/`, and refuses to run if the branch touches anything else. A bare `./run-tests.sh` on a branch that changes only tracked markdown, or nothing outside `frontend/`, narrows itself and announces what it skipped (`./run-tests.sh docs` asserts markdown-only explicitly); `VTSEARCH_FULL_GATES=1` opts out. What each path runs: [Test Groups](docs/TESTING.md#test-groups)
 - **Re-run everything from scratch**: `VTSEARCH_FRESH=1 ./run-tests.sh` ignores the incremental-pyright baseline and the pass cache. For a suspected flaky pass or a release gate, not as a habit: on an identical tree a recorded pass is as good as a repeated one
 - **Run tests with coverage**: `VTSEARCH_COVERAGE=1 ./run-tests.sh` (opt-in; adds ~10-20% overhead)
@@ -522,6 +522,7 @@ A flow can legitimately carry both: a nested view shows `← Back` at the top to
 - **Spell check**: `codespell --toml pyproject.toml`
 - **Dependency check**: `python -m deptry .`
 - **Dead code audit** (manual, pre-release): `python scripts/gates/vulture-audit.py` — the script owns the invocation. The **findings** are not a gate (see `docs/RELEASE.md` step 1 for the triage rules).
+- **Check zoneless field writes**: `node frontend/scripts/check-zoneless-fields.mjs` (a `./run-tests.sh` gate that runs with the frontend gates: a template-read plain field written in an async callback without `markForCheck()` renders stale. Make it a signal, or mark a deliberate exception `// zoneless-ok: <why>`; see [`docs/FRONTEND.md`](docs/FRONTEND.md#the-gate-zoneless-field-writes))
 - **Check the vulture whitelist**: `python scripts/gates/vulture-audit.py --check-whitelist` (a `./run-tests.sh` lane; fails when an entry in `.vulture-whitelist.py` suppresses no finding). So adding an entry is not free: whitelist what is genuinely reflective, delete what is genuinely dead.
 
 ## Testing reference
@@ -555,7 +556,7 @@ This ensures work is recoverable if the session crashes during a test run.
 ## Reading Test Results (IMPORTANT)
 
 A `./run-tests.sh` run prints its verdict as its very last output, in a `====`-bordered block:
-- `RUN PASSED (all gates green; pytest summary above)` → all good (the `slides`, markdown-only and frontend-only runs print their own `RUN PASSED (<scope>-only; …)` variant, and a full run on a branch that touches no `frontend/` path says `RUN PASSED (all gates green; frontend build, npm audit and Vitest skipped: …)`, which is still the full gate — those three had nothing to judge)
+- `RUN PASSED (all gates green; pytest summary above)` → all good (the `slides`, markdown-only and frontend-only runs print their own `RUN PASSED (<scope>-only; …)` variant, and a full run on a branch that touches no `frontend/` path says `RUN PASSED (all gates green; frontend build, zoneless field writes, npm audit and Vitest skipped: …)`, which is still the full gate — those four had nothing to judge)
 - `RUN PASSED, EXCEPT N GATE(S) THAT DID NOT RUN:` + a list → everything that ran is green, but this is **not** the full gate (a group run's skipped pyright/pip-audit/vulture, or frontend gates skipped for missing `node_modules`)
 - `RUN FAILED: pytest, pip-audit` → those gates failed; each failing gate's `TESTS BLOCKED` banner and log tail were printed above
 
