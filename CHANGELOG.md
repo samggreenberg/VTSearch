@@ -20,6 +20,8 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-14
+
 ### Added
 
 - **A label from another dataset opens in the centre** (issue #5769). Clicking a label in the Labels panel whose
