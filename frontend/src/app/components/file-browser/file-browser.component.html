@@ -7,7 +7,8 @@
       [(ngModel)]="inputValue"
       (ngModelChange)="onInputChange()"
       [placeholder]="placeholder()"
-      aria-label="File path"
+      [attr.id]="inputId() || null"
+      [attr.aria-label]="inputId() ? null : 'File path'"
     />
     <button
       type="button"

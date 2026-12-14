@@ -1,8 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 
 import { HttpTestingController } from '@angular/common/http/testing';
 import { Subject } from 'rxjs';
 import { LabelImporterModalComponent } from './label-importer-modal.component';
+import { PluginFieldsFormComponent } from '../../plugin-fields-form/plugin-fields-form.component';
 import { ProgressEventsService } from '../../../services/progress-events.service';
 import type { LoadingTask } from '../../../models/api.models';
 import { configureZoneless } from '../../../testing/zoneless-testbed';
@@ -55,6 +57,20 @@ describe('LabelImporterModalComponent', () => {
     await settleResource();
   }
 
+  /** Open the form for the importer card at *index* the way a user does (a
+   *  click, so the view change is a notified one), then fill in *values*
+   *  through the shared fields form. */
+  async function openForm(index = 0, values: Record<string, string> = { filepath: '/data/labels.json' }) {
+    await flushInit();
+    (fixture.nativeElement.querySelectorAll('.picker-card')[index] as HTMLButtonElement).click();
+    await settleZoneless(fixture);
+    const form = fixture.debugElement.query(By.directive(PluginFieldsFormComponent))
+      .componentInstance as PluginFieldsFormComponent;
+    for (const [key, value] of Object.entries(values)) form.setValue(key, value);
+    await settleZoneless(fixture);
+    return form;
+  }
+
   it('should create', async () => {
     await flushInit();
     expect(component).toBeTruthy();
@@ -86,14 +102,13 @@ describe('LabelImporterModalComponent', () => {
   });
 
   it('should submit form and emit imported', async () => {
-    await flushInit();
+    await openForm();
     vi.spyOn(component.imported, 'emit');
-    component.selectImporter(mockImporters[0] as any);
-    component.formValues['filepath'] = '/data/labels.json';
     component.submit();
 
     const req = httpMock.expectOne('/api/label-importers/import/server_json_file');
     expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ filepath: '/data/labels.json' });
     req.flush({ applied: 5, message: 'Applied 5 labels' });
 
     expect(component.submitting()).toBe(false);
@@ -103,8 +118,7 @@ describe('LabelImporterModalComponent', () => {
   });
 
   it('should show error on import failure', async () => {
-    await flushInit();
-    component.selectImporter(mockImporters[0] as any);
+    await openForm();
     component.submit();
 
     httpMock.expectOne('/api/label-importers/import/server_json_file').flush(
@@ -134,64 +148,59 @@ describe('LabelImporterModalComponent', () => {
     expect(el.querySelector('.modal-body .form-actions')).toBeNull();
   });
 
-  it('coerces static string options into {value,label} pairs', async () => {
-    await flushInit();
-    const staticSelect = { key: 's', field_type: 'select', options: ['x', 'y'] } as any;
-    expect(component.fieldOptions.optionsFor(staticSelect)).toEqual([
-      { value: 'x', label: 'x' },
-      { value: 'y', label: 'y' },
-    ]);
+  // #5793: the Import button used to be live with a required field empty, so
+  // the import failed only once it reached the server.
+  it('keeps Import disabled until every required field has a value, and says why', async () => {
+    const form = await openForm(0, {});
+    const button = fixture.nativeElement.querySelector('.modal-footer .btn--primary') as HTMLButtonElement;
+    expect(component.canSubmit).toBe(false);
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe('File Path is required');
+
+    // Enter in a field can't get past it either.
+    form.submitRequested.emit();
+    httpMock.expectNone('/api/label-importers/import/server_json_file');
+
+    form.setValue('filepath', '/data/labels.json');
+    await settleZoneless(fixture);
+    expect(button.disabled).toBe(false);
+    expect(button.title).toBe('Import labels from JSON File');
+
+    form.submitRequested.emit();
+    httpMock.expectOne('/api/label-importers/import/server_json_file').flush({ applied: 1 });
+    component.close();
   });
 
-  it('does not auto-select the first static option for a free-text combobox', async () => {
-    await flushInit();
-    const freeTextImporter = {
-      name: 'free_text_importer',
-      fields: [{ key: 'q', field_type: 'select', options: ['a', 'b'], allow_free_text: true }],
-    } as any;
-    component.selectImporter(freeTextImporter);
-    expect(component.formValues['q']).toBeUndefined();
+  it('renders the importer\'s fields through the shared form', async () => {
+    await openForm(0, {});
+    expect((fixture.nativeElement as HTMLElement).querySelector('#lif-filepath')).not.toBeNull();
   });
 
-  it('does not auto-select the first option for a required free-text combobox once options load', async () => {
-    await flushInit();
-    const field = {
-      key: 'q',
-      field_type: 'select',
-      dynamic_options: true,
-      required: true,
-      allow_free_text: true,
-    } as any;
-    component.selectedImporter = { name: 'imp', fields: [field] } as any;
-    component.fieldOptions.refresh(field, component.formValues);
-    httpMock
-      .expectOne((req) => req.url.endsWith('/api/label-importers/field-options/imp'))
-      .flush({ options: [{ value: 'a', label: 'A' }] });
-    expect(component.formValues['q']).toBeUndefined();
+  it('says so when an importer takes no configuration', async () => {
+    TestBed.tick();
+    httpMock.expectOne('/api/label-importers').flush([{ name: 'bare', display_name: 'Bare', fields: [] }]);
+    await settleResource();
+    (fixture.nativeElement.querySelector('.picker-card') as HTMLButtonElement).click();
+    await settleZoneless(fixture);
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('.importer-form .info-text')?.textContent).toContain(
+      'This importer requires no additional configuration.',
+    );
   });
 
-  it('keeps a typed free-text value the refreshed options omit', async () => {
+  it('sends a chosen file as multipart', async () => {
     await flushInit();
-    const field = { key: 'q', field_type: 'select', dynamic_options: true, allow_free_text: true } as any;
-    component.selectedImporter = { name: 'imp', fields: [field] } as any;
-    component.formValues['q'] = 'hand-typed';
-    component.fieldOptions.refresh(field, component.formValues);
-    httpMock
-      .expectOne((req) => req.url.endsWith('/api/label-importers/field-options/imp'))
-      .flush({ options: [{ value: 'a', label: 'A' }] });
-    expect(component.formValues['q']).toBe('hand-typed');
-  });
+    const file = new File(['{}'], 'labels.json');
+    component.selectImporter({ name: 'upload', fields: [{ key: 'file', field_type: 'file', required: true }] } as any);
+    component.fieldsState.set({ values: { file: 'labels.json' }, file, fileFieldKey: 'file', blocker: '' });
 
-  it('clears a strict-select value the refreshed options omit', async () => {
-    await flushInit();
-    const field = { key: 'q', field_type: 'select', dynamic_options: true } as any;
-    component.selectedImporter = { name: 'imp', fields: [field] } as any;
-    component.formValues['q'] = 'stale';
-    component.fieldOptions.refresh(field, component.formValues);
-    httpMock
-      .expectOne((req) => req.url.endsWith('/api/label-importers/field-options/imp'))
-      .flush({ options: [{ value: 'a', label: 'A' }] });
-    expect(component.formValues['q']).toBe('');
+    component.submit();
+
+    const req = httpMock.expectOne('/api/label-importers/import/upload');
+    expect(req.request.body instanceof FormData).toBe(true);
+    expect(((req.request.body as FormData).get('file') as File).name).toBe('labels.json');
+    req.flush({ applied: 0 });
+    component.close();
   });
 
   it('should emit closed on close', async () => {
@@ -224,9 +233,7 @@ describe('LabelImporterModalComponent', () => {
   // failed import and assert the error text renders with no manual
   // `detectChanges`.
   it('repaints the error text after a failed import (zoneless canary)', async () => {
-    await flushInit();
-    component.selectImporter(mockImporters[0] as any);
-    await settleZoneless(fixture);
+    await openForm();
 
     component.submit();
     httpMock.expectOne('/api/label-importers/import/server_json_file').flush(
@@ -244,12 +251,11 @@ describe('LabelImporterModalComponent', () => {
 
   /** Start an import that hands its unmatched entries to a background task. */
   async function submitWithPendingIngest(taskId = '_labelingest_d1') {
-    await flushInit();
+    await openForm();
     const feed = new Subject<LoadingTask>();
     vi.spyOn(TestBed.inject(ProgressEventsService), 'detectorTaskUntilDone$').mockReturnValue(
       feed.asObservable(),
     );
-    component.selectImporter(mockImporters[0] as any);
     component.submit();
     httpMock.expectOne('/api/label-importers/import/server_json_file').flush({
       applied: 3,

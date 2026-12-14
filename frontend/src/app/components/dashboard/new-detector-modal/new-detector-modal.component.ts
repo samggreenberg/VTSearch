@@ -79,6 +79,7 @@ import {
   EMPTY_PLUGIN_FIELDS_STATE,
   PluginFieldsFormComponent,
   PluginFieldsState,
+  seededFieldsState,
 } from '../../plugin-fields-form/plugin-fields-form.component';
 import {
   fieldsComplete,
@@ -1432,14 +1433,15 @@ export class NewDetectorModalComponent implements OnInit {
     // The generated LabelImporterEntry types `fields` as an open dict, since
     // plugin field schemas aren't part of the OpenAPI client.
     this.selectedLabelImporterFields = (importer.fields ?? []) as ImporterField[];
-    this.labelImporterState.set(EMPTY_PLUGIN_FIELDS_STATE);
+    // What the form will report once it renders: its seeded defaults.
+    this.labelImporterState.set(seededFieldsState(this.selectedLabelImporterFields));
     this.error.set('');
     this.trainedView = 'form';
-    // The form reports its seeded defaults as soon as it renders, and each
-    // report asks the importer for a name; until one arrives the importer's
-    // own fallback name stands.
+    // Defaults may already describe a detector (a preselected select); the
+    // rest just get the importer's own fallback name back.
     this.trainedSuggestedName.set('');
     this.refreshAutoName();
+    this.requestTrainedSuggestedName();
   }
 
   /** The Trained form reported a change: a field edited, a file chosen, or a

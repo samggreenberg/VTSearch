@@ -29,6 +29,7 @@ import {
   EMPTY_PLUGIN_FIELDS_STATE,
   PluginFieldsFormComponent,
   PluginFieldsState,
+  seededFieldsState,
 } from '../../plugin-fields-form/plugin-fields-form.component';
 
 type ModalView = 'picker' | 'form';
@@ -130,7 +131,9 @@ export class LabelImporterModalComponent implements OnDestroy {
     // The generated LabelImporterEntry types `fields` as an open dict, since
     // plugin field schemas aren't part of the OpenAPI client.
     this.selectedImporterFields = (importer.fields ?? []) as ImporterField[];
-    this.fieldsState.set(EMPTY_PLUGIN_FIELDS_STATE);
+    // What the form will report once it renders, so Import is never live for
+    // an instant with a required field empty.
+    this.fieldsState.set(seededFieldsState(this.selectedImporterFields));
     this.importError.set('');
     this.successMessage.set('');
     this.view = 'form';
@@ -140,6 +143,7 @@ export class LabelImporterModalComponent implements OnDestroy {
     this.view = 'picker';
     this.selectedImporter = null;
     this.selectedImporterFields = [];
+    this.fieldsState.set(EMPTY_PLUGIN_FIELDS_STATE);
     this.importError.set('');
     this.successMessage.set('');
   }

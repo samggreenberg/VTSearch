@@ -90,6 +90,13 @@ export function requiredFieldBlocker(
   return '';
 }
 
+/** The state a form for *fields* reports on seeding, for a host that needs
+ *  it the moment it picks a plugin rather than once the form has rendered. */
+export function seededFieldsState(fields: readonly ImporterField[]): PluginFieldsState {
+  const values = seededFieldValues(fields);
+  return { values, file: null, fileFieldKey: null, blocker: requiredFieldBlocker(fields, values, null) };
+}
+
 /** The form a plugin's declared fields render as, shared by every surface
  *  that runs a plugin from its fields: the Import Labels modal, the New
  *  Detector modal's Trained tab, and `vt-plugin-import-form` (the New

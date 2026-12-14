@@ -279,7 +279,7 @@ describe('PluginFieldsFormComponent', () => {
     expect(control('kind').required).toBe(true);
     expect(control('data').required).toBe(true);
     // The server-path browser forwards it to the path input it wraps.
-    expect((el.querySelector('vt-file-browser input') as HTMLInputElement).required).toBe(true);
+    expect(control('path').required).toBe(true);
 
     // `.form-input:required:invalid` keys off the browser's own verdict: an
     // empty required field is missing its value, a defaulted one is not.
@@ -314,7 +314,27 @@ describe('PluginFieldsFormComponent', () => {
     expect(el.querySelector('vt-plugin-combobox')).not.toBeNull();
     expect(type('i')).toBe('checkbox');
     expect((el.querySelector('#t-j') as HTMLInputElement).accept).toBe('.json');
-    expect(el.querySelectorAll('vt-file-browser').length).toBe(1);
+    // A server path is typed or browsed for; its label names the path box.
+    const path = el.querySelector('#t-k') as HTMLInputElement;
+    expect(path.closest('vt-file-browser')).not.toBeNull();
+    expect(el.querySelector('label[for="t-k"]')).not.toBeNull();
+    expect(path.getAttribute('aria-label')).toBeNull();
+  });
+
+  it('reports a server path as it is typed, and re-fetches what depends on it', async () => {
+    setFields([
+      { key: 'path', field_type: 'server_path' },
+      { key: 'sheet', field_type: 'select', dynamic_options: true, depends_on: ['path'] },
+    ]);
+    answer('sheet', []);
+    await settleZoneless(fixture);
+    const input = (fixture.nativeElement as HTMLElement).querySelector('#t-path') as HTMLInputElement;
+
+    input.value = '/data/labels.csv';
+    input.dispatchEvent(new Event('input'));
+
+    expect(lastState().values['path']).toBe('/data/labels.csv');
+    expect(requests[requests.length - 1].values['path']).toBe('/data/labels.csv');
   });
 
   it('keeps a number field\'s value a number', async () => {
