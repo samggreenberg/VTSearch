@@ -19,6 +19,15 @@ instead, since every commit on `dev` is effectively a new app release.)
   image (`I;16*`, `I`) to 8-bit `L` instead of letting `convert` clip it; `make_image_thumbnail` now applies it,
   so a 16-bit image's thumbnail is no longer white.
 
+- **Signpost texts computed after a dataset is saved persist with it** (issue #5806). A new
+  `signpost_texts.json` container entry (`container.append_signpost_texts` / `read_signpost_texts`) holds the
+  per-media signpost text fields of a dataset, keyed by media id with each item's `md5`, and `read_container` folds
+  it into the medias it returns: a record replaces all three fields of its media, and a record for an id the pickle
+  lacks, or whose `md5` differs, is skipped. `ensure_signpost_texts` takes a keyword-only `on_stamped` callback,
+  called once with the ids whose texts it computed, and `signpost_prep` uses it to write the entry whenever a lazy
+  Browse build, a Find→Browse subset build or a relabel of a registered dataset computes texts. Until now those
+  texts lasted only as long as the process, so the next one ran the tag or caption models over the same items
+  again. The entry is deflated, and container edits in one process are now serialised by a lock.
 - **The image media type claims TIFF** (issue #5771). `ImageMediaType.file_extensions` adds `*.tif` and `*.tiff`, so
   folder imports, `get_by_extension` and the converters' source scans take TIFF files as images, and
   `media_response` serves them as `image/tiff`.

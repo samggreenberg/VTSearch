@@ -90,6 +90,11 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Signpost texts made on a dataset's first Browse survive a restart** (issue #5806). A dataset that was not
+  prepared for Browse when it was imported gets its per-item signpost texts (the tag lists or captions that name
+  the map's regions) when it is first browsed. They were kept only until the server restarted, so after a restart
+  every Find→Browse ran the tag or caption models over its items again (minutes per thousand items with a
+  captioner on), and the item's "AI Tags" / "AI Caption" row was gone. They are now saved with the dataset.
 - **Views that waited for a click to repaint** (issue #5794). A few screens changed state from a background reply
   without telling the page to redraw, so the change showed only at the next click or keypress: the audio crop overlay
   kept saying "Decoding audio…" after the waveform had loaded, and choosing **Export first…** when resetting settings
