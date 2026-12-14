@@ -20,6 +20,14 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Fixed
+
+- **A detector's labels check who may read or change them** (issue #5820). The label routes, which take a detector's
+  name (`/api/detectors/<name>/labels…`), let any signed-in user list any detector's labels, open their media, vote on
+  them, save their own votes over them, or import into them. They now apply the rule the registry's routes do: the
+  detector's creator or one of its readers, so a reader can still train a detector shared with them, and anyone else
+  gets 403. A name with no registry entry is now a 404.
+
 ## 2026-12-14
 
 ### Added

@@ -412,6 +412,7 @@ class TestLabelElementThumbnail:
 
         from vtscore.datasets.labelset import LabelSet
         from vtscore.detectors.labelset_elements import stable_element_id
+        from vtscore.detectors.registry import register_detector
         from vtscore.detectors.store import _detector_path, _write_detector
         from vtsearch.state import medias
 
@@ -456,6 +457,7 @@ class TestLabelElementThumbnail:
                 "labelset": labelset,
             },
         )
+        register_detector(name=name, media_type="image", num_training=1)
         element_id = stable_element_id(LabelSet.from_dict(labelset).elements[0])
 
         saved = dict(medias)

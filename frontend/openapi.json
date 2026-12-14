@@ -13631,11 +13631,14 @@
         }
       ],
       "post": {
-        "description": "Unlike the regular ``/api/label-importers/import/`` route, this does\n**not** require a dataset to be loaded.  The imported label entries are\nmerged directly into the detector's persisted labelset, and the\ndetector-registry entry is updated so the dashboard reflects the new\ncount.\n\nWhen the detector is loaded into memory, the new labels are also resolved\nagainst the loaded dataset's medias, applied to the detector's votes, and\na fresh head is trained with a cross-validated threshold, all inside the\nloaded detector context.\n\nPlugin-dependent body shape: the accepted keys are the named\nplugin's declared ``fields``, so they cannot be enumerated in a\nstatic OpenAPI schema.  Fetch them at runtime from\n``GET /api/label-importers``, whose ``fields`` array carries each key's\n``field_type``, ``required`` flag, and any ``options`` / bounds.",
+        "description": "Unlike the regular ``/api/label-importers/import/`` route, this does\n**not** require a dataset to be loaded.  The imported label entries are\nmerged directly into the detector's persisted labelset, and the\ndetector-registry entry is updated so the dashboard reflects the new\ncount.\n\nWhen the detector is loaded into memory, the new labels are also resolved\nagainst the loaded dataset's medias, applied to the detector's votes, and\na fresh head is trained with a cross-validated threshold, all inside the\nloaded detector context.\n\nPlugin-dependent body shape: the accepted keys are the named\nplugin's declared ``fields``, so they cannot be enumerated in a\nstatic OpenAPI schema.  Fetch them at runtime from\n``GET /api/label-importers``, whose ``fields`` array carries each key's\n``field_type``, ``required`` flag, and any ``options`` / bounds.\n\nTraining takes access, not ownership, so a reader may import.  Access is\nchecked before the importer runs, so a refused caller runs no plugin.",
         "operationId": "import_labels_into_detector",
         "responses": {
           "400": {
             "description": "Invalid request body or field value, or the importer rejected the run."
+          },
+          "403": {
+            "description": "Access denied for the current user."
           },
           "404": {
             "description": "Detector not found, or unknown label importer name."
@@ -13672,7 +13675,7 @@
         }
       ],
       "post": {
-        "description": "Reads good_votes/bad_votes from global state and the current medias to\nbuild a LabelSet for the *active dataset*, then merges it into the\ndetector's persisted labelset and writes it back.  The merge is\nnon-destructive across datasets: entries owned by the active dataset are\nreconciled against the current votes, while entries accumulated under\nother datasets are preserved verbatim.  This mirrors\n:func:`~vtscore.detectors.label_sync.sync_labels_to_loaded_detector`, so\nan explicit save never discards the cross-dataset labels that the\nautomatic post-vote sync deliberately keeps.\n\nRequires both context headers: with the request-missing sentinels in\nplace, ``validated_vote_snapshot`` reports ``safe=True`` over frozen-empty\nvotes/medias.  Because the save now merges rather than full-replaces, a\nheader-less request that slips past the 409 guard would reconcile *no*\nactive-dataset keys and thus leave the persisted labelset untouched, but\nthe ``@require_*_header`` decorators reject it up front regardless.",
+        "description": "Reads good_votes/bad_votes from global state and the current medias to\nbuild a LabelSet for the *active dataset*, then merges it into the\ndetector's persisted labelset and writes it back.  The merge is\nnon-destructive across datasets: entries owned by the active dataset are\nreconciled against the current votes, while entries accumulated under\nother datasets are preserved verbatim.  This mirrors\n:func:`~vtscore.detectors.label_sync.sync_labels_to_loaded_detector`, so\nan explicit save never discards the cross-dataset labels that the\nautomatic post-vote sync deliberately keeps.\n\nRequires both context headers: with the request-missing sentinels in\nplace, ``validated_vote_snapshot`` reports ``safe=True`` over frozen-empty\nvotes/medias.  Because the save now merges rather than full-replaces, a\nheader-less request that slips past the 409 guard would reconcile *no*\nactive-dataset keys and thus leave the persisted labelset untouched, but\nthe ``@require_*_header`` decorators reject it up front regardless.\n\nTraining takes access, not ownership, so a reader may save.",
         "operationId": "save_detector_labels",
         "responses": {
           "200": {
@@ -13687,6 +13690,9 @@
           },
           "400": {
             "description": "X-Dataset-Id / X-Detector-Id header missing."
+          },
+          "403": {
+            "description": "Access denied for the current user."
           },
           "404": {
             "description": "Detector not found."
@@ -13719,6 +13725,9 @@
             },
             "description": "OK"
           },
+          "403": {
+            "description": "Access denied for the current user."
+          },
           "404": {
             "description": "Detector not found."
           },
@@ -13748,6 +13757,9 @@
         "description": "Resolves the element via its origin (using the importer's\n``resolve_file()`` hook) and serves the raw bytes with a mimetype\nchosen by the detector's ``media_type``.  Returns 404 if the element\nis unknown or its file cannot be located.",
         "operationId": "preview_detector_label",
         "responses": {
+          "403": {
+            "description": "Access denied for the current user."
+          },
           "404": {
             "description": "Detector, element, or media file not found."
           },
@@ -13786,6 +13798,9 @@
         "description": "Mirrors :func:`vtsearch.routes.media.content.media_image` for the right pane:\naudio elements get a waveform PNG, video elements a mid-frame PNG, image\nelements get the file bytes. When the element resolves into the active\ndataset we serve the cached in-memory ``thumbnail_bytes`` (fast path);\notherwise we resolve the underlying file via the importer and generate\non the fly. Much smaller than ``/preview`` (which serves the full file).",
         "operationId": "thumbnail_detector_label",
         "responses": {
+          "403": {
+            "description": "Access denied for the current user."
+          },
           "404": {
             "description": "Detector, element, or media file not found."
           },
@@ -13844,7 +13859,7 @@
         }
       ],
       "post": {
-        "description": "Body: ``{\"target\": \"good\"}``, ``{\"target\": \"bad\"}``, or\n``{\"target\": \"remove\"}``.\n\nAbsolute-target semantics mirror :func:`~vtsearch.state.set_vote`:\n``\"good\"`` / ``\"bad\"`` set the element's label (a re-assert of the\ncurrent label is an idempotent no-op), ``\"remove\"`` drops the element.\nWhen the element resolves into the active dataset, the detector's\nin-memory ``good_votes`` / ``bad_votes`` are kept in sync so head\nretraining and learned-sort see the change.\n\nAn optional ``provenance`` block records how the element was surfaced,\ndefaulting to ``{\"flow\": \"labelset_review\"}`` - this route is the\ndashboard's review of already-saved labels, not a draw off any ranking.\nIt is written only when the label actually flips.",
+        "description": "Body: ``{\"target\": \"good\"}``, ``{\"target\": \"bad\"}``, or\n``{\"target\": \"remove\"}``.\n\nAbsolute-target semantics mirror :func:`~vtsearch.state.set_vote`:\n``\"good\"`` / ``\"bad\"`` set the element's label (a re-assert of the\ncurrent label is an idempotent no-op), ``\"remove\"`` drops the element.\nWhen the element resolves into the active dataset, the detector's\nin-memory ``good_votes`` / ``bad_votes`` are kept in sync so head\nretraining and learned-sort see the change.\n\nAn optional ``provenance`` block records how the element was surfaced,\ndefaulting to ``{\"flow\": \"labelset_review\"}`` - this route is the\ndashboard's review of already-saved labels, not a draw off any ranking.\nIt is written only when the label actually flips.\n\nTraining takes access, not ownership, so a reader may vote.",
         "operationId": "vote_detector_label",
         "requestBody": {
           "content": {
@@ -13869,6 +13884,9 @@
           },
           "400": {
             "description": "provenance is malformed."
+          },
+          "403": {
+            "description": "Access denied for the current user."
           },
           "404": {
             "description": "Detector or label element not found."
