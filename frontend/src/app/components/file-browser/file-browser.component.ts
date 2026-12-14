@@ -33,6 +33,10 @@ export class FileBrowserComponent {
   /** Current value (path): pre-populates the filename input. */
   readonly value = input('');
 
+  /** DOM id of the path input, so a host's `<label for="…">` names it (and
+   *  stands in for the generic "File path" accessible name). */
+  readonly inputId = input('');
+
   /** Placeholder text for the manual input. */
   readonly placeholder = input('');
 
@@ -42,6 +46,9 @@ export class FileBrowserComponent {
 
   /** Emits the selected file path (relative to root). */
   readonly pathSelected = output<string>();
+
+  /** Enter in the path input, for a host whose form runs on Enter. */
+  readonly entered = output<void>();
 
   browserOpen = false;
 

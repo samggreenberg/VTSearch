@@ -9,6 +9,9 @@ Each dataset is a single ZIP file containing:
   similarity order, for the example picker
 - ``people.json`` — (optional, appended later, Face datasets) the face ids
   merged into people
+- ``signpost_texts.json`` — (optional, appended later) per-media signpost
+  texts computed after ``medias.pkl`` was written; :func:`read_container`
+  folds them back into the medias they name
 
 See ``docs/plans/vtsbrowse.md`` for the persistence carve-out.
 """
@@ -21,6 +24,7 @@ import logging
 import os
 import pickle
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -36,6 +40,14 @@ logger = logging.getLogger(__name__)
 #: full re-serialisation of the task list pushed to every open SSE stream, so
 #: the cost is per-*event*, not per-byte.
 _READ_PROGRESS_TICKS = 50
+
+#: Serialises this process's edits to a container.  An entry is replaced by
+#: probing, rewriting the archive without it, then appending, and two writers
+#: interleaving those steps on the same file lose one update.  The layout
+#: build, the subset build and the signpost relabel run on different job
+#: slots, and each may write entries.  Re-entrant because
+#: :func:`_replace_entry` calls :func:`_rewrite_without`.
+_WRITE_LOCK = threading.RLock()
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +191,10 @@ def read_container(
     at most :data:`_READ_PROGRESS_TICKS` times.  Callers that drive a progress
     bar use it to keep the read reportable; everything else omits it and pays
     nothing.
+
+    Signpost texts appended after ``medias.pkl`` was written (see
+    :func:`append_signpost_texts`) are folded into the medias they name, so
+    the returned medias carry the dataset's latest texts.
     """
     p = Path(path)
 
@@ -195,6 +211,7 @@ def read_container(
                 data = RestrictedUnpickler(_CountingReader(raw, info.file_size, on_progress)).load()
         if not isinstance(data, dict) or "medias" not in data:
             raise ValueError(f"Invalid container {p.name}: pickle missing 'medias' key.")
+        _overlay_signpost_texts(zf, data["medias"], p)
 
         meta: dict[str, Any] = {}
         if "meta.json" in zf.namelist():
@@ -436,6 +453,105 @@ def read_people(path: str | Path) -> dict[str, Any] | None:
         return None
 
 
+#: ZIP entry holding per-media signpost texts computed *after* ``medias.pkl``
+#: was written (see ``vtscore.projection.signpost_texts``).  Texts computed at
+#: ingest ride inside ``medias.pkl``; one computed later, by a lazy Browse
+#: build, a Find→Browse subset build or a relabel, would otherwise last only
+#: as long as the process.  Derived text keyed by media id, no vectors, and
+#: checked against the pickle's own items on read: an id the pickle lacks, or
+#: whose ``md5`` differs, is skipped.  Rewriting ``medias.pkl`` writes a fresh
+#: container without this entry, so the entry is always newer than the
+#: pickle's own fields and wins over them.
+_SIGNPOST_TEXTS_ENTRY = "signpost_texts.json"
+
+
+def append_signpost_texts(path: str | Path, medias: dict[int, dict[str, Any]]) -> int:
+    """Write (or replace) the signpost texts of *medias* into a container.
+
+    Records every media that carries a signpost text, with the fields
+    :data:`~vtscore.projection.signpost_texts.PERSISTED_FIELDS` names and its
+    ``md5``.  The entry replaces any earlier one, so pass the whole dataset's
+    medias, not only the ones just computed.  Writes nothing when no media
+    carries a text.  Returns the number of texts written.
+    """
+    from vtscore.projection.signpost_texts import PERSISTED_FIELDS, TEXT_FIELD  # noqa: PLC0415
+
+    records: dict[str, dict[str, str]] = {}
+    for mid, media in list(medias.items()):
+        if not media.get(TEXT_FIELD):
+            continue
+        record = {field: media[field] for field in PERSISTED_FIELDS if media.get(field)}
+        if media.get("md5"):
+            record["md5"] = media["md5"]
+        records[str(int(mid))] = record
+    if not records:
+        return 0
+
+    body = json.dumps({"texts": records}, separators=(",", ":")).encode("utf-8")
+    # Unlike the payload, text compresses well: deflate keeps the entry small.
+    _replace_entry(Path(path), _SIGNPOST_TEXTS_ENTRY, body, compress=True)
+
+    logger.info("Appended signpost texts (%d items) to container: %s", len(records), path)
+    return len(records)
+
+
+def read_signpost_texts(path: str | Path) -> dict[int, dict[str, str]] | None:
+    """Read the appended signpost texts, ``{media_id: record}``, or ``None``.
+
+    Each record holds the media's text fields and, when it had one, its
+    ``md5``.  :func:`read_container` already folds these into its medias;
+    this reads the entry on its own.
+    """
+    try:
+        with zipfile.ZipFile(str(path), "r") as zf:
+            return _read_signpost_texts_entry(zf, path)
+    except Exception:
+        logger.warning("Failed to read signpost texts from container %s", path, exc_info=True)
+        return None
+
+
+def _read_signpost_texts_entry(zf: zipfile.ZipFile, path: str | Path) -> dict[int, dict[str, str]] | None:
+    """The signpost-texts entry of an open container, or ``None`` if absent or unreadable."""
+    if _SIGNPOST_TEXTS_ENTRY not in zf.namelist():
+        return None
+    try:
+        payload = json.loads(zf.read(_SIGNPOST_TEXTS_ENTRY).decode("utf-8"))
+        return {
+            int(mid): {str(k): str(v) for k, v in record.items() if isinstance(v, str) and v}
+            for mid, record in payload["texts"].items()
+            if isinstance(record, dict)
+        }
+    except Exception:
+        logger.warning("Ignoring unreadable signpost texts in container %s", path, exc_info=True)
+        return None
+
+
+def _overlay_signpost_texts(zf: zipfile.ZipFile, medias_data: dict[Any, Any], path: str | Path) -> None:
+    """Fold the container's appended signpost texts into its raw media entries.
+
+    A record replaces all of the media's text fields together, so a text never
+    keeps the kind or source of the one it replaced.  Records for an id the
+    pickle lacks, or for a media whose ``md5`` differs, are skipped.
+    """
+    records = _read_signpost_texts_entry(zf, path)
+    if not records:
+        return
+    from vtscore.projection.signpost_texts import PERSISTED_FIELDS, SOURCE_FIELD, TEXT_FIELD  # noqa: PLC0415
+
+    for mid, record in records.items():
+        info = medias_data.get(mid)
+        if not isinstance(info, dict) or not record.get(TEXT_FIELD) or not record.get(SOURCE_FIELD):
+            continue
+        stored_md5 = record.get("md5")
+        if stored_md5 and info.get("md5") and stored_md5 != info["md5"]:
+            continue
+        for field in PERSISTED_FIELDS:
+            if record.get(field):
+                info[field] = record[field]
+            else:
+                info.pop(field, None)
+
+
 def _serialize_projection(projection: Any, pyramid: Any) -> bytes:
     """Serialize a Projection + Pyramid to ``.npz`` bytes."""
     from vtscore.projection.persistence import _pyramid_to_meta
@@ -468,8 +584,11 @@ def _deserialize_projection(npz_bytes: bytes) -> tuple[Any, Any] | None:
         return None
 
 
-def _replace_entry(path: Path, entry_name: str, body: bytes) -> None:
+def _replace_entry(path: Path, entry_name: str, body: bytes, *, compress: bool = False) -> None:
     """Store *body* at *entry_name*, replacing any copy already in the container.
+
+    *compress* deflates the entry; the default stores it as is, like the
+    payload.
 
     ZIP has no in-place entry replacement, so an existing entry has to be dropped
     by rewriting the whole archive — and :func:`_rewrite_without` publishes that
@@ -480,37 +599,39 @@ def _replace_entry(path: Path, entry_name: str, body: bytes) -> None:
     into the unlinked inode.  So the presence probe gets its own short-lived
     read-only open, and the append handle is taken only after the rewrite lands.
     """
-    exists = False
-    try:
-        with zipfile.ZipFile(str(path), "r") as zf:
-            exists = entry_name in zf.namelist()
-    except (OSError, zipfile.BadZipFile):
-        # No container at this path yet (or an unreadable one) — the append
-        # below creates/repairs it, matching what mode "a" did before.
+    with _WRITE_LOCK:
         exists = False
+        try:
+            with zipfile.ZipFile(str(path), "r") as zf:
+                exists = entry_name in zf.namelist()
+        except (OSError, zipfile.BadZipFile):
+            # No container at this path yet (or an unreadable one) — the append
+            # below creates/repairs it, matching what mode "a" did before.
+            exists = False
 
-    if exists:
-        _rewrite_without(path, entry_name)
+        if exists:
+            _rewrite_without(path, entry_name)
 
-    with zipfile.ZipFile(str(path), "a") as zf:
-        zf.writestr(entry_name, body)
+        with zipfile.ZipFile(str(path), "a") as zf:
+            zf.writestr(entry_name, body, compress_type=zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED)
 
 
 def _rewrite_without(path: Path, entry_name: str) -> None:
-    """Rewrite a ZIP, removing a single entry."""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as raw:
-            with zipfile.ZipFile(str(path), "r") as src, zipfile.ZipFile(raw, "w") as dst:
-                for item in src.infolist():
-                    if item.filename != entry_name:
-                        dst.writestr(item, src.read(item.filename))
-            raw.flush()
-            os.fsync(raw.fileno())
-        os.replace(tmp, str(path))
-    except BaseException:
+    """Rewrite a ZIP, removing a single entry.  Each kept entry keeps its compression."""
+    with _WRITE_LOCK:
+        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
         try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+            with os.fdopen(fd, "wb") as raw:
+                with zipfile.ZipFile(str(path), "r") as src, zipfile.ZipFile(raw, "w") as dst:
+                    for item in src.infolist():
+                        if item.filename != entry_name:
+                            dst.writestr(item, src.read(item.filename))
+                raw.flush()
+                os.fsync(raw.fileno())
+            os.replace(tmp, str(path))
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise

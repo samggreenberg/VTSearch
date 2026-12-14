@@ -1,7 +1,7 @@
 """Tests for combining detectors via labelset merge.
 
 Covers both the underlying ``LabelSet.merge`` helper and the
-``POST /api/detectors/combine`` endpoint.
+``POST /api/detectors/registry/combine`` endpoint.
 """
 
 from __future__ import annotations
@@ -119,16 +119,18 @@ class TestLabelSetMerge:
 
 
 # ---------------------------------------------------------------------------
-# POST /api/detectors/combine endpoint
+# POST /api/detectors/registry/combine endpoint
 # ---------------------------------------------------------------------------
 
 
-def _create_model(client, name, *, media_type="audio", text_query="q"):
+def _create_model(client, name, *, media_type="audio", text_query="q") -> str:
+    """Create a detector through the registry; return its id."""
     res = client.post(
-        "/api/detectors",
+        "/api/detectors/registry",
         json={"name": name, "media_type": media_type, "text_query": text_query},
     )
     assert res.status_code == 201, res.get_json()
+    return res.get_json()["detector"]["id"]
 
 
 def _save_labelset(client, name, labelset_dict):
@@ -142,83 +144,96 @@ def _save_labelset(client, name, labelset_dict):
     _write_detector(p, data)
 
 
+def _combine(client, detector_ids, name="Combined", **extra):
+    return client.post(
+        "/api/detectors/registry/combine",
+        json={"detector_ids": list(detector_ids), "name": name, **extra},
+    )
+
+
 class TestCombineEndpointValidation:
-    def test_missing_names(self, client):
-        # ``names`` is required by the combine schema → 422 with the
+    def test_missing_detector_ids(self, client):
+        # ``detector_ids`` is required by the combine schema → 422 with the
         # standard flask-smorest envelope (``errors`` per-field).
-        res = client.post("/api/detectors/combine", json={"new_name": "X"})
+        res = client.post("/api/detectors/registry/combine", json={"name": "X"})
         assert res.status_code == 422
-        assert "names" in res.get_json()["errors"]["json"]
+        assert "detector_ids" in res.get_json()["errors"]["json"]
 
-    def test_only_one_name(self, client):
-        # ``names`` requires at least 2 entries (schema length validator) → 422.
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A"], "new_name": "X"},
-        )
-        assert res.status_code == 422
+    def test_only_one_source(self, client):
+        # ``detector_ids`` requires at least 2 entries (schema length validator) → 422.
+        a = _create_model(client, "A")
+        assert _combine(client, [a], "X").status_code == 422
 
-    def test_missing_new_name(self, client):
-        # ``new_name`` is required by the schema → 422.
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"]},
-        )
+    def test_missing_name(self, client):
+        # ``name`` is required by the schema → 422.
+        res = client.post("/api/detectors/registry/combine", json={"detector_ids": ["a", "b"]})
         assert res.status_code == 422
-        assert "new_name" in res.get_json()["errors"]["json"]
+        assert "name" in res.get_json()["errors"]["json"]
+
+    def test_blank_name(self, client):
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
+        assert _combine(client, [a, b], "   ").status_code == 400
 
     def test_unknown_source_model(self, client):
-        _create_model(client, "A")
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "Nope"], "new_name": "X"},
-        )
-        assert res.status_code == 404
+        a = _create_model(client, "A")
+        assert _combine(client, [a, "nope"], "X").status_code == 404
+
+    def test_a_source_the_caller_cannot_access(self, client, monkeypatch):
+        """#5791: combine reads every source's labels, so it takes access to every source."""
+        from vtscore.detectors.registry import update_detector
+
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
+        ls = LabelSet([_el("aa", "good")]).to_dict()
+        _save_labelset(client, "A", ls)
+        _save_labelset(client, "B", ls)
+        update_detector(a, readers=["*"])  # A is shared; B stays private to its creator
+        monkeypatch.setattr("vtsearch.routes.detectors.registry._common.get_current_user", lambda: "mallory")
+        res = _combine(client, [a, b], "Stolen")
+        assert res.status_code == 403
+        assert not (get_detectors_dir() / "stolen.json").exists()
 
     def test_media_type_mismatch(self, client):
-        _create_model(client, "A", media_type="audio")
-        _create_model(client, "B", media_type="image")
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "X"},
-        )
+        a = _create_model(client, "A", media_type="audio")
+        b = _create_model(client, "B", media_type="image")
+        res = _combine(client, [a, b], "X")
         # Cross-source media-type check runs in the handler → 400 with
         # the standard error envelope (``message``).
         assert res.status_code == 400
         assert "media_type" in res.get_json()["message"]
 
     def test_new_name_collision(self, client):
-        _create_model(client, "A")
-        _create_model(client, "B")
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
         _create_model(client, "X")  # already exists
         # Give A and B at least one matching label so the merge isn't empty.
         ls = LabelSet([_el("aa", "good")]).to_dict()
         _save_labelset(client, "A", ls)
         _save_labelset(client, "B", ls)
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "X"},
-        )
-        assert res.status_code == 409
+        assert _combine(client, [a, b], "X").status_code == 409
+
+    def test_new_name_collision_is_by_slug(self, client):
+        """ "x" and "X" share one labelset file, so they collide, as on every other create."""
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
+        _create_model(client, "X")
+        ls = LabelSet([_el("aa", "good")]).to_dict()
+        _save_labelset(client, "A", ls)
+        _save_labelset(client, "B", ls)
+        assert _combine(client, [a, b], "x").status_code == 409
 
     def test_unsupported_conflict_policy(self, client):
-        _create_model(client, "A")
-        _create_model(client, "B")
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "X", "conflict_policy": "majority"},
-        )
-        assert res.status_code == 400
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
+        assert _combine(client, [a, b], "X", conflict_policy="majority").status_code == 400
 
     def test_empty_after_merge_rejected(self, client):
-        _create_model(client, "A")
-        _create_model(client, "B")
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
         _save_labelset(client, "A", LabelSet([_el("aa", "good")]).to_dict())
         _save_labelset(client, "B", LabelSet([_el("aa", "bad")]).to_dict())
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "X"},
-        )
+        res = _combine(client, [a, b], "X")
         # Handler emits 422 via ``abort(422, message=...)`` → standard
         # error envelope with ``message``.
         assert res.status_code == 422
@@ -227,8 +242,8 @@ class TestCombineEndpointValidation:
 
 class TestCombineEndpointSuccess:
     def test_combine_disjoint_labelsets(self, client):
-        _create_model(client, "A", text_query="alpha")
-        _create_model(client, "B", text_query="beta")
+        a = _create_model(client, "A", text_query="alpha")
+        b = _create_model(client, "B", text_query="beta")
         _save_labelset(
             client,
             "A",
@@ -240,30 +255,24 @@ class TestCombineEndpointSuccess:
             LabelSet([_el("cc", "good", name="c1")]).to_dict(),
         )
 
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "Combined"},
-        )
+        res = _combine(client, [a, b])
         assert res.status_code == 201
         body = res.get_json()
-        assert body["success"] is True
-        assert body["num_labels"] == 3
-        assert body["combined_from"] == ["A", "B"]
+        assert body["ok"] is True
+        assert body["detector"]["name"] == "Combined"
+        assert body["detector"]["num_training"] == 3
+        assert body["detector"]["media_type"] == "audio"
         assert body["source_label_counts"] == [2, 1]
-        assert body["media_type"] == "audio"
 
     def test_combine_persists_combined_model(self, client):
-        _create_model(client, "A", text_query="alpha")
-        _create_model(client, "B", text_query="beta")
+        a = _create_model(client, "A", text_query="alpha")
+        b = _create_model(client, "B", text_query="beta")
         _save_labelset(client, "A", LabelSet([_el("aa", "good")]).to_dict())
         _save_labelset(client, "B", LabelSet([_el("bb", "good")]).to_dict())
 
-        client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "Combined"},
-        )
+        combined_id = _combine(client, [a, b]).get_json()["detector"]["id"]
 
-        got = client.get("/api/detectors/Combined").get_json()
+        got = client.get(f"/api/detectors/registry/{combined_id}").get_json()
         assert got["name"] == "Combined"
         assert got["combined_from"] == ["A", "B"]
         assert len(got["labelset"]["labels"]) == 2
@@ -276,26 +285,39 @@ class TestCombineEndpointSuccess:
         A combined detector written to disk without a registry entry never
         appeared anywhere in the app.
         """
-        _create_model(client, "A", text_query="alpha")
-        _create_model(client, "B", text_query="beta")
+        a = _create_model(client, "A", text_query="alpha")
+        b = _create_model(client, "B", text_query="beta")
         _save_labelset(client, "A", LabelSet([_el("aa", "good"), _el("cc", "bad")]).to_dict())
         _save_labelset(client, "B", LabelSet([_el("bb", "good")]).to_dict())
 
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "Combined"},
-        )
-        assert res.status_code == 201
+        assert _combine(client, [a, b]).status_code == 201
 
         rows = [d for d in client.get("/api/detectors/registry").get_json()["detectors"] if d["name"] == "Combined"]
         assert len(rows) == 1
         assert rows[0]["media_type"] == "audio"
         assert rows[0]["num_training"] == 3
         assert rows[0]["text_query"] == "alpha"
+        assert rows[0]["is_owner"] is True
+
+    def test_a_reader_combines_into_a_detector_of_their_own(self, client, monkeypatch):
+        from vtscore.detectors.registry import get_detector, update_detector
+
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
+        _save_labelset(client, "A", LabelSet([_el("aa", "good")]).to_dict())
+        _save_labelset(client, "B", LabelSet([_el("bb", "good")]).to_dict())
+        update_detector(a, readers=["bob"])
+        update_detector(b, readers=["*"])
+        monkeypatch.setattr("vtsearch.routes.detectors.registry._common.get_current_user", lambda: "bob")
+
+        res = _combine(client, [a, b], "Bob's")
+        assert res.status_code == 201, res.get_data(as_text=True)
+        entry = get_detector(res.get_json()["detector"]["id"])
+        assert entry is not None and entry["created_by"] == "bob"
 
     def test_combine_drops_conflicts_keeps_agreements(self, client):
-        _create_model(client, "A")
-        _create_model(client, "B")
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
         _save_labelset(
             client,
             "A",
@@ -306,41 +328,30 @@ class TestCombineEndpointSuccess:
             "B",
             LabelSet([_el("agree", "good"), _el("conflict", "bad")]).to_dict(),
         )
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "Combined"},
-        )
+        res = _combine(client, [a, b])
         assert res.status_code == 201
-        labels = res.get_json()
-        assert labels["num_labels"] == 1
+        assert res.get_json()["detector"]["num_training"] == 1
 
     def test_combine_dedupes_examples(self, client):
-        _create_model(client, "A", text_query="dog barking")
-        _create_model(client, "B", text_query="dog barking")  # same text_query
+        a = _create_model(client, "A", text_query="dog barking")
+        b = _create_model(client, "B", text_query="dog barking")  # same text_query
         _save_labelset(client, "A", LabelSet([_el("aa", "good")]).to_dict())
         _save_labelset(client, "B", LabelSet([_el("bb", "good")]).to_dict())
 
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B"], "new_name": "Combined"},
-        )
-        body = res.get_json()
+        body = _combine(client, [a, b]).get_json()
         # Both source models auto-created an example for their text_query.
         # Dedup should collapse the duplicates.
-        assert body["examples"] == [{"type": "text", "value": "dog barking"}]
+        assert body["detector"]["examples"] == [{"type": "text", "value": "dog barking"}]
 
     def test_combine_three_models(self, client):
-        _create_model(client, "A")
-        _create_model(client, "B")
-        _create_model(client, "C")
+        a = _create_model(client, "A")
+        b = _create_model(client, "B")
+        c = _create_model(client, "C")
         _save_labelset(client, "A", LabelSet([_el("aa", "good")]).to_dict())
         _save_labelset(client, "B", LabelSet([_el("bb", "good")]).to_dict())
         _save_labelset(client, "C", LabelSet([_el("cc", "bad")]).to_dict())
 
-        res = client.post(
-            "/api/detectors/combine",
-            json={"names": ["A", "B", "C"], "new_name": "Combined"},
-        )
+        res = _combine(client, [a, b, c])
         assert res.status_code == 201
-        assert res.get_json()["num_labels"] == 3
+        assert res.get_json()["detector"]["num_training"] == 3
         assert res.get_json()["source_label_counts"] == [1, 1, 1]

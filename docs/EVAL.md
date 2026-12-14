@@ -74,12 +74,10 @@ python -m vtscore.eval --mode text --datasets caltech101_s caltech256_a --output
 # Learned sort voting more of the simulation half
 python -m vtscore.eval --mode learned --train-fraction 0.7 --seed 123 --plot-dir eval_output
 
-# Learned sort at the Inclusion 0 cut, the line every learned-sort run measured
-# before #4971, instead of the app's labels line
+# Learned sort at the Inclusion 0 cut instead of the app's labels line
 python -m vtscore.eval --mode learned --beta off --plot-dir eval_output
 
-# Learned sort with more calibration folds (the "safe thresholds" toggle is gone;
-# the trainer's fold-anchored path is now unconditional)
+# Learned sort with more calibration folds
 python -m vtscore.eval --mode learned --calibrate-count 4 --plot-dir eval_output
 
 # Region voting on Visual Genome: re-embed with a patch embedder, then have
@@ -321,7 +319,7 @@ Metrics are still recorded at every trainable step in both modes — fidelity ch
 
 #### Stopping point and stopping cost (issue #3560)
 
-A study's headline number is its **final cost** — the metric at the last click of `CALIB_MAX_STEPS` (usually 150). Nobody in the app is asking that question. The app has *stopping rules*: when the Smart, Stable and Span indicators are all green (or, since #4878, when the labels line expects `STOP_LEVEL` of F-beta at the balance; or, since #4903, at `STOP_CAP` votes) the phase becomes `done` and the panel says *"All quality indicators are green. You can continue labeling or export your results."* (or quotes the F-beta it expects). The number a user leaves with is the metric **there**, at a click count they did not pick in advance. So every simulated-user study owes two more numbers:
+A study's headline number is its **final cost** — the metric at the last click of `CALIB_MAX_STEPS` (usually 150). Nobody in the app is asking that question. The app has *stopping rules*: when the Smart, Stable and Span indicators are all green (or, since #4878, when the labels line expects `STOP_LEVEL` of F-beta at the balance; or, since #4903, at `STOP_CAP` votes) the phase becomes `done` and the panel says *"All quality indicators are green. Autopilot has stopped here."* (or quotes the F-beta it expects), and since #5774 Autopilot serves nothing past it: labeling on takes a switch to Manual. The number a user leaves with is the metric **there**, at a click count they did not pick in advance. So every simulated-user study owes two more numbers:
 
 | | what it is | column it comes from |
 |---|---|---|
@@ -684,9 +682,9 @@ Both functions:
 
 ## `trainer` vs `head`: which knob picks what
 
-The voting simulation takes two knobs that both sound like "which model?". They are not the same question, and until issue #3764 they also shared the string `"mlp"`.
+The voting simulation takes two knobs that both sound like "which model?". They are not the same question.
 
-**`trainer` picks the pipeline.** `trainer="app"` (the default) runs VTSearch's own: `train_model` plus production fold calibration, the arm every study's headline numbers are read off. Any `svm_*` value instead fits a standalone sklearn/cuML estimator that thresholds itself, from the registry in `vtscore/eval/sweep_trainers.py`; any `gp_*` value fits a standalone Gaussian-process classifier the same way (issue #3954) and additionally exposes its posterior spread as `StepModel.predict_std`, which is what the two uncertainty strategies read. Both standalone families take the plain cross-calibration cut: their fold models are not the app's head, so the fold-anchored fusion has nothing to anchor on and `safe_thresholds` lands them on the blend fallback — compare them against `trainer="app", safe_thresholds=False`, not against the shipped cut, when the question is the head. The `gp_*` arms additionally take `standalone_cut="rank"`, which carries that cut from the fold models to the final one by rank instead of as a raw score; [`docs/experiments/2026-09-17-gp-head-3954/REPORT.md`](experiments/2026-09-17-gp-head-3954/REPORT.md) measures both transfers (and the blend) on a GP and finds the rule, not the head, decides the outcome. The arm was spelled `"mlp"` before #3764, which named no MLP — its default head is the linear SVM — so the old spelling is now accepted as an input alias and normalised away; result rows always record `app`.
+**`trainer` picks the pipeline.** `trainer="app"` (the default) runs VTSearch's own: `train_model` plus production fold calibration, the arm every study's headline numbers are read off. Any `svm_*` value instead fits a standalone sklearn/cuML estimator that thresholds itself, from the registry in `vtscore/eval/sweep_trainers.py`; any `gp_*` value fits a standalone Gaussian-process classifier the same way (issue #3954) and additionally exposes its posterior spread as `StepModel.predict_std`, which is what the two uncertainty strategies read. Both standalone families take the plain cross-calibration cut: their fold models are not the app's head, so the fold-anchored fusion has nothing to anchor on and `safe_thresholds` lands them on the blend fallback — compare them against `trainer="app", safe_thresholds=False`, not against the shipped cut, when the question is the head. The `gp_*` arms additionally take `standalone_cut="rank"`, which carries that cut from the fold models to the final one by rank instead of as a raw score; [`docs/experiments/2026-09-17-gp-head-3954/REPORT.md`](experiments/2026-09-17-gp-head-3954/REPORT.md) measures both transfers (and the blend) on a GP and finds the rule, not the head, decides the outcome. `"mlp"` is accepted as a retired input alias of `app` (it named no MLP) and normalised away; result rows always record `app`.
 
 **`head` picks the model that pipeline fits**, and applies to `trainer="app"` alone:
 
@@ -700,9 +698,7 @@ The voting simulation takes two knobs that both sound like "which model?". They 
 
 Passing `head=` alongside an `svm_*` or `gp_*` trainer is an error: those arms fit their own estimator and have no head to choose, which is why their rows carry an empty `head` column.
 
-Two names are worth reading slowly. `svm_linear` is a **trainer**: a standalone SVM scored through its own `predict_proba`. `linear_svm` is a **head**: the app's `Linear(d, 1)` whose weights come from liblinear, scored and thresholded exactly as production does. A run of `trainer="svm_linear"` and a run of `trainer="app", head="linear_svm"` fit a similar boundary by very different routes, and only the second measures the shipped detector.
-
-The label-curve and timing sweeps (`run_label_curve_eval`, `run_timing_benchmark`) use the *other* registry, where a trainer is a bare estimator and `"mlp"` genuinely is one. See [`vtscore/docs/packages/eval.md`](../vtscore/docs/packages/eval.md) for the side-by-side table.
+Why `svm_linear` (a trainer) and `linear_svm` (a head) are not the same arm, and the label-curve / timing sweeps' *other* registry, where a trainer is a bare estimator and `"mlp"` genuinely is one: [`vtscore/docs/packages/eval.md`](../vtscore/docs/packages/eval.md#trainer-vs-head-two-knobs-two-registries).
 
 ## The Eval Default Arm IS the App
 

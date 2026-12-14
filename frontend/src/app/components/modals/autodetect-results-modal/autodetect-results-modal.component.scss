@@ -83,7 +83,7 @@
 // the body scrolls for the rest.
 .results-table {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a table; the head row, then rows that pad themselves
   flex: 1 1 auto;
   min-height: 12rem;
   margin-bottom: var(--space-xl);

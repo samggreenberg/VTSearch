@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
 import { EMPTY } from 'rxjs';
 import { catchError, filter, map, switchMap } from 'rxjs/operators';
 
@@ -30,9 +30,15 @@ interface Pair {
  * *likely domain shift* verdict raises a warning toast; anything else, and any
  * failure, says nothing.
  *
+ * Train says nothing either (#5770). Every label added there is an example
+ * from this dataset, which is the remedy the warning would ask for, so a
+ * warning there would only nag the user about the fix they are making. A
+ * check that answers while Train is open is dropped without counting as the
+ * pair's answer, and opening Train takes down a warning already up for its pair.
+ *
  * One toast per pair per session. A pair whose check could not run (the
- * training dataset not loaded yet, say) is asked again the next time
- * it becomes active.
+ * training dataset not loaded yet, say), or answered on Train, is asked again
+ * the next time it becomes active.
  */
 @Injectable({ providedIn: 'root' })
 export class TrainingDomainAlertService {
@@ -45,6 +51,8 @@ export class TrainingDomainAlertService {
 
   /** Pairs (`<datasetId>::<detectorId>`) whose check has given its answer this session. */
   private readonly answered = new Set<string>();
+  /** The warning toast raised for each pair, by its id, so Train can take it down. */
+  private readonly raised = new Map<string, number>();
   private started = false;
 
   /** Start watching the active pair. Safe to call more than once. */
@@ -64,23 +72,36 @@ export class TrainingDomainAlertService {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ pair, report }) => this.onReport(pair, report));
+
+    // The route guard has made Train's pair active by the time its navigation
+    // ends, so the active pair is the one Train opened on.
+    this.router.events
+      .pipe(
+        filter((e): e is NavigationEnd => e instanceof NavigationEnd && onTrain(e.urlAfterRedirects)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() =>
+        this.withdraw(pairKey({ datasetId: this.activeContext.datasetId, modelId: this.activeContext.modelId })),
+      );
   }
 
   private onReport(pair: Pair, report: FindTrainingDomainResponse): void {
     const shift = report.domain_shift;
     if (!shift) return;
+    const url = this.router.url;
+    if (onTrain(url)) return;
     const key = pairKey(pair);
     this.answered.add(key);
 
     const detector = this.datasetState.detectorById().get(pair.modelId)?.name;
     const dataset = this.datasetState.datasetById().get(pair.datasetId)?.name;
-    const onTune = this.router.url.split('?')[0].startsWith('/tune/');
+    const onTune = url.split('?')[0].startsWith('/tune/');
     // The Tune result's own line, word for word, as Find Results and a run's
     // notice word it too (#5501); its next step points at the Tune it button,
     // or on Tune at where the calls get checked (#5545).
     const warning = domainShiftWarning(report, detector, dataset, onTune ? 'tune' : 'toast');
     if (!warning) return;
-    this.toast.warning({
+    const id = this.toast.warning({
       ...warning,
       action: onTune
         ? undefined
@@ -91,9 +112,23 @@ export class TrainingDomainAlertService {
           },
       dedupKey: `training-domain:${key}`,
     });
+    this.raised.set(key, id);
+  }
+
+  /** Take down the warning raised for the pair *key*, if it is still up. */
+  private withdraw(key: string): void {
+    const id = this.raised.get(key);
+    if (id === undefined) return;
+    this.raised.delete(key);
+    this.toast.dismiss(id);
   }
 }
 
 function pairKey(pair: Pair): string {
   return `${pair.datasetId}::${pair.modelId}`;
+}
+
+/** Whether *url* is the Train view, which the router still calls `/label`. */
+function onTrain(url: string): boolean {
+  return url.split('?')[0].startsWith('/label/');
 }

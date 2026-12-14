@@ -29,6 +29,7 @@ end-to-end example per family.
 | `vtscore/plugins/field.py` | `PluginField`, the `FieldType` / `FieldOption` / `ConditionValue` types, `parse_checkbox`, the `visible_when` evaluator `inactive_field_keys` |
 | `vtscore/plugins/inventory.py` | Enumerate every installed plugin across every family in one call |
 | `vtscore/plugins/normalize.py` | Framework-side normalisation of incoming `field_values` |
+| `vtscore/plugins/origin_rows.py` | A plugin's recorded params (an origin's or an import record's) as the `OriginRow`s a Stats window shows: `param_rows`, `describe_field_value` |
 | `vtscore/plugins/registry.py` | `PluginRegistry`, `make_plugin_registry`, `EntryPointTombstone`, sentinel + entry-point discovery |
 | `vtscore/plugins/schema.py` | Build marshmallow schemas from `PluginField` declarations |
 | `vtscore/plugins/uploads.py` | The normalised upload type shared by library-tier plugin bases |
@@ -184,42 +185,18 @@ the exception of `include_in_origin`, `origin_serializer` and
 ## Field-value normalization
 
 `vtscore/plugins/normalize.py::normalize_field_values(plugin, field_values)`
-applies, after the *shape* check (marshmallow / argparse), the behaviours
-that used to be every plugin author's job. It mutates *field_values* in
-place, returns it, skips `"file"` fields and non-string values, and is
-idempotent. Per declared field:
+runs after the *shape* check (marshmallow / argparse). It mutates
+*field_values* in place and returns it, skips `"file"` fields and
+non-string values, and is idempotent, so calling the validators again by
+hand is harmless. Per declared field it fills blanks from `default`,
+strips whitespace and enforces `required`, substitutes `template_vars`,
+and runs the field-type security validator, writing a confined path back.
 
-1. **Default fallback.** A blank (missing / empty / whitespace) value of
-   any non-file type is filled from `default`, so a declared default
-   satisfies `required`.
-2. **Whitespace strip** on text-like types (`text`, `url`, `email`,
-   `password`, `folder`, `server_path`, `select`); a `required` field that
-   is then empty raises `ValueError("<Label> is required.")`.
-3. **Template substitution** of each `{name}` listed in the field's
-   `template_vars`. Known names: `YYYYMMDD-HHMMSS`, `YYYYMMDD`, `YYYY`,
-   `MM`, `DD`, `detector_name`, `detector_id`, `username`; each resolved
-   value runs through
-   `vtscore.security.path_validation.sanitize_template_value`. An unknown
-   name raises `ValueError`.
-4. **Field-type security validation.** `url` → `validate_url` (or
-   `validate_browser_url` when `opened_in_browser=True`); `server_path` /
-   `folder` → `confine_server_filepath` anchored at
-   `get_file_access_base_dir()`, whose **approved path is written back**.
-   The write-back is a security property: under multi-user confinement a
-   relative path is resolved against the user's data dir, and consuming
-   the raw string could read another user's directory.
-
-The pass runs at every ingress: the host's HTTP handler (after schema
-load), `PluginBase.validate_cli_field_values()` on the CLI path, and
-`SyncSource.load()` / `save()` / `peek_version()` for sync sources (see
-[sync.md](sync.md)). Plugin bodies should trust the result: no `.strip()`,
-no `if not foo: raise`, no manual validator chains. Calling the validators
-again by hand is harmless (they are idempotent).
-
-**Not covered:** `MediaConverter.params` and `MediaClipper.parameters` are
-pass-through payloads, not plugin form bodies. Converter params are
-shape-validated against `fields` by `MediaConverter.convert_normalized()`
-(ranges and `select` whitelists, no URL or path guard).
+The rules in full, where the pass runs, the template-variable names, and
+the two families outside it (converter `params`, clipper `parameters`)
+are stated once, in the plugin-author guide: [`extending/README.md` §
+Framework-side
+normalization](../extending/README.md#framework-side-normalization).
 
 ## `PluginBase`
 

@@ -24,6 +24,7 @@ Every module in the package, grouped by what it is for.
 | `vtscore/detectors/registry.py`              | Persistent registry of detector entries (one JSON manifest)         |
 | `vtscore/detectors/import_record.py`         | The record of the label importer that created a detector            |
 | `vtscore/detectors/store.py`                 | Low-level per-detector JSON file I/O                                |
+| `vtscore/detectors/label_vector_cache.py`    | A registered detector's label vectors on disk, with age-off         |
 | `vtscore/detectors/embedder_type.py`         | Resolve and validate a detector's immutable embedder *type*         |
 | `vtscore/detectors/input_spec.py`            | Clipper input-spec extraction and matching                          |
 
@@ -38,6 +39,8 @@ Every module in the package, grouped by what it is for.
 | `vtscore/detectors/training_calibration.py`  | The bag-aware fold context, the Train/Calibrate split, the line     |
 | `vtscore/detectors/labelset_training.py`     | Train and score from the saved labelset (cross-dataset)             |
 | `vtscore/detectors/labelset_embeddings.py`   | Resolve the labelset into the label-embedding caches                |
+| `vtscore/detectors/labelset_borrow.py`       | Borrow a label's stored vectors from the other loaded datasets      |
+| `vtscore/detectors/labelset_vector_cache.py` | One labelset pass's reads and writes of the label-vector cache      |
 | `vtscore/detectors/labelset_matrix.py`       | Training rows from those caches; which labelled media a snap holds  |
 | `vtscore/detectors/labelset_structural.py`   | Cross-dataset local features and the labelset's structural re-rank  |
 | `vtscore/detectors/labelset_heads.py`        | The heads the label quota gives: the Goods' centroid, a typed query |
@@ -165,6 +168,10 @@ CRUD: `list_detectors`, `get_detector`, `register_detector`,
 `list_detectors_for_user`, and `update_detector_readers` (returns a
 `ReadersUpdate`; see [security.md](security.md#readers-updates)) with its
 `(ok, err)` form `set_detector_readers`. Test reset: `reset_for_tests`.
+`unregister_detector` also deletes the detector's
+[label-vector cache](#label-vector-cache), and `record_vector_cache_summary`
+keeps that cache's summary on the entry under `VECTOR_CACHE_KEY`
+(`"vector_cache"`).
 Names: `detector_name_taken(name, *, own_path=None, exclude_id="")` is the
 collision rule (two names collide when they resolve to one labelset file, or
 an entry already holds the name), and `free_detector_name(base)` suffixes
@@ -318,6 +325,147 @@ labelset afterwards, as `keep_verdict` does; never call it holding
 `vtscore.state.core._state_lock`. `detector_stored_beta(detector_id)` reads a
 registered detector's. A detector that keeps none takes the user's balance;
 see `vtscore.state.detector_beta` ([state.md](state.md)).
+
+---
+
+## Label-vector cache
+
+`vtscore/detectors/label_vector_cache.py` (#5762) keeps a registered
+detector's label vectors on disk, so they can be read back instead of
+resolved from origins and embedded again. It is the one place vectors are
+written beside a detector, under the second exception to the "No Persisted
+Vectors or MLPs" rule in `CLAUDE.md`; why it is shaped as it is comes
+[below](#why-it-is-shaped-this-way).
+
+An entry is one labelset element (`stable_element_id`) in one concrete
+embedder, and holds up to three parts, each exactly as computed, dtype
+included: the training vector with the `region_box` it is final for, a patch
+detector's score-row stack, and a structural detector's local features. A hit
+is bit-identical to what was written.
+
+```
+<detectors_dir>/vector_cache/<detector id>.lock
+<detectors_dir>/vector_cache/<detector id>/<embedder>/manifest.json
+<detectors_dir>/vector_cache/<detector id>/<embedder>/<element hash>.npz
+```
+
+- **Keyed by registry id**, never the name slug, so `rename_detector` moves
+  nothing. A detector that is not in the registry gets no cache: a write
+  returns `0`.
+- **Per embedder.** Each embedder has its own manifest (`created_at`,
+  `expires_at`, `dim`), so two embedders' caches age off on their own dates.
+- **No pickle.** Entries are `.npz` files read with `allow_pickle=False`,
+  written atomically under the detector's cross-process `file_lock`.
+- **Validated on read.** An entry whose stored element id, embedder or vector
+  width disagrees, or that cannot be read, is deleted and misses. A cache
+  whose width is not the live `dim`, or whose `expires_at` has passed, is
+  deleted whole.
+- **Age-off.** `expires_at` is the first write's time plus the
+  `max_age_days` the caller passes (`None` is never); later writes and reads
+  do not extend it, and a write after it passed starts a new cache.
+- **Deleted with the detector.** `unregister_detector` calls
+  `delete_cache`.
+
+```python
+from vtscore.detectors import label_vector_cache as cache
+
+cache.write_vectors(det_id, "dinov3_vitb16", {eid: (vec, box)}, dim=768, max_age_days=30)
+cache.write_score_rows(det_id, "dinov3_vitb16", {eid: rows}, dim=768, max_age_days=30)
+hits = cache.read_entries(det_id, "dinov3_vitb16", element_ids, dim=768)  # {eid: CachedLabelEntry}
+cache.prune(det_id, live_element_ids)   # entries no longer in the labelset, every embedder
+cache.delete_expired(det_id)            # aged-off embedders' caches; the detector stays
+```
+
+### How the labelset passes use it
+
+`vtscore/detectors/labelset_vector_cache.py` (#5763) is the cache as one
+labelset pass sees it. `populate_label_embeddings` and
+`populate_label_local_features` build a `LabelVectorDiskCache` for the pass's
+keying embedder and consult it after the dataset being scored and the other
+loaded datasets, before an origin file; see
+[`populate_label_embeddings`](#populate_label_embeddingsdet_ctx-labelset--media_type-snap-on_progressnone).
+Those two come first so a label they hold keeps the vector they hold: the
+cache changes when a vector is computed, never what it is.
+
+- **Addressed by `DetectorContext.label_cache_id`**, never `detector_id`.
+  The detector Load sets it to the registry id, so a re-embed and a learned
+  sort on the loaded context use it too. Find's, AutoFind's and portable
+  export's throwaway contexts keep `detector_id` empty (so
+  `record_detector_embedder` stays a no-op) and set `label_cache_id` to the
+  registry id (`cache_id_for_registry_id`). The CLI sets it when the
+  detector's name maps to a registry entry in the same data directory
+  (`cache_id_for_detector_name`). A context without one, the eval harness's
+  and a bare test context included, neither reads nor writes.
+- **Reads are lazy.** An element's entry is read the first time a label
+  misses the loaded datasets, once per pass.
+- **Writes are batched and deduplicated.** A part is written only when the
+  cache does not already hold it bit for bit, so a label the scored dataset
+  holds is written once, not on every pass. A training vector is written
+  only when it is final for the element's own box, so a failed patch pool
+  is retried rather than kept. A pass that ends early (cancelled, or an
+  error) still writes what it resolved.
+- **Pruned when a pass completes**: entries of elements no longer in the
+  labelset go, in every embedder.
+- **Stamped from the host's age-off.** A new cache's `expires_at` is set
+  from `get_setting("dataset_max_age_days")`.
+- **Never fails a pass.** A cache that cannot be read or written is logged
+  and the pass carries on without it.
+
+`cached_vector_element_ids(detector_id, element_ids)` answers which labels
+have a cached vector in any embedder; `POST /api/find/check-labels` counts
+those as resolved instead of fetching and embedding them.
+
+`write_local_features` takes `StructuralFeatures`, and
+`CachedLabelEntry.local_features` gives them back. `dim` is the embedder's
+vector width (`vtscore.embedding.binding.expected_dim_for_embedder`), or
+`None` for an embedder that declares none: a read then only checks each entry
+against its manifest. Each write, prune and delete stores
+`cache_summary(det_id)`, per embedder `{"expires_at", "entries"}`, on the
+registry entry.
+
+### Age-off in the app
+
+A read deletes an aged-off cache and misses. `GET /api/detectors/registry`
+also sweeps them, as `GET /api/datasets/registry` unregisters an expired
+dataset: the registry summary says whether any embedder's date has passed,
+so a listing calls `delete_expired` only for a detector that has one. Each
+listed detector carries `vectors_cached` and `vectors_expires_at` (its own
+embedder's date, else the earliest), which the Dashboard's detector
+**Age-Off** column shows, under the same `dataset_max_age_days` gate as the
+dataset column. A detector is then *cold* (nothing cached: a Load embeds),
+*warm* (vectors on disk, not in memory: a Load reads them) or *loaded*.
+
+### Why it is shaped this way
+
+A label the loaded datasets do not hold goes down the origin path: an
+importer fetch and one or two forward passes each (a patch label needs its
+training vector and its score-row stack, a structural label its local
+features). A few dozen of those, one after another, take minutes, and without
+a disk cache nothing survives an Unload or a restart, while Find, AutoFind,
+export and the CLI start cold on every run. A dataset never pays this, because
+its vectors live in its pickle.
+
+- **Age-off removes the vectors, never the detector.** A detector's labels are
+  the user's work and hold no vectors; datasets age off to limit how long
+  vectors sit on disk, and dropping the cache meets that goal. There is one
+  setting, the server's `dataset_max_age_days`, with no detector-specific
+  one, and a date is fixed when a cache starts: use does not renew it.
+- **Heads, thresholds and calibration stay in memory.** Training on a few
+  dozen cached vectors is quick, so persisting a head would gain little.
+- **Per embedder.** A detector that meets a dataset whose embedder of its type
+  differs re-embeds in that embedder (`maybe_start_label_reembed`, in
+  `embedder_sync.py`). Each embedder keeps its own cache, so switching back
+  costs nothing, and each ages off on its own date.
+- **Size.** The score-row stack dominates: a DINOv3 patch label is 197 rows of
+  768, about 300 KB at float16 or 600 KB at float32, so a 50-label patch
+  detector needs 15 to 30 MB; a 50-label SigLIP detector needs under 1 MB.
+- **Not done:** one store shared by every detector (two detectors that label
+  the same media each cache it; deduplicate only if disk use becomes a
+  problem); reading vectors out of an unloaded `trained_on` dataset's pickle
+  (unpickling a whole dataset costs more than embedding a few dozen labels);
+  and freshness checks beyond the width, which datasets do not make either.
+  Making the origin path itself faster is
+  [`scalability.md` § S11](../../../docs/plans/scalability.md#s11-cross-dataset-label-population--serial-io-on_labels).
 
 ---
 
@@ -576,10 +724,26 @@ populated:
    from the source `patch_grid` every pass - the cache is keyed by
    stable element id (origin/md5), intentionally stable across region
    edits.
-2. Otherwise, resolve the element's origin to a file via
+2. Otherwise, if it resolves in another loaded dataset, make the same read
+   there (`labelset_borrow.LoadedDatasetBorrow`, zero I/O). The gate is the
+   concrete embedder name the pass keys on: a vector is borrowed only from
+   `media["embeddings"][name]`, and a `patch_grid` only from a media whose
+   patch slot is that embedder, so a `clip` dataset never lends to a
+   `siglip` pass. A boxed label on a patch detector is borrowed only when the
+   grid yields its patch. The detector's registry `trained_on` datasets are
+   tried first. The score-row stack and a structural detector's local
+   features (`populate_label_local_features`) borrow the same way.
+3. Otherwise, when `det_ctx.label_cache_id` names a registered detector,
+   read the vector its [label-vector cache](#label-vector-cache) holds for
+   the element in this embedder, final for the element's own `region_box`
+   (`labelset_vector_cache.LabelVectorDiskCache`). The score-row stack and
+   the local features read the cache the same way.
+4. Otherwise, resolve the element's origin to a file via
    `resolve_file_context` and embed it with the active dataset's
    embedder.
-3. Cache the result on `det_ctx.label_embeddings`.
+5. Cache the result on `det_ctx.label_embeddings`, and write every vector
+   steps 1, 2 and 4 produced to the label-vector cache when it does not
+   hold it already.
 
 If the active dataset's embedder name differs from
 `det_ctx.embedder`, the cache is cleared first - mixing vectors from
@@ -642,10 +806,12 @@ for a typed query's head, which the counts alone never give. It adds
 `hold_labels` (`QUERY_HOLD_LABELS`) and `hold_owed`: on a typed query's head
 whose labels meet the quota, the hold below is why, and `hold_owed` is the
 labels still owed to it (`0` otherwise, #4889).
-`query_holds(n_good, n_bad, *, patch_space, hold=QUERY_HOLD_LABELS)` is the
+`query_holds(n_good, n_bad, *, patch_space, hold=None)` is the
 typed query's hold (#4736): on a known single-vector space (`patch_space`
 `False`, from `training_calibration._patch_space_for`) a typed-query detector keeps its
-query's head past the quota until its labels number `QUERY_HOLD_LABELS` (30).
+query's head past the quota until its labels number *hold*, which defaults to
+`QUERY_HOLD_LABELS` read at call time. That is 0 since #5556, so the app hands
+over at the quota on every space; an eval arm passes another *hold*.
 A patch space, or an embedder the registry does not know, has no hold.
 `_query_tier` and `cached_head_is_current` read it, and the learned-sort
 payload reports it as `query_hold`, so the Train view keeps the text sort on
@@ -847,7 +1013,7 @@ Every entry point resolves its cache through the active
 | `clear_progress_cache()`                        | Drop *every* cached pair. Call when votes are cleared, medias change, etc. |
 | `drop_progress_cache(dataset_id, detector_id)`  | Drop one pair's cache, as a rehydrate does when it restarts that pair's label history |
 | `invalidate_progress_cache_from(media_id)`      | Truncate the active pair's cache to just before `media_id` first appeared (vote-flip case) |
-| `inject_live_model(good, bad, model, threshold, *, smart_threshold=None, beta=None)`| Register a model produced by `train_and_score` so the cache can reuse it; `beta` is the balance `threshold` was drawn at, so Stable never compares detectors across two balances' lines; `smart_threshold` is deprecated and ignored (#5134) |
+| `inject_live_model(good, bad, model, threshold, *, smart_threshold=None, beta=None)`| Register a model produced by `train_and_score` so the cache can reuse it; `beta` is the balance `threshold` was drawn at, so Stable never compares detectors across two balances' lines; `smart_threshold` is deprecated and ignored (#5134). A model that lands after its step was built without one rewinds the cache to that step, so the next advance gives it the model (#5773); only the modelless steps after the last model-bearing one are rewound, so the Stable baseline is unchanged |
 | `recreate_model_at_time(clips_dict, label_history, time_index)` | Return `(model, threshold, good_ids, bad_ids)` for step `time_index` |
 | `calculate_fbeta_over_time(..., beta=None)`     | Per-step best F-beta on current votes at the session's balance (Smart's points) |
 | `calculate_prediction_stability_over_time(...)` | Per-step raw and confident flip counts on unlabeled medias             |
@@ -997,6 +1163,10 @@ settings, so `clipper_matches` compares the two exactly.
   scores. Every load re-derives the head from origins. A kept test
   verdict sits beside the labelset as ids, labels and range numbers, and
   is checked against the labels by digest, not by any stored vector.
+  The one copy of label vectors on disk is the
+  [label-vector cache](#label-vector-cache): keyed by registry id, checked
+  on every read, aged off and deleted with the detector, and never more
+  than a shortcut past re-deriving them.
 - **Origins are stable across datasets.** `stable_element_id` is
   computed from origin / md5 fields, so the same training label
   identifies the same source file no matter which dataset is loaded.

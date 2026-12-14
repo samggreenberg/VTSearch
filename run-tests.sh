@@ -53,7 +53,7 @@
 #      construction on the wrong tree, so whether it is the right tree is asked
 #      first.
 #   2. The cheap gates, CONCURRENTLY, every one to completion. Linters, doc
-#      invariants, snapshot drift: fourteen single-threaded checks that read
+#      invariants, snapshot drift: fifteen single-threaded checks that read
 #      the tree and write nothing, bounded by codespell (~9s warm). Serially
 #      they were 37s; together they are the length of the slowest one, and one
 #      pass reports every stage-2 failure instead of the first.
@@ -743,7 +743,7 @@ fi
 # ---------------------------------------------------------------------------
 # Stage 2: the cheap gates, concurrently, every one to completion.
 #
-# Fourteen single-threaded checks that read the tree and write nothing but
+# Fifteen single-threaded checks that read the tree and write nothing but
 # temp files, so they cannot interfere with each other. Serially they took
 # 37s on a warm box (codespell ~9s, check-docs ~4s, the rest a second or two
 # each, plus a cold page cache on the first run of a session); together they
@@ -799,6 +799,20 @@ _gate_dockerfiles() { python scripts/gates/check-dockerfiles.py ; }
 # browser-free (see scripts/screenshots/README.md); the pixel-diff
 # (check.sh) needs chromium and stays a manual chore.
 _gate_screenshot_wiring() { python scripts/screenshots/wiring-check.py ; }
+# Frontend style audit: the docs/style-guide.md rules the static scan can see
+# (token bypasses, specificity traps, a disabled button that doesn't say why),
+# over frontend/src. A deliberate exception is marked beside its code with
+# `// style-ok(<rule>): <why>`; a marker that excuses nothing fails too, so
+# the exceptions can't outlive their code. See .claude/skills/style-check/.
+_gate_style_audit() { python .claude/scripts/style-check.py --check ; }
+# Zoneless field writes (#5794): a plain field the template reads, assigned in
+# an async callback (a subscribe, a timer, a promise, the far side of an await)
+# that never calls markForCheck(), renders stale under zoneless change
+# detection, and specs fed synchronous `of(...)` fakes never see it. Node, not
+# Python: it reads the templates with the build's own @angular/compiler, so it
+# needs frontend/node_modules and runs with the frontend gates. A deliberate
+# exception is marked `// zoneless-ok: <why>`; see docs/FRONTEND.md §5.
+_gate_zoneless_fields() { node frontend/scripts/check-zoneless-fields.mjs ; }
 # vtscore package docs: every top-level module / sub-package of vtscore/ is
 # covered by a packages/ doc. (Line-number anchors are check-docs.py's, repo-wide.)
 _gate_vtscore_docs() { python scripts/gates/check-vtscore-docs.py ; }
@@ -827,14 +841,20 @@ _start_lane gate "documentation" _gate_check_docs
 # Skipped on a `slides` run: none of these can see a deck. deptry reads
 # imports, the OpenAPI and doc-inventory snapshots are generated from the
 # app's registries, and the rest scan Dockerfiles / user-docs screenshots /
-# vtscore. The guard above has already established that nothing outside
-# slides/ changed, so there is nothing here for them to find.
+# frontend SCSS / vtscore. The guard above has already established that
+# nothing outside slides/ changed, so there is nothing here for them to find.
 if ! $_is_slides_run; then
     _start_lane gate "deptry" _gate_deptry
     _start_lane gate "OpenAPI snapshot drift" _gate_openapi_drift
     _start_lane gate "generated doc inventories" _gate_doc_inventories
     _start_lane gate "Dockerfiles" _gate_dockerfiles
     _start_lane gate "user-docs screenshot wiring" _gate_screenshot_wiring
+    _start_lane gate "frontend style audit" _gate_style_audit
+    # Wherever the frontend build and npm audit run: it needs node_modules, and
+    # a branch that changes no frontend/ path gives it nothing to judge.
+    if $_run_frontend_check && [ -d frontend/node_modules ]; then
+        _start_lane gate "zoneless field writes" _gate_zoneless_fields
+    fi
     _start_lane gate "vtscore package docs" _gate_vtscore_docs
     _start_lane gate "extension docs" _gate_extension_docs
     _start_lane gate "calibration script index" _gate_calibration_index
@@ -1262,13 +1282,13 @@ elif [[ ${#_skipped_gates[@]} -gt 0 ]]; then
         echo "  - $_g"
     done
     if $_fe_proven_skip; then
-        echo "  (frontend build, npm audit and Vitest skipped: this branch changes no frontend/ path)"
+        echo "  (frontend build, zoneless field writes, npm audit and Vitest skipped: this branch changes no frontend/ path)"
     fi
     echo ""
     echo "Everything that ran is green. This is not the full gate."
 elif $_run_pytest; then
     if $_fe_proven_skip; then
-        echo "RUN PASSED (all gates green; frontend build, npm audit and Vitest skipped:"
+        echo "RUN PASSED (all gates green; frontend build, zoneless field writes, npm audit and Vitest skipped:"
         echo "            this branch changes no frontend/ path, so they had nothing to judge)"
     else
         echo "RUN PASSED (all gates green; pytest summary above)"

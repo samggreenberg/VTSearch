@@ -1,10 +1,12 @@
 
 import { HttpTestingController } from '@angular/common/http/testing';
+import type { WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { CenterPanelComponent } from './center-panel.component';
 import { EmbedderInfo, Media } from '../../models/api.models';
 import { RegionBox } from './image-viewer/image-viewer.component';
+import type { StrayLabelVote } from './stray-label/stray-label.component';
 import { ANIMATIONS_OFF_CLASS, ANIMATIONS_ON_CLASS } from '../../utils/reduced-motion';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import { settleZoneless } from '../../testing/settle-resource';
@@ -131,6 +133,50 @@ describe('CenterPanelComponent (zoneless keyboard canary)', () => {
     component.forkRequested.subscribe(() => forked++);
     (votingOverlay().querySelector('.fork-btn') as HTMLButtonElement).click();
     expect(forked).toBe(1);
+  });
+
+  // #5769: a stored label whose item is not in the dataset is shown in place
+  // of the item, ahead of the "nothing left" pane, and the vote keys go to it:
+  // a flip at once, a removal only on the second press.
+  it('routes the vote keys to a stray label, never to the item underneath', async () => {
+    const strayVotes: StrayLabelVote[] = [];
+    component.strayLabelVoted.subscribe((v) => strayVotes.push(v));
+    fixture.componentRef.setInput('exhausted', true);
+    fixture.componentRef.setInput('strayLabel', {
+      id: 'e1',
+      name: 'sunset.jpg',
+      label: 'good',
+      thumbnailUrl: '',
+      isAudio: false,
+      fallbackIcon: '\u25A1',
+      blurred: false,
+    });
+    await settleZoneless(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('vt-stray-label')?.textContent).toContain('sunset.jpg');
+    expect(el.querySelector('.exhausted-pane')).toBeNull();
+    expect(el.querySelector('vt-document-viewer')).toBeNull();
+    expect(el.querySelector('.metadata-tray')).toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    await settleZoneless(fixture);
+    expect(strayVotes).toEqual([{ id: 'e1', vote: 'bad' }]);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await settleZoneless(fixture);
+    expect(strayVotes).toHaveLength(1);
+    expect(el.querySelector('.stray-confirm-hint')).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await settleZoneless(fixture);
+    expect(strayVotes).toEqual([{ id: 'e1', vote: 'bad' }, { id: 'e1', vote: 'good' }]);
+    httpMock.expectNone('/api/medias/1/vote');
+
+    // Dropped, the pane goes back to what it showed before.
+    fixture.componentRef.setInput('exhausted', false);
+    fixture.componentRef.setInput('strayLabel', null);
+    await settleZoneless(fixture);
+    expect(el.querySelector('vt-stray-label')).toBeNull();
+    expect(el.querySelector('vt-document-viewer')).not.toBeNull();
   });
 
   it('shows the undo toast after a keyboard Cmd/Ctrl-Z, with no manual detectChanges', async () => {
@@ -386,9 +432,9 @@ describe('CenterPanelComponent', () => {
 
     it('offers no region drawing on a face, whose embedder would drop the box', () => {
       fixture.componentRef.setInput('media', faceMedia);
-      (component as unknown as { embedderInfos: EmbedderInfo[] }).embedderInfos = [
+      (component as unknown as { embedderInfos: WritableSignal<EmbedderInfo[]> }).embedderInfos.set([
         { name: 'face', media_type_id: 'face', supports_patch_regions: false },
-      ];
+      ]);
       TestBed.tick();
       expect(component.regionDrawOffered).toBe(false);
       expect(component.imageViewer()!.regionDraw()).toBe(false);
@@ -399,9 +445,9 @@ describe('CenterPanelComponent', () => {
 
     it('offers it on a still type whose embedder reads regions', () => {
       fixture.componentRef.setInput('media', faceMedia);
-      (component as unknown as { embedderInfos: EmbedderInfo[] }).embedderInfos = [
+      (component as unknown as { embedderInfos: WritableSignal<EmbedderInfo[]> }).embedderInfos.set([
         { name: 'face', media_type_id: 'face', supports_patch_regions: true },
-      ];
+      ]);
       expect(component.regionDrawOffered).toBe(true);
     });
 
@@ -798,7 +844,7 @@ describe('CenterPanelComponent', () => {
     const imageMedia: Media = { ...mockMedia, media_type: 'image', filename: 'pic.png', embedder: 'enc' };
 
     function withEmbedders(infos: EmbedderInfo[]): void {
-      (component as unknown as { embedderInfos: EmbedderInfo[] }).embedderInfos = infos;
+      (component as unknown as { embedderInfos: WritableSignal<EmbedderInfo[]> }).embedderInfos.set(infos);
     }
 
     function info(over: Partial<EmbedderInfo>): EmbedderInfo {
@@ -1104,6 +1150,35 @@ describe('CenterPanelComponent', () => {
       action.click();
       await settleZoneless(fixture);
 
+      expect(navigate).toHaveBeenCalledWith(['/dashboard']);
+    });
+
+    /**
+     * Autopilot's stop at Done (#5774): the detector is trained, so the
+     * Dashboard is the primary way on, and Manual the way to label more.
+     */
+    it("leads with the Dashboard on Autopilot's Done stop, and offers Manual when asked", async () => {
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      fixture.componentRef.setInput('trainedStop', true);
+      exhaust();
+      const buttons = () =>
+        Array.from(fixture.nativeElement.querySelectorAll('.exhausted-pane button')) as HTMLButtonElement[];
+      expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Go to Dashboard']);
+      expect(buttons()[0].classList).toContain('btn--primary');
+
+      fixture.componentRef.setInput('manualOffered', true);
+      TestBed.tick();
+      expect(buttons().map((b) => b.textContent!.trim())).toEqual(['Go to Dashboard', 'Keep labeling in Manual']);
+      const manual = vi.fn();
+      component.manualRequested.subscribe(manual);
+      buttons()[1].click();
+      await settleZoneless(fixture);
+      expect(manual).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
+
+      buttons()[0].click();
+      await settleZoneless(fixture);
       expect(navigate).toHaveBeenCalledWith(['/dashboard']);
     });
 

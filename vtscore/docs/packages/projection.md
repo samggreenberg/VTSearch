@@ -211,7 +211,10 @@ set. It splits the work by cost profile:
   they are computed once and **cached on the media dicts**, which means
   a text computed at ingest persists inside the dataset pickle and every
   later browse or subset re-fit reuses it (fields `signpost_text`,
-  `signpost_text_source`, `signpost_text_kind`). Cached strings are
+  `signpost_text_source`, `signpost_text_kind`). A text computed later,
+  by a lazy Browse build, a subset build or a relabel, is written into the
+  container's `signpost_texts.json` entry, which loading folds back into
+  the medias, so the next process reuses it too. Cached strings are
   derived text, which the
   [no-persisted-vectors rule](../architecture.md#the-no-persisted-vectors-rule)
   allows.
@@ -332,6 +335,13 @@ The 1-D similarity order (`similarity_order.py`) is stored the same way, as
 the container's `similarity_order.json`: media ids only, served while it
 still names every current item (ids removed since are skipped) and re-fit
 once it misses one.
+
+Signpost texts computed after the dataset pickle was written go in the
+container's `signpost_texts.json` (`container.append_signpost_texts`):
+each item's text fields and `md5`, keyed by media id. `read_container`
+folds the entry into the medias, skipping an id the pickle lacks or whose
+`md5` differs. Rewriting the pickle writes a fresh container without the
+entry, so the entry is always the newer copy and wins.
 
 Storing a projection and its pyramid **is** a carve-out from the
 [no-persisted-vectors rule](../architecture.md#the-no-persisted-vectors-rule),

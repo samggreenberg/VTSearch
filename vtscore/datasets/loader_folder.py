@@ -56,6 +56,17 @@ def _iter_scan_files(folder: Path, pattern: str, recursive: bool) -> Iterator[Pa
         yield from iter_glob_top_level(folder, pattern)
 
 
+def _scan_patterns(mt: Any) -> list[str]:
+    """*mt*'s import globs, minus any that repeat an earlier one ignoring case.
+
+    The folder scans match regardless of case (#5782), so a media type that
+    lists both ``*.jpg`` and ``*.JPG`` would otherwise import each such file
+    twice.  Deduping the patterns rather than the scanned paths keeps the
+    streaming loader from holding every path it has seen.
+    """
+    return list(dict.fromkeys(pattern.lower() for pattern in mt.file_extensions))
+
+
 def _iter_media_files(folder_path: Path, mt: Any, recursive: bool) -> Iterator[Path]:
     """Stream every media file of type *mt* under *folder_path*, lazily.
 
@@ -66,7 +77,7 @@ def _iter_media_files(folder_path: Path, mt: Any, recursive: bool) -> Iterator[P
     (massive-folder) case so peak memory stays bounded by the chunk size
     rather than the total file count.
     """
-    for ext in mt.file_extensions:
+    for ext in _scan_patterns(mt):
         yield from _iter_scan_files(folder_path, ext, recursive)
 
 
@@ -94,7 +105,7 @@ def _resolve_folder_load_inputs(
         raise ValueError(f"Invalid media type: {media_type}")
 
     media_files: list[Path] = []
-    for ext in mt.file_extensions:
+    for ext in _scan_patterns(mt):
         media_files.extend(_scan_files(folder_path, ext, recursive))
 
     if not media_files:

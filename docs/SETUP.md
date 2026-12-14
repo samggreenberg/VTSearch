@@ -161,9 +161,9 @@ To override the auto-detection, pass an argument:
 bash scripts/install.sh cpu          # force the CPU-only install
 bash scripts/install.sh gpu          # force the GPU install (auto-detect the CUDA tag)
 bash scripts/install.sh cu118        # force the GPU install with an explicit tag (CUDA 11.8, older drivers)
-bash scripts/install.sh cu126        # ... CUDA 12.6 (Volta through Hopper)
+bash scripts/install.sh cu126        # ... CUDA 12.6 (Volta through Hopper; gets cuML)
 bash scripts/install.sh cu128        # ... CUDA 12.8 (Blackwell; drops Volta)
-bash scripts/install.sh cu129        # ... CUDA 12.9 (Turing through Blackwell; the only tag that gets cuML)
+bash scripts/install.sh cu129        # ... CUDA 12.9 (Turing through Blackwell; gets cuML)
 ```
 
 Expect several minutes either way; pip goes quiet for tens of seconds at a time
@@ -239,9 +239,9 @@ deployment supplies its own (see
 The **GPU** path additionally:
 
 - installs **cuML / RAPIDS** from NVIDIA's package index for GPU-accelerated
-  UMAP and k-means, on the `cu129` tag only (see
-  [Picking the CUDA tag](#picking-the-cuda-tag); on any other tag the step
-  skips itself with a message). This is a **multi-GB** download; it is
+  UMAP and k-means, on the `cu129` and `cu126` tags only (see
+  [Picking the CUDA tag](#picking-the-cuda-tag); on `cu118` and `cu128` the
+  step skips itself with a message). This is a **multi-GB** download; it is
   best-effort (a failure leaves the CPU fallback in place) and
   `VTSEARCH_SKIP_CUML=1` skips it, e.g. on a host that can't reach
   `pypi.nvidia.com`.
@@ -491,8 +491,9 @@ The embedder lock and the hidden plugins (the all-types image's hidden media
 types among them) are seeded into the `/app/data` volume (by
 `scripts/install/seed_labbench_settings.py`), and Docker only seeds a fresh volume, so
 a volume an earlier LabBench image populated keeps that image's values. That is
-why each LabBench variant needs its own volume: `docker-compose.labbench-audio.yml`
-mounts `vtsearch-labbench-audio-data` rather than the `vtsearch-data` the other
+why each LabBench variant needs its own volume: `docker-compose.labbench.yml`
+mounts `vtsearch-labbench-data` and `docker-compose.labbench-audio.yml` mounts
+`vtsearch-labbench-audio-data`, rather than the `vtsearch-data` the full-image
 compose files share, and the all-types image above runs on
 `vtsearch-labbench-all-data`.
 
@@ -539,8 +540,8 @@ pipeline rather than an embedding space:
   The build bakes nothing: the app downloads no face models, so mount the
   deployment's own ([DEPLOYMENT.md](DEPLOYMENT.md#face-models)), or Face stays off.
 
-The lock does not yet force that pipeline in every import flow, or give the
-new-detector flow the embedded type (#4891).
+The lock does not force that pipeline in every import flow, or give the
+new-detector flow the embedded type.
 
 ### All image embedders
 

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, NgZone, OnDestroy, OnInit, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, OnDestroy, OnInit, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -54,18 +54,14 @@ import {
   formatEta,
   progressBarState,
 } from '../../utils/format-progress';
-import { iconSizeToGoalWidth, snapPanelWidthToGridColumns } from '../../utils/grid-icon-size';
 import { lineBalanceFrom } from '../../utils/line-balance';
 import { testLineState } from '../../utils/line-test';
 import type { LostPass } from '../../utils/find-pass';
 import { quotaNote } from '../../utils/label-quota';
 import type { LabelQuota } from '../../generated/api-client/models/label-quota';
-import {
-  coerceFocusMode,
-  coerceNonEmptyString,
-  coercePx,
-  type FocusMode,
-} from '../../utils/settings-coerce';
+import { coerceFocusMode, type FocusMode } from '../../utils/settings-coerce';
+import { PanelResizeDirective } from '../../directives/panel-resize.directive';
+import { PanelLayoutService } from '../../services/panel-layout.service';
 
 /**
  * How long the balance picker has to settle before its `POST /api/balance`
@@ -90,10 +86,11 @@ const BALANCE_POST_DEBOUNCE_MS = 150;
     LineTestStageComponent,
     LineTestResultComponent,
     SidePanelToggleComponent,
+    PanelResizeDirective,
   ],
   templateUrl: './find-view.component.html',
   styleUrl: './find-view.component.scss',
-  providers: [PairScopeService, LineTestSessionService],
+  providers: [PairScopeService, LineTestSessionService, PanelLayoutService],
 })
 export class FindViewComponent implements OnInit, OnDestroy {
   private mediasApi = inject(MediasApiService);
@@ -105,7 +102,6 @@ export class FindViewComponent implements OnInit, OnDestroy {
   private loadingTasksSvc = inject(DashboardLoadingTasksService);
   private toast = inject(ToastService);
   private dialog = inject(VtDialogService);
-  private ngZone = inject(NgZone);
   private activeContext = inject(ActiveContextService);
   private pairRecovery = inject(PairRecoveryService);
   private activeDetector = inject(ActiveDetectorService);
@@ -117,6 +113,9 @@ export class FindViewComponent implements OnInit, OnDestroy {
   private settingsState = inject(SettingsStateService);
   /** Public: the template hands the left panel `panelHide.left()`. */
   readonly panelHide = inject(PanelHideStateService);
+  /** Component-provided: the side panels' widths, shared with Train (#5795).
+   *  Public: the template binds the dividers and the left grid size to it. */
+  readonly panels = inject(PanelLayoutService);
   private browseSubset = inject(BrowseSubsetService);
   /** Public: the wait overlay binds this service's progress signals directly. */
   browsePrep = inject(BrowseSubsetPrepService);
@@ -133,6 +132,8 @@ export class FindViewComponent implements OnInit, OnDestroy {
 
   readonly layoutRef = viewChild.required<ElementRef<HTMLElement>>('layout');
   readonly centerPanel = viewChild(CenterPanelComponent);
+  private readonly leftPanel = viewChild(LeftPanelComponent);
+  private readonly rightPanel = viewChild(RightPanelComponent);
 
   /** The loaded medias' type, which every per-media panel preference is keyed
    *  on. Written from the media-state effect and read by the `computed`s below,
@@ -140,7 +141,7 @@ export class FindViewComponent implements OnInit, OnDestroy {
   private readonly currentMediaType = signal('');
 
   /**
-   * The five per-media-type panel preferences, bound to {@link currentMediaType}
+   * The two focus modes, bound to {@link currentMediaType}
    * through `SettingsStateService.perMediaType` (issue #3447). Each is a
    * `computed` over the settings signal, replacing the shadow `Record` + the
    * effect that mirrored settings into it + the second re-derivation on a
@@ -150,12 +151,10 @@ export class FindViewComponent implements OnInit, OnDestroy {
    * behind an `if (dict && typeof dict === 'object')` guard, so a key that went
    * absent server-side left the last-seen copy in place for the life of the
    * view. A `computed` has no such state.
+   *
+   * The other per-media-type panel preferences, the grid icon sizes and the
+   * saved widths, are `panels`'.
    */
-  private readonly gridIconSizeLeftPref = this.settingsState.perMediaType<string>(
-    'grid_icon_size_left',
-    this.currentMediaType,
-    { fallback: 'M', coerce: coerceNonEmptyString },
-  );
   private readonly focusPref: Record<'left' | 'right', PerMediaTypePref<FocusMode>> = {
     left: this.settingsState.perMediaType<FocusMode>('focus_mode_left', this.currentMediaType, {
       fallback: 'click',
@@ -166,32 +165,14 @@ export class FindViewComponent implements OnInit, OnDestroy {
       coerce: coerceFocusMode,
     }),
   };
-  private readonly panelPxPref: Record<'left' | 'right', PerMediaTypePref<number | null>> = {
-    left: this.settingsState.perMediaType<number | null>(
-      'panel_pct_left',
-      this.currentMediaType,
-      { fallback: null, coerce: coercePx },
-    ),
-    right: this.settingsState.perMediaType<number | null>(
-      'panel_pct_right',
-      this.currentMediaType,
-      { fallback: null, coerce: coercePx },
-    ),
-  };
-
   /**
    * Template-bound, and `computed` rather than mirrored: under zoneless a
    * binding tracks these directly and repaints on its own (see
    * `docs/FRONTEND.md` section 5), where the plain-field-plus-effect shape they
    * replace needed the effect's write to schedule change detection.
    */
-  readonly gridGoalWidthLeft = computed(() =>
-    iconSizeToGoalWidth(this.gridIconSizeLeftPref.value()),
-  );
   readonly focusModeLeft = this.focusPref.left.value;
   readonly focusModeRight = this.focusPref.right.value;
-  leftWidth = 260;
-  rightWidth = 300;
 
   /**
    * The left work queue: the scored ranking with verified items removed. The
@@ -315,13 +296,6 @@ export class FindViewComponent implements OnInit, OnDestroy {
   readonly rightCollapsed = computed(
     () => this.panelHide.right() && !(this.verdictShown() && !this.verdictFolded()),
   );
-  /** A folded side's strip, in px; the `.layout--*-collapsed` rules in the SCSS match it. */
-  private readonly COLLAPSED_WIDTH = 48;
-
-  private readonly LEFT_MIN = 180;
-  private readonly RIGHT_MIN = 150;
-  private readonly CENTER_MIN = 100;
-  private readonly DIVIDER_TOTAL = 16; // 2 × 8px dividers
   private readonly destroyRef = inject(DestroyRef);
   /**
    * Balances (betas) awaiting their `POST /api/balance` (#4413), funnelled
@@ -341,14 +315,20 @@ export class FindViewComponent implements OnInit, OnDestroy {
    * picker) and the only response that can install a threshold.
    */
   private readonly betaRequests$ = new Subject<number>();
-  private dragging = false;
-  private draggingRight = false;
-  private boundMouseMove = this.onMouseMove.bind(this);
-  private boundMouseUp = this.onMouseUp.bind(this);
-  private boundRightMouseMove = this.onRightMouseMove.bind(this);
-  private boundRightMouseUp = this.onRightMouseUp.bind(this);
 
   constructor() {
+    this.panels.attach({
+      layout: () => this.layoutRef().nativeElement,
+      mediaType: this.currentMediaType,
+      leftCollapsed: this.leftCollapsed,
+      rightCollapsed: this.rightCollapsed,
+      open: (side) => this.openPanel(side),
+      // Review's list is the left grid; the right has one on Review only, the
+      // result standing in for it on Autopilot.
+      leftGrid: computed(() => this.leftPanel()?.mediaListComponent()),
+      rightGrid: this.rightPanel,
+    });
+
     // The Autopilot-only lock can land after the user reached Review (settings
     // still loading on a deep link): the tab bar is gone, so bring them back.
     effect(() => {
@@ -401,18 +381,6 @@ export class FindViewComponent implements OnInit, OnDestroy {
         if (this.lineTest.test()) this.lineTest.load();
       });
 
-    // The icon size and the two focus modes are `computed`s now, so nothing has
-    // to be re-derived here — but the saved panel widths are applied to plain
-    // fields and a CSS variable, so that write still needs a trigger. Reading
-    // the two resolved widths is it: they change when settings land and again
-    // on a media-type switch, which is exactly when the widths must be reapplied.
-    effect(() => {
-      const left = this.panelPxPref.left.value();
-      const right = this.panelPxPref.right.value();
-      if (left == null && right == null) return;
-      this.applyPanelPx();
-    });
-
     // A centre panel comes and goes with the tab and the test (#4524): Review
     // has one, and Autopilot has one while there is a pick to vote (#5502),
     // the stage taking the pane otherwise. Each new one needs its `init`: its
@@ -435,6 +403,8 @@ export class FindViewComponent implements OnInit, OnDestroy {
       const medias = this.mediaState.mediasSignal();
       if (medias.length > 0) {
         this.currentMediaType.set(medias[0].media_type);
+        // Restores a new media type's widths, then pays the on-load snap.
+        untracked(() => this.panels.onMediasLoaded());
       }
     });
 
@@ -490,8 +460,7 @@ export class FindViewComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.layoutRef().nativeElement.style.setProperty('--left-width', `${this.leftWidth}px`);
-    this.layoutRef().nativeElement.style.setProperty('--right-width', `${this.rightWidth}px`);
+    this.panels.start();
     // Find mode: an item's good/bad is the detector's presumption until a
     // human verifies it, so the big buttons read neutral and a click verifies
     // (rather than toggling the presumption off).  Cleared in ngOnDestroy.
@@ -567,6 +536,8 @@ export class FindViewComponent implements OnInit, OnDestroy {
     // the progress poll as part of the teardown above.
     this.pairScope.resetForNewPair();
     this.lineTest.clear();
+    // Paid by the medias effect when the new pair's medias land.
+    this.panels.armSnapOnLoad();
     this.voteState.loadVotes();
     this.runFindLabel();
   }
@@ -582,10 +553,6 @@ export class FindViewComponent implements OnInit, OnDestroy {
     // view from a screen they already walked away from. A no-op on the
     // handoff itself, which clears the wait before it navigates.
     this.browsePrep.cancel();
-    document.removeEventListener('mousemove', this.boundMouseMove);
-    document.removeEventListener('mouseup', this.boundMouseUp);
-    document.removeEventListener('mousemove', this.boundRightMouseMove);
-    document.removeEventListener('mouseup', this.boundRightMouseUp);
   }
 
   // --- Find-label scoring ---
@@ -676,111 +643,11 @@ export class FindViewComponent implements OnInit, OnDestroy {
       });
   }
 
-  // --- Divider drag ---
-
-  onDividerMouseDown(event: MouseEvent): void {
-    event.preventDefault();
-    this.dragging = true;
-    this.ngZone.runOutsideAngular(() => {
-      document.addEventListener('mousemove', this.boundMouseMove);
-      document.addEventListener('mouseup', this.boundMouseUp);
-    });
-  }
-
-  private onMouseMove(event: MouseEvent): void {
-    if (!this.dragging) return;
-    const layoutRect = this.layoutRef().nativeElement.getBoundingClientRect();
-    let newWidth = event.clientX - layoutRect.left;
-    if (!this.dragOpens('left', newWidth)) return;
-    const leftMax = layoutRect.width - this.DIVIDER_TOTAL - this.CENTER_MIN - this.rightExtent();
-    newWidth = Math.max(this.LEFT_MIN, Math.min(leftMax, newWidth));
-    // `leftWidth` is not template-bound — it only drives the `--left-width` CSS
-    // custom property set imperatively here — so no CD is needed and the former
-    // `ngZone.run` (a zoneless no-op anyway) is dropped.
-    this.leftWidth = newWidth;
-    this.layoutRef().nativeElement.style.setProperty('--left-width', `${newWidth}px`);
-  }
-
-  private onMouseUp(): void {
-    this.dragging = false;
-    document.removeEventListener('mousemove', this.boundMouseMove);
-    document.removeEventListener('mouseup', this.boundMouseUp);
-    // Released before the drag opened a folded side: nothing moved.
-    if (this.leftCollapsed()) return;
-    const leftPanelEl = this.layoutRef().nativeElement.querySelector('vt-left-panel') as HTMLElement | null;
-    if (leftPanelEl) {
-      const snapped = snapPanelWidthToGridColumns(leftPanelEl, this.leftWidth);
-      if (snapped !== null) {
-        const leftMax = this.layoutRef().nativeElement.getBoundingClientRect().width - this.DIVIDER_TOTAL - this.CENTER_MIN - this.rightExtent();
-        const clamped = Math.max(this.LEFT_MIN, Math.min(leftMax, snapped));
-        this.leftWidth = clamped;
-        this.layoutRef().nativeElement.style.setProperty('--left-width', `${clamped}px`);
-      }
-    }
-    this.savePanelPx('left');
-  }
-
-  // --- Right divider drag ---
-
-  onRightDividerMouseDown(event: MouseEvent): void {
-    event.preventDefault();
-    this.draggingRight = true;
-    this.ngZone.runOutsideAngular(() => {
-      document.addEventListener('mousemove', this.boundRightMouseMove);
-      document.addEventListener('mouseup', this.boundRightMouseUp);
-    });
-  }
-
-  private onRightMouseMove(event: MouseEvent): void {
-    if (!this.draggingRight) return;
-    const layoutRect = this.layoutRef().nativeElement.getBoundingClientRect();
-    let newWidth = layoutRect.right - event.clientX;
-    if (!this.dragOpens('right', newWidth)) return;
-    const rightMax = layoutRect.width - this.DIVIDER_TOTAL - this.CENTER_MIN - this.leftExtent();
-    newWidth = Math.max(this.RIGHT_MIN, Math.min(rightMax, newWidth));
-    this.rightWidth = newWidth;
-    this.layoutRef().nativeElement.style.setProperty('--right-width', `${newWidth}px`);
-  }
-
-  private onRightMouseUp(): void {
-    this.draggingRight = false;
-    document.removeEventListener('mousemove', this.boundRightMouseMove);
-    document.removeEventListener('mouseup', this.boundRightMouseUp);
-    if (this.rightCollapsed()) return;
-    const rightPanelEl = this.layoutRef().nativeElement.querySelector('vt-right-panel') as HTMLElement | null;
-    if (rightPanelEl) {
-      const snapped = snapPanelWidthToGridColumns(rightPanelEl, this.rightWidth);
-      if (snapped !== null) {
-        const layoutWidth = this.layoutRef().nativeElement.getBoundingClientRect().width;
-        const rightMax = layoutWidth - this.DIVIDER_TOTAL - this.CENTER_MIN - this.leftExtent();
-        const clamped = Math.max(this.RIGHT_MIN, Math.min(rightMax, snapped));
-        this.rightWidth = clamped;
-        this.layoutRef().nativeElement.style.setProperty('--right-width', `${clamped}px`);
-      }
-    }
-    this.savePanelPx('right');
-  }
-
-  /** A folded side's divider does nothing until it is dragged out past the
-   *  panel's minimum, which opens the side there. False while it stays folded. */
-  private dragOpens(side: PanelSide, width: number): boolean {
-    if (!(side === 'left' ? this.leftCollapsed() : this.rightCollapsed())) return true;
-    if (width < (side === 'left' ? this.LEFT_MIN : this.RIGHT_MIN)) return false;
-    this.openPanel(side);
-    return true;
-  }
-
-  /** The width each side takes in the grid: its strip's while folded. */
-  private leftExtent(): number {
-    return this.leftCollapsed() ? this.COLLAPSED_WIDTH : this.leftWidth;
-  }
-
-  private rightExtent(): number {
-    return this.rightCollapsed() ? this.COLLAPSED_WIDTH : this.rightWidth;
-  }
+  // --- Side panels ---
 
   /** Fold or open a side (#4673), remembering it; the open width survives the fold. */
   onTogglePanel(side: PanelSide): void {
+    this.panels.animatePop();
     if (side === 'left') {
       this.panelHide.set('left', !this.leftCollapsed());
     } else if (this.rightCollapsed()) {
@@ -1282,28 +1149,5 @@ export class FindViewComponent implements OnInit, OnDestroy {
    *  runFindLabel() takes care of clearing sortBusy. */
   onSortCancel(): void {
     this.detectorsFindApi.cancelFind().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
-  }
-
-  // --- Panel percentage helpers ---
-
-  private savePanelPx(side: 'left' | 'right'): void {
-    this.panelPxPref[side].set(side === 'left' ? this.leftWidth : this.rightWidth)?.subscribe();
-  }
-
-  /** Apply the widths saved for the active media type, clamped to the layout. */
-  private applyPanelPx(): void {
-    const layoutWidth = this.layoutRef().nativeElement.getBoundingClientRect().width || 1200;
-    const leftPx = this.panelPxPref.left.value();
-    if (leftPx != null) {
-      const leftMax = layoutWidth - this.DIVIDER_TOTAL - this.CENTER_MIN - this.rightExtent();
-      this.leftWidth = Math.max(this.LEFT_MIN, Math.min(leftMax, leftPx));
-      this.layoutRef().nativeElement.style.setProperty('--left-width', `${this.leftWidth}px`);
-    }
-    const rightPx = this.panelPxPref.right.value();
-    if (rightPx != null) {
-      const rightMax = layoutWidth - this.DIVIDER_TOTAL - this.CENTER_MIN - this.leftExtent();
-      this.rightWidth = Math.max(this.RIGHT_MIN, Math.min(rightMax, rightPx));
-      this.layoutRef().nativeElement.style.setProperty('--right-width', `${this.rightWidth}px`);
-    }
   }
 }

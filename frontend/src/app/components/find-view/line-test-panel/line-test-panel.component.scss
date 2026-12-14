@@ -28,7 +28,7 @@
   }
 
   &.done .ap-step-content {
-    opacity: 0.7;
+    opacity: 0.7;  // style-ok(dim-opacity): the done tier of the two-tier done/future step dims
   }
 
   &.future {

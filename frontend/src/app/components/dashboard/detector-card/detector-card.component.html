@@ -104,6 +104,9 @@
       @case ('created_at') {
         <td>{{ formatDate(detector().created_at) }}</td>
       }
+      @case ('vectors_expires_at') {
+        <td>{{ ageOffLabel }}</td>
+      }
       @case ('created_by') {
         <td>{{ detector().created_by || '-' }}</td>
       }

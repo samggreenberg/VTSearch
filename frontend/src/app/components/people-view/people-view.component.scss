@@ -10,7 +10,7 @@
 
 .people-view {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -92,7 +92,7 @@
 .people-person,
 .people-with {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -126,7 +126,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
   color: var(--text-primary);
-  font: inherit;
+  font: inherit;  // style-ok(font-inherit): an inline number input that reads as part of its sentence; no .form-input
 }
 
 .people-list-scroll {
@@ -177,7 +177,7 @@
 
 .people-row-text {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): text lines that read as one block
   min-width: 0;
 }
 
@@ -253,7 +253,7 @@
 
 .people-face-meta-row {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): text lines that read as one block
   min-width: 0;
 }
 

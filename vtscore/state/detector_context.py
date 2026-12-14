@@ -17,6 +17,14 @@ class DetectorContext:
 
     __slots__ = (
         "detector_id",
+        # The registry id whose on-disk label-vector cache the labelset passes
+        # read and write (:mod:`~vtscore.detectors.labelset_vector_cache`), or
+        # ``""`` for none.  Kept apart from ``detector_id`` because Find's,
+        # AutoFind's and export's throwaway contexts leave that empty on
+        # purpose (so ``record_detector_embedder`` stays a no-op there) and the
+        # CLI's name it after the detector, yet each may still use the cache.
+        # The eval harness and bare test contexts leave it empty: no cache.
+        "label_cache_id",
         "name",
         "media_type",
         # The concrete space the label cache / head is *currently* built in (an
@@ -253,8 +261,10 @@ class DetectorContext:
         media_type: str = "",
         embedder: str = "",
         embedder_type: str = "",
+        label_cache_id: str = "",
     ) -> None:
         self.detector_id: str = detector_id
+        self.label_cache_id: str = label_cache_id
         self.name: str = name
         self.media_type: str = media_type
         self.embedder: str = embedder

@@ -596,15 +596,21 @@ class TestDatasetRegistryContract:
         assert isinstance(data["datasets"], list)
 
 
-class TestDetectorsContract:
-    """GET/POST /api/detectors response shape."""
+class TestDetectorDetailContract:
+    """GET /api/detectors/registry/<id> response shape: the detector's labelset file, with its id."""
 
-    def test_list_returns_detectors_dict(self, client):
-        resp = client.get("/api/detectors")
+    def test_detail_returns_the_detector_file(self, client):
+        res = client.post(
+            "/api/detectors/registry",
+            json={"name": "Contract Detail", "media_type": "audio", "text_query": "q"},
+        )
+        detector_id = res.get_json()["detector"]["id"]
+        resp = client.get(f"/api/detectors/registry/{detector_id}")
         assert resp.status_code == 200
         data = resp.get_json()
-        assert "detectors" in data
-        assert isinstance(data["detectors"], list)
+        assert data["id"] == detector_id
+        assert data["name"] == "Contract Detail"
+        assert isinstance(data["labelset"]["labels"], list)
 
 
 class TestErrorResponseFormat:

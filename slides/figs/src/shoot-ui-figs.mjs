@@ -800,9 +800,13 @@ async function shootTrainLoop(page) {
     const page_no = TRAIN_STAGES.indexOf(stage) + 1;
     await shoot(page, `ui-train-loop.build${page_no}`);
   }
+  // Autopilot stops at Done (#5774): the centre then says the detector is
+  // trained and serves nothing more, so the session ends there, as a real one does.
+  const atDone = async () => (await page.locator('vt-center-panel .exhausted-pane').count()) > 0;
   while (
     cast < TRAIN_FINAL.maxVotes
     && (tally.good < TRAIN_FINAL.good || tally.bad < TRAIN_FINAL.bad || cast < TRAIN_FINAL.labels)
+    && !(await atDone())
   ) {
     await answer();
   }
@@ -810,7 +814,7 @@ async function shootTrainLoop(page) {
   // once it is still.
   await sorts.settled();
   sorts.stop();
-  log(`train loop: ${cast} votes — ${tally.good} good / ${tally.bad} bad`);
+  log(`train loop: ${cast} votes — ${tally.good} good / ${tally.bad} bad${(await atDone()) ? ', stopped at Done' : ''}`);
   if (!tally.bad) throw new Error('no Bad votes: the detector has nothing to separate');
   await assertVoteColumns(page);
   await shoot(page, 'ui-train-loop');

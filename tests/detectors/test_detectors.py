@@ -13,6 +13,22 @@ from vtscore.utils.hashing import content_md5
 from vtsearch.state import medias
 
 
+def _id_of(name: str) -> str:
+    """The registry id of the detector named *name*."""
+    from vtscore.detectors.registry import find_by_name
+
+    entry = find_by_name(name)
+    assert entry is not None, f"no detector named {name!r}"
+    return entry["id"]
+
+
+def _detail(client, name: str) -> dict:
+    """The detector named *name*, as ``GET /api/detectors/registry/<id>`` returns it."""
+    res = client.get(f"/api/detectors/registry/{_id_of(name)}")
+    assert res.status_code == 200, res.get_data(as_text=True)
+    return res.get_json()
+
+
 @pytest.fixture(autouse=True)
 def clean_detectors_dir():
     """Remove the detectors directory before and after each test."""
@@ -28,41 +44,55 @@ def clean_detectors_dir():
 class TestCreateDetector:
     def test_create_success(self, client):
         res = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Dog Barks", "media_type": "audio", "text_query": "sounds of dogs barking"},
         )
         assert res.status_code == 201
         data = res.get_json()
-        assert data["success"] is True
-        assert data["name"] == "Dog Barks"
-        assert data["text_query"] == "sounds of dogs barking"
-        assert data["num_labels"] == 0
+        assert data["ok"] is True
+        entry = data["detector"]
+        assert entry["name"] == "Dog Barks"
+        assert entry["text_query"] == "sounds of dogs barking"
+        assert entry["num_training"] == 0
+
+    def test_create_writes_the_file_and_the_entry_together(self, client):
+        """#5791: a create is never a file without an entry (invisible, yet holding its name)."""
+        from vtscore.detectors.registry import find_by_name
+
+        res = client.post(
+            "/api/detectors/registry",
+            json={"name": "Both Halves", "media_type": "audio", "text_query": "q"},
+        )
+        assert res.status_code == 201
+        entry = find_by_name("Both Halves")
+        assert entry is not None and entry["id"] == res.get_json()["detector"]["id"]
+        assert entry["created_by"] == "default"
+        assert _detail(client, "Both Halves")["text_query"] == "q"
 
     def test_create_missing_name(self, client):
         # ``name`` is required by the schema → 422 with the standard
         # flask-smorest envelope (``errors`` per-field).
         res = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"text_query": "sounds"},
         )
         assert res.status_code == 422
         assert "name" in res.get_json()["errors"]["json"]
 
-    def test_create_missing_text_query(self, client):
-        # ``name`` + ``media_type`` pass the schema; the
-        # "at-least-one-example" check runs in the handler → 400 with
-        # the standard error envelope (``message``).
+    def test_create_without_an_example(self, client):
+        # A detector may start with no query and no example: its labels come
+        # later, from Train or a label import.
         res = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Test", "media_type": "audio"},
         )
-        assert res.status_code == 400
-        assert "text_query" in res.get_json()["message"]
+        assert res.status_code == 201
+        assert res.get_json()["detector"]["examples"] == []
 
     def test_create_missing_media_type(self, client):
         # ``media_type`` is required by the schema → 422.
         res = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Test", "text_query": "sounds"},
         )
         assert res.status_code == 422
@@ -72,7 +102,7 @@ class TestCreateDetector:
         # ``media_type="any"`` passes schema length check; rejection
         # happens in the handler → 400 with ``message``.
         res = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Test", "media_type": "any", "text_query": "sounds"},
         )
         assert res.status_code == 400
@@ -80,18 +110,18 @@ class TestCreateDetector:
 
     def test_create_duplicate(self, client):
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Dog Barks", "media_type": "audio", "text_query": "dogs"},
         )
         res = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Dog Barks", "media_type": "audio", "text_query": "dogs again"},
         )
         assert res.status_code == 409
 
     def test_file_created_on_disk(self, client):
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Test Model", "media_type": "audio", "text_query": "test"},
         )
         files = list(get_detectors_dir().glob("*.json"))
@@ -305,7 +335,7 @@ class TestExamplesBecomeLabels:
                 {"type": "media", "value": "three.wav", "origin": self._URL_ORIGIN},
             ],
         )
-        labels = client.get("/api/detectors/ThreeSeeds").get_json()["labelset"]["labels"]
+        labels = _detail(client, "ThreeSeeds")["labelset"]["labels"]
         assert len(labels) == 3
         assert {lbl["label"] for lbl in labels} == {"good"}
         assert [lbl["filename"] for lbl in labels] == ["one.wav", "two.wav", "three.wav"]
@@ -320,35 +350,35 @@ class TestExamplesBecomeLabels:
             "UrlSeed",
             [{"type": "media", "value": "bark.wav", "origin": self._URL_ORIGIN}],
         )
-        labels = client.get("/api/detectors/UrlSeed").get_json()["labelset"]["labels"]
+        labels = _detail(client, "UrlSeed")["labelset"]["labels"]
         assert len(labels) == 1
         assert labels[0]["origin"] == self._URL_ORIGIN
         assert labels[0]["origin_name"] == "https://x.test/bark.wav"
 
     def test_upload_without_origin_gets_example_media_sentinel(self, client):
         self._register(client, "UploadSeed", [{"type": "media", "value": "upload.wav"}])
-        labels = client.get("/api/detectors/UploadSeed").get_json()["labelset"]["labels"]
+        labels = _detail(client, "UploadSeed")["labelset"]["labels"]
         assert labels[0]["origin"] == {"importer": "example_media", "params": {"filename": "upload.wav"}}
         assert labels[0]["origin_name"] == "upload.wav"
 
     def test_label_carries_md5_of_cached_example_file(self, client):
         fname = self._write_example_file(b"exemplar-bytes", "hashed.wav")
         self._register(client, "HashedSeed", [{"type": "media", "value": fname}])
-        labels = client.get("/api/detectors/HashedSeed").get_json()["labelset"]["labels"]
+        labels = _detail(client, "HashedSeed")["labelset"]["labels"]
         assert labels[0]["md5"] == content_md5(b"exemplar-bytes")
 
     def test_missing_cache_file_still_yields_a_label(self, client):
         """No bytes on disk yet is no reason to drop the exemplar; origin is
         the identity, md5 is only the content fallback."""
         self._register(client, "NoBytesSeed", [{"type": "media", "value": "absent.wav"}])
-        labels = client.get("/api/detectors/NoBytesSeed").get_json()["labelset"]["labels"]
+        labels = _detail(client, "NoBytesSeed")["labelset"]["labels"]
         assert len(labels) == 1
         assert labels[0].get("md5", "") == ""
 
     def test_text_example_produces_no_labels(self, client):
         """A text description is a query, not a labeled media."""
         entry = self._register(client, "TextSeed", [{"type": "text", "value": "dog barking"}])
-        data = client.get("/api/detectors/TextSeed").get_json()
+        data = _detail(client, "TextSeed")
         assert data["labelset"]["labels"] == []
         assert entry["num_training"] == 0
 
@@ -359,33 +389,15 @@ class TestExamplesBecomeLabels:
             json={"name": "ScalarSeed", "media_type": "audio", "media_example": "scalar.wav"},
         )
         assert res.status_code == 201
-        labels = client.get("/api/detectors/ScalarSeed").get_json()["labelset"]["labels"]
+        labels = _detail(client, "ScalarSeed")["labelset"]["labels"]
         assert len(labels) == 1
         assert labels[0]["filename"] == "scalar.wav"
-
-    def test_crud_create_labels_media_examples(self, client):
-        """POST /api/detectors mirrors the registry route."""
-        res = client.post(
-            "/api/detectors",
-            json={
-                "name": "CrudSeed",
-                "media_type": "audio",
-                "examples": [
-                    {"type": "media", "value": "a.wav"},
-                    {"type": "media", "value": "b.wav", "origin": self._URL_ORIGIN},
-                ],
-            },
-        )
-        assert res.status_code == 201
-        assert res.get_json()["num_labels"] == 2
-        labels = client.get("/api/detectors/CrudSeed").get_json()["labelset"]["labels"]
-        assert len(labels) == 2
 
     def test_set_examples_adds_labels_without_duplicating(self, client):
         """PUT .../examples is additive and idempotent."""
         self._register(client, "SetSeed", [{"type": "media", "value": "first.wav"}])
         res = client.put(
-            "/api/detectors/SetSeed/examples",
+            f"/api/detectors/registry/{_id_of('SetSeed')}/examples",
             json={
                 "examples": [
                     {"type": "media", "value": "first.wav"},
@@ -394,15 +406,15 @@ class TestExamplesBecomeLabels:
             },
         )
         assert res.status_code == 200
-        labels = client.get("/api/detectors/SetSeed").get_json()["labelset"]["labels"]
+        labels = _detail(client, "SetSeed")["labelset"]["labels"]
         assert [lbl["filename"] for lbl in labels] == ["first.wav", "second.wav"]
 
         # Re-supplying the same examples must not grow the labelset.
         client.put(
-            "/api/detectors/SetSeed/examples",
+            f"/api/detectors/registry/{_id_of('SetSeed')}/examples",
             json={"examples": [{"type": "media", "value": "second.wav"}]},
         )
-        labels = client.get("/api/detectors/SetSeed").get_json()["labelset"]["labels"]
+        labels = _detail(client, "SetSeed")["labelset"]["labels"]
         assert len(labels) == 2
 
     def test_set_examples_does_not_flip_an_existing_bad_label(self, client):
@@ -417,10 +429,10 @@ class TestExamplesBecomeLabels:
         _write_detector(path, data)
 
         client.put(
-            "/api/detectors/BadSeed/examples",
+            f"/api/detectors/registry/{_id_of('BadSeed')}/examples",
             json={"examples": [{"type": "media", "value": "oops.wav"}]},
         )
-        labels = client.get("/api/detectors/BadSeed").get_json()["labelset"]["labels"]
+        labels = _detail(client, "BadSeed")["labelset"]["labels"]
         assert len(labels) == 1
         assert labels[0]["label"] == "bad"
 
@@ -450,7 +462,7 @@ class TestExamplesBecomeLabels:
         first_id = next(iter(medias))
         client.post(f"/api/medias/{first_id}/vote", json={"target": "good"})
 
-        labels = client.get("/api/detectors/ForeignSurvives").get_json()["labelset"]["labels"]
+        labels = _detail(client, "ForeignSurvives")["labelset"]["labels"]
         url_labels = [lbl for lbl in labels if lbl.get("origin") == self._URL_ORIGIN]
         assert len(url_labels) == 1
         assert url_labels[0]["label"] == "good"
@@ -483,96 +495,106 @@ class TestExamplesBecomeLabels:
             outside.unlink(missing_ok=True)
 
 
+def _create(client, name: str, query: str = "test") -> str:
+    """Create an audio detector through the registry; return its id."""
+    res = client.post("/api/detectors/registry", json={"name": name, "media_type": "audio", "text_query": query})
+    assert res.status_code == 201, res.get_data(as_text=True)
+    return res.get_json()["detector"]["id"]
+
+
 class TestListDetectors:
     def test_empty_list(self, client):
-        res = client.get("/api/detectors")
+        res = client.get("/api/detectors/registry")
         assert res.status_code == 200
-        data = res.get_json()
-        assert data["detectors"] == []
+        assert res.get_json()["detectors"] == []
 
     def test_list_after_create(self, client):
-        client.post(
-            "/api/detectors",
-            json={"name": "Model A", "media_type": "audio", "text_query": "a"},
-        )
-        client.post(
-            "/api/detectors",
-            json={"name": "Model B", "media_type": "audio", "text_query": "b"},
-        )
-        res = client.get("/api/detectors")
-        data = res.get_json()
-        names = [m["name"] for m in data["detectors"]]
+        _create(client, "Model A", "a")
+        _create(client, "Model B", "b")
+        names = [m["name"] for m in client.get("/api/detectors/registry").get_json()["detectors"]]
         assert "Model A" in names
         assert "Model B" in names
+
+    def test_the_file_keyed_routes_are_gone(self, client):
+        """#5791: detector CRUD is the registry's alone; the name-keyed twins are not served."""
+        _create(client, "Gone")
+        assert client.get("/api/detectors").status_code in (404, 405)
+        assert client.post("/api/detectors", json={"name": "X", "media_type": "audio"}).status_code in (404, 405)
+        assert client.delete("/api/detectors/Gone").status_code in (404, 405)
+        assert client.put("/api/detectors/Gone/rename", json={"new_name": "Y"}).status_code in (404, 405)
+        assert client.put("/api/detectors/Gone/examples", json={"examples": []}).status_code in (404, 405)
+        assert client.post("/api/detectors/combine", json={}).status_code in (404, 405)
 
 
 class TestGetDetector:
     def test_get_existing(self, client):
-        client.post(
-            "/api/detectors",
-            json={"name": "My Model", "media_type": "audio", "text_query": "test query"},
-        )
-        res = client.get("/api/detectors/My%20Model")
+        detector_id = _create(client, "My Model", "test query")
+        res = client.get(f"/api/detectors/registry/{detector_id}")
         assert res.status_code == 200
         data = res.get_json()
+        assert data["id"] == detector_id
         assert data["name"] == "My Model"
         assert data["text_query"] == "test query"
         assert "labelset" in data
 
     def test_get_nonexistent(self, client):
-        res = client.get("/api/detectors/nonexistent")
-        assert res.status_code == 404
+        assert client.get("/api/detectors/registry/nonexistent").status_code == 404
+
+    def test_get_needs_access(self, client, monkeypatch):
+        detector_id = _create(client, "Private")
+        monkeypatch.setattr("vtsearch.routes.detectors.registry._common.get_current_user", lambda: "mallory")
+        assert client.get(f"/api/detectors/registry/{detector_id}").status_code == 403
 
 
 class TestDeleteDetector:
     def test_delete_existing(self, client):
-        client.post(
-            "/api/detectors",
-            json={"name": "To Delete", "media_type": "audio", "text_query": "test"},
-        )
-        res = client.delete("/api/detectors/To%20Delete")
-        assert res.status_code == 200
-        assert res.get_json()["success"] is True
+        from vtscore.detectors.store import _detector_path, flush_detector_writes
 
-        # Verify it's gone
-        res = client.get("/api/detectors/To%20Delete")
-        assert res.status_code == 404
+        detector_id = _create(client, "To Delete")
+        res = client.delete(f"/api/detectors/registry/{detector_id}")
+        assert res.status_code == 200
+        assert res.get_json()["ok"] is True
+
+        # The entry and the file go together.
+        assert client.get(f"/api/detectors/registry/{detector_id}").status_code == 404
+        flush_detector_writes()
+        assert not _detector_path("To Delete").exists()
 
     def test_delete_nonexistent(self, client):
-        res = client.delete("/api/detectors/nonexistent")
-        assert res.status_code == 404
+        assert client.delete("/api/detectors/registry/nonexistent").status_code == 404
+
+    def test_delete_needs_the_creator(self, client, monkeypatch):
+        from vtscore.detectors.registry import update_detector
+
+        detector_id = _create(client, "Shared")
+        update_detector(detector_id, readers=["*"])
+        monkeypatch.setattr("vtsearch.routes.detectors.registry._common.get_current_user", lambda: "reader")
+        assert client.delete(f"/api/detectors/registry/{detector_id}").status_code == 403
 
 
 class TestRenameDetector:
+    def _rename(self, client, detector_id: str, name: str | None):
+        return client.put(f"/api/detectors/registry/{detector_id}/rename", json={} if name is None else {"name": name})
+
     def test_rename_success(self, client):
-        client.post(
-            "/api/detectors",
-            json={"name": "Old Name", "media_type": "audio", "text_query": "test"},
-        )
-        res = client.put(
-            "/api/detectors/Old%20Name/rename",
-            json={"new_name": "New Name"},
-        )
-        assert res.status_code == 200
-        data = res.get_json()
-        assert data["success"] is True
-        assert data["new_name"] == "New Name"
+        from vtscore.detectors.registry import find_by_name, get_detector
+        from vtscore.detectors.store import _detector_path, flush_detector_writes
 
-        # Old name should be gone
-        res = client.get("/api/detectors/Old%20Name")
-        assert res.status_code == 404
-
-        # New name should exist
-        res = client.get("/api/detectors/New%20Name")
+        detector_id = _create(client, "Old Name")
+        res = self._rename(client, detector_id, "New Name")
         assert res.status_code == 200
-        assert res.get_json()["name"] == "New Name"
+        assert res.get_json() == {"ok": True, "name": "New Name"}
+
+        # The registry entry and the file follow, and the old file is gone.
+        entry = get_detector(detector_id)
+        assert entry is not None and entry["name"] == "New Name"
+        assert find_by_name("Old Name") is None
+        assert _detail(client, "New Name")["name"] == "New Name"
+        flush_detector_writes()
+        assert not _detector_path("Old Name").exists()
 
     def test_rename_nonexistent(self, client):
-        res = client.put(
-            "/api/detectors/nonexistent/rename",
-            json={"new_name": "Foo"},
-        )
-        assert res.status_code == 404
+        assert self._rename(client, "nonexistent", "Foo").status_code == 404
 
     def test_rename_overlong_name_rejected(self, client):
         """A name past ``MAX_NAME_LENGTH`` is rejected at the schema (422),
@@ -582,21 +604,14 @@ class TestRenameDetector:
         """
         from vtsearch.schemas.detectors import MAX_NAME_LENGTH
 
-        client.post(
-            "/api/detectors",
-            json={"name": "Test", "media_type": "audio", "text_query": "test"},
-        )
-        res = client.put(
-            "/api/detectors/Test/rename",
-            json={"new_name": "x" * (MAX_NAME_LENGTH + 1)},
-        )
-        assert res.status_code == 422
+        detector_id = _create(client, "Test")
+        assert self._rename(client, detector_id, "x" * (MAX_NAME_LENGTH + 1)).status_code == 422
 
     def test_create_overlong_name_rejected(self, client):
         from vtsearch.schemas.detectors import MAX_NAME_LENGTH
 
         res = client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={
                 "name": "n" * (MAX_NAME_LENGTH + 1),
                 "media_type": "audio",
@@ -605,62 +620,23 @@ class TestRenameDetector:
         )
         assert res.status_code == 422
 
-    def test_rename_missing_new_name(self, client):
-        client.post(
-            "/api/detectors",
-            json={"name": "Test", "media_type": "audio", "text_query": "test"},
-        )
-        # ``new_name`` is required by the schema → 422.
-        res = client.put(
-            "/api/detectors/Test/rename",
-            json={},
-        )
-        assert res.status_code == 422
-
-    def test_rename_updates_model_registry(self, client):
-        """Renaming a detector should update registry references."""
-        from vtscore.detectors.registry import find_by_name, get_detector
-
-        # Register a detector in the model registry
-        res = client.post(
-            "/api/detectors/registry",
-            json={"name": "Original", "media_type": "audio", "text_query": "test"},
-        )
-        assert res.status_code == 201
-        detector_id = res.get_json()["detector"]["id"]
-
-        # Rename the detector directly (not through the registry endpoint)
-        res = client.put(
-            "/api/detectors/Original/rename",
-            json={"new_name": "Renamed"},
-        )
-        assert res.status_code == 200
-
-        # Registry entry should now reference the new name
-        entry = get_detector(detector_id)
-        assert entry is not None
-        assert entry["name"] == "Renamed"
-
-        # Look up by old name should fail
-        assert find_by_name("Original") is None
-
-        # Look up by new name should succeed
-        assert find_by_name("Renamed") is not None
+    def test_rename_missing_name(self, client):
+        detector_id = _create(client, "Test")
+        # ``name`` is required by the schema → 422.
+        assert self._rename(client, detector_id, None).status_code == 422
 
     def test_rename_conflict(self, client):
-        client.post(
-            "/api/detectors",
-            json={"name": "Model A", "media_type": "audio", "text_query": "a"},
-        )
-        client.post(
-            "/api/detectors",
-            json={"name": "Model B", "media_type": "audio", "text_query": "b"},
-        )
-        res = client.put(
-            "/api/detectors/Model%20A/rename",
-            json={"new_name": "Model B"},
-        )
-        assert res.status_code == 409
+        detector_id = _create(client, "Model A", "a")
+        _create(client, "Model B", "b")
+        assert self._rename(client, detector_id, "Model B").status_code == 409
+
+    def test_rename_needs_the_creator(self, client, monkeypatch):
+        from vtscore.detectors.registry import update_detector
+
+        detector_id = _create(client, "Theirs")
+        update_detector(detector_id, readers=["*"])
+        monkeypatch.setattr("vtsearch.routes.detectors.registry._common.get_current_user", lambda: "reader")
+        assert self._rename(client, detector_id, "Mine").status_code == 403
 
 
 class TestRegistryNameCollisions:
@@ -719,7 +695,7 @@ class TestRegistryNameCollisions:
     def test_register_conflicts_with_unregistered_detector_file(self, client):
         """A detector file created off-registry still owns its name."""
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "OnDisk", "media_type": "audio", "text_query": "x"},
         )
         assert self._register(client, "OnDisk").status_code == 409
@@ -761,7 +737,7 @@ class TestRegistryNameCollisions:
     def test_rename_conflicts_with_unregistered_detector_file(self, client):
         detector_id = self._register(client, "Reg Only").get_json()["detector"]["id"]
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Squatter", "media_type": "audio", "text_query": "x"},
         )
 
@@ -835,18 +811,6 @@ class TestRenameLabelsetSourceCleanup:
         assert not old_file.exists()
         assert (tmp_path / "New Name.labels.json").exists()
 
-    def test_crud_rename_moves_the_old_file_too(self, client, tmp_path):
-        detector_id = self._create_registered_detector(client)
-        self._attach_labelset_source(detector_id, str(tmp_path / "{detector_name}.labels.json"))
-        old_file = tmp_path / "Old Name.labels.json"
-        old_file.write_text('{"labels": []}')
-
-        res = client.put("/api/detectors/Old Name/rename", json={"new_name": "New Name"})
-        assert res.status_code == 200
-        assert "pending_labelset_move" not in res.get_json()
-        assert not old_file.exists()
-        assert (tmp_path / "New Name.labels.json").exists()
-
     def test_rename_updates_ctx_name_for_future_syncs(self, client, tmp_path):
         from vtscore.state.core import DetectorContext, get_detector_context, register_detector_context
 
@@ -906,7 +870,7 @@ class TestSaveLabels:
     def test_save_labels_empty(self, client):
         """Save labels when there are no votes: should produce empty labelset."""
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Labeler", "media_type": "audio", "text_query": "test"},
         )
         res = client.post("/api/detectors/Labeler/labels")
@@ -932,7 +896,7 @@ class TestSaveLabels:
         client.post(f"/api/medias/{second_id}/vote", json={"target": "bad"})
 
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Voted Model", "media_type": "audio", "text_query": "test"},
         )
         res = client.post("/api/detectors/Voted%20Model/labels")
@@ -941,8 +905,7 @@ class TestSaveLabels:
         assert data["num_labels"] == 2
 
         # Verify the labels are persisted on disk
-        model_res = client.get("/api/detectors/Voted%20Model")
-        model_data = model_res.get_json()
+        model_data = _detail(client, "Voted Model")
         labels = model_data["labelset"]["labels"]
         assert len(labels) == 2
         label_values = {lbl["label"] for lbl in labels}
@@ -999,7 +962,7 @@ class TestSaveLabels:
                 }
 
             client.post(
-                "/api/detectors",
+                "/api/detectors/registry",
                 json={"name": "ClipperCapture", "media_type": "audio", "text_query": "test"},
             )
             res = client.post("/api/detectors/ClipperCapture/labels")
@@ -1023,7 +986,7 @@ class TestSaveLabels:
         from vtscore.detectors.store import _detector_path, _read_detector, _write_detector
 
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "DropSpec", "media_type": "audio", "text_query": "test"},
         )
 
@@ -1074,7 +1037,9 @@ class TestSaveLabels:
         }
         try:
             client.post(f"/api/medias/{first_id}/vote", json={"target": "good"})
-            client.post("/api/detectors", json={"name": "DupeTest", "media_type": "audio", "text_query": "test"})
+            client.post(
+                "/api/detectors/registry", json={"name": "DupeTest", "media_type": "audio", "text_query": "test"}
+            )
 
             res = client.post("/api/detectors/DupeTest/labels")
             assert res.status_code == 200
@@ -1082,8 +1047,7 @@ class TestSaveLabels:
             # Should be 1 label (the vote), NOT 5 (the dupe members)
             assert data["num_labels"] == 1
 
-            model_res = client.get("/api/detectors/DupeTest")
-            labels = model_res.get_json()["labelset"]["labels"]
+            labels = _detail(client, "DupeTest")["labelset"]["labels"]
             assert len(labels) == 1
         finally:
             medias[first_id] = original
@@ -1102,7 +1066,7 @@ class TestSaveLabels:
             pytest.skip("No medias loaded for this test")
 
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "CrossDS", "media_type": "audio", "text_query": "test"},
         )
 
@@ -1125,7 +1089,7 @@ class TestSaveLabels:
         res = client.post("/api/detectors/CrossDS/labels")
         assert res.status_code == 200
 
-        labels = client.get("/api/detectors/CrossDS").get_json()["labelset"]["labels"]
+        labels = _detail(client, "CrossDS")["labelset"]["labels"]
         md5s = {lbl.get("md5") for lbl in labels}
         # The cross-dataset entry survives AND the active vote is added.
         assert "ff" * 16 in md5s, "cross-dataset label was dropped by save"
@@ -1149,8 +1113,8 @@ class TestLabelVoteIsolation:
             pytest.skip("Need at least 4 medias")
 
         # Create two detectors
-        client.post("/api/detectors", json={"name": "Model A", "media_type": "audio", "text_query": "a"})
-        client.post("/api/detectors", json={"name": "Model B", "media_type": "audio", "text_query": "b"})
+        client.post("/api/detectors/registry", json={"name": "Model A", "media_type": "audio", "text_query": "a"})
+        client.post("/api/detectors/registry", json={"name": "Model B", "media_type": "audio", "text_query": "b"})
 
         # Simulate labeling with Model A: vote on ids[0] and ids[1]
         client.post(f"/api/medias/{ids[0]}/vote", json={"target": "good"})
@@ -1163,7 +1127,7 @@ class TestLabelVoteIsolation:
         assert len(bad_votes) == 0
 
         # Model B has no labels, so import is a no-op; votes should remain empty
-        model_b = client.get("/api/detectors/Model%20B").get_json()
+        model_b = _detail(client, "Model B")
         assert len(model_b["labelset"]["labels"]) == 0
 
         client.post("/api/labels/import", json={"labels": model_b["labelset"]["labels"]})
@@ -1179,7 +1143,7 @@ class TestLabelVoteIsolation:
             pytest.skip("Need at least 4 medias")
 
         # Create model and label 2 items
-        client.post("/api/detectors", json={"name": "Target", "media_type": "audio", "text_query": "t"})
+        client.post("/api/detectors/registry", json={"name": "Target", "media_type": "audio", "text_query": "t"})
         client.post(f"/api/medias/{ids[0]}/vote", json={"target": "good"})
         client.post(f"/api/medias/{ids[1]}/vote", json={"target": "bad"})
         client.post("/api/detectors/Target/labels")
@@ -1192,7 +1156,7 @@ class TestLabelVoteIsolation:
 
         # Clear votes, then import only Target's labels
         client.post("/api/votes/clear")
-        target_data = client.get("/api/detectors/Target").get_json()
+        target_data = _detail(client, "Target")
         client.post("/api/labels/import", json={"labels": target_data["labelset"]["labels"]})
 
         # Should only have the 2 labels from Target, not the 4 from before
@@ -2077,7 +2041,7 @@ class TestVoteSyncsToLoadedModel:
         client.post(f"/api/medias/{first_id}/vote", json={"target": "good"})
 
         # Check that the model's labelset was updated
-        model_data = client.get("/api/detectors/AutoSync").get_json()
+        model_data = _detail(client, "AutoSync")
         labels = model_data["labelset"]["labels"]
         assert len(labels) == 1
         assert labels[0]["label"] == "good"
@@ -2137,12 +2101,12 @@ class TestVoteSyncsToLoadedModel:
         first_id = next(iter(medias))
         # Vote good
         client.post(f"/api/medias/{first_id}/vote", json={"target": "good"})
-        model_data = client.get("/api/detectors/ToggleSync").get_json()
+        model_data = _detail(client, "ToggleSync")
         assert len(model_data["labelset"]["labels"]) == 1
 
         # Un-vote (absolute target=none)
         client.post(f"/api/medias/{first_id}/vote", json={"target": "none"})
-        model_data = client.get("/api/detectors/ToggleSync").get_json()
+        model_data = _detail(client, "ToggleSync")
         assert len(model_data["labelset"]["labels"]) == 0
 
     def test_no_sync_without_loaded_model(self, client):
@@ -2151,7 +2115,7 @@ class TestVoteSyncsToLoadedModel:
             pytest.skip("No medias loaded")
 
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "NoSync", "media_type": "audio", "text_query": "test"},
         )
 
@@ -2159,7 +2123,7 @@ class TestVoteSyncsToLoadedModel:
         client.post(f"/api/medias/{first_id}/vote", json={"target": "good"})
 
         # Model should still have empty labelset
-        model_data = client.get("/api/detectors/NoSync").get_json()
+        model_data = _detail(client, "NoSync")
         assert len(model_data["labelset"]["labels"]) == 0
 
     def test_label_import_syncs_to_loaded_model(self, client):
@@ -2185,7 +2149,7 @@ class TestVoteSyncsToLoadedModel:
         client.post("/api/labels/import", json={"labels": [{"md5": md5, "label": "good"}]})
 
         # Model should have the imported label
-        model_data = client.get("/api/detectors/ImportSync").get_json()
+        model_data = _detail(client, "ImportSync")
         assert len(model_data["labelset"]["labels"]) == 1
 
         entry = get_detector(detector_id)
@@ -2428,7 +2392,7 @@ class TestSeedVotesFromExamples:
         )
         assert res.status_code == 201
 
-        data = client.get("/api/detectors/PersistOrigin").get_json()
+        data = _detail(client, "PersistOrigin")
         assert data["examples"] == [{"type": "media", "value": "persist.wav", "origin": origin}]
 
     def test_load_detector_reseeds_url_example_after_cache_loss(self, client, monkeypatch):
@@ -2869,8 +2833,7 @@ class TestRegisterModelFromLabelset:
         assert "From LS" in names
 
         # Trainable-model file has the labelset baked in
-        tm_res = client.get("/api/detectors/From%20LS")
-        tm_data = tm_res.get_json()
+        tm_data = _detail(client, "From LS")
         assert len(tm_data["labelset"]["labels"]) == 2
         assert tm_data["text_query"] == ""
         assert tm_data["media_example"] == ""
@@ -2987,7 +2950,7 @@ class TestRegisterModelFromLabelset:
         )
         assert res.status_code == 201, res.get_json()
         assert res.get_json()["detector"]["media_type"] == "image"
-        assert client.get("/api/detectors/Rendered%20pages").get_json()["media_type"] == "image"
+        assert _detail(client, "Rendered pages")["media_type"] == "image"
 
     def test_unknown_importer_returns_404(self, client):
         res = client.post(
@@ -3010,7 +2973,7 @@ class TestRegisterModelFromLabelset:
         labels_path = tmp_path / "labels.json"
         labels_path.write_text(payload)
         client.post(
-            "/api/detectors",
+            "/api/detectors/registry",
             json={"name": "Dup", "media_type": "audio", "text_query": "dup"},
         )
         res = client.post(

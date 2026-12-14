@@ -224,9 +224,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   detectorCols!: DashboardColumnsService['detectorCols'];
 
   /** True when the server stamps datasets with an age-off (the
-   *  `dataset_max_age_days` setting is set). Gates the Age-Off column:
-   *  with no server age-off there is nothing to show, so the column is
-   *  dropped entirely. Mirrored from `SettingsStateService` in ngOnInit. */
+   *  `dataset_max_age_days` setting is set), which also ages off detectors'
+   *  cached label vectors. Gates both tables' Age-Off columns: with no server
+   *  age-off there is nothing to show, so the columns are dropped entirely.
+   *  Mirrored from `SettingsStateService` in ngOnInit. */
   // Written from a settings `effect()` (Recipe F) and read in the
   // `visibleDatasetColumns` getter, so a signal so the column set repaints.
   readonly serverSetsAgeOff = signal(false);
@@ -258,6 +259,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     let cols = this.detectorCols.columnOrder;
     if (this.isDefaultLogin()) {
       cols = cols.filter((c) => c !== 'created_by' && c !== 'readers');
+    }
+    if (!this.serverSetsAgeOff()) {
+      cols = cols.filter((c) => c !== 'vectors_expires_at');
     }
     // Both tabs judged together, so the column doesn't come and go on a switch.
     if (allSoloMediaType(this.soloMediaType, this.detectors.map((d) => d.media_type))) {

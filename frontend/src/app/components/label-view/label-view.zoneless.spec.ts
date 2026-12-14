@@ -25,6 +25,10 @@ import { ToastService } from '../../services/toast.service';
 import { PairRecoveryService } from '../../services/pair-recovery.service';
 import { MediaPrefetchService } from '../../services/media-prefetch.service';
 import { KeyboardService } from '../../services/keyboard.service';
+import { LabelsetStateService } from '../../services/labelset-state.service';
+import { MediaTypeCapabilityService } from '../../services/media-type-capability.service';
+import type { DetectorLabelView } from '../../generated/api-client/models/detector-label-view';
+import { SettingsStateService } from '../../services/settings-state.service';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import { settleResource, settleZoneless } from '../../testing/settle-resource';
 import { provideHttpTesting } from '../../testing/test-providers';
@@ -524,6 +528,110 @@ describe('LabelViewComponent', () => {
     });
   });
 
+  describe('a label not in the dataset (#5769)', () => {
+    const label = (over: Partial<DetectorLabelView> = {}): DetectorLabelView => ({
+      id: 'e1',
+      cid: null,
+      filename: 'sunset.jpg',
+      name: 'sunset.jpg',
+      origin_name: 'sunset.jpg',
+      label: 'good',
+      md5: 'm',
+      media_type: 'image',
+      score: -1,
+      time: 1,
+      blurred: true,
+      ...over,
+    });
+
+    /** Answer every labelset read in flight with *labels*. */
+    function flushLabelset(...labels: DetectorLabelView[]): void {
+      httpMock.match((r) => r.url.includes('/labels-detail')).forEach((req) =>
+        req.flush({
+          good: labels.filter((l) => l.label === 'good'),
+          bad: labels.filter((l) => l.label === 'bad'),
+          media_type: 'image',
+        }),
+      );
+      TestBed.tick();
+    }
+
+    /** Detector `Det` holds *labels*, read as the Labels pile reads them. */
+    async function holding(...labels: DetectorLabelView[]): Promise<void> {
+      flushInitialRequests();
+      await settleResource();
+      component.trainableModelName.set('Det');
+      TestBed.inject(LabelsetStateService).setModel('Det');
+      TestBed.tick();
+      flushLabelset(...labels);
+    }
+
+    it('shows the label in the centre, drawn as its pile tile is', async () => {
+      await holding(label({ region_box: [0.1, 0.2, 0.5, 0.6] }));
+      // The spec's media-type registry is empty; images draw thumbnails in the app.
+      vi.spyOn(TestBed.inject(MediaTypeCapabilityService), 'usesThumbnails').mockReturnValue(true);
+      component.onStrayLabelSelect(label());
+
+      const stray = component.strayLabel();
+      expect(stray).toMatchObject({ id: 'e1', name: 'sunset.jpg', label: 'good', isAudio: false, blurred: true });
+      expect(stray!.thumbnailUrl).toContain('/api/detectors/Det/labels/e1/thumbnail');
+      expect(stray!.thumbnailUrl).toContain('region=0.1000,0.2000,0.5000,0.6000');
+      // A tick, not a settle: the thumbnail's blur state is a read left in flight.
+      TestBed.tick();
+      expect(fixture.nativeElement.querySelector('vt-center-panel vt-stray-label')?.textContent).toContain('sunset.jpg');
+    });
+
+    it('shows nothing of its own for a label whose item is in the dataset', async () => {
+      await holding(label({ cid: 2 }));
+      component.onStrayLabelSelect(label({ cid: 2 }));
+      expect(component.strayLabel()).toBeNull();
+    });
+
+    it('sends its votes to the labelset: a flip shows at once, a removal takes it off screen', async () => {
+      await holding(label());
+      component.onStrayLabelSelect(label());
+
+      component.onStrayLabelVoted({ id: 'e1', vote: 'bad' });
+      const flip = httpMock.expectOne((r) => r.url.includes('/labels/e1/vote'));
+      expect(flip.request.body).toEqual({ target: 'bad' });
+      expect(component.strayLabel()?.label).toBe('bad');
+      flip.flush({});
+      TestBed.tick();
+      flushLabelset(label({ label: 'bad' }));
+
+      component.onStrayLabelVoted({ id: 'e1', vote: 'bad' });
+      const removal = httpMock.expectOne((r) => r.url.includes('/labels/e1/vote'));
+      expect(removal.request.body).toEqual({ target: 'remove' });
+      expect(component.strayLabel()).toBeNull();
+    });
+
+    it('steps aside for a pick of an item, and ↑ returns to the item underneath', async () => {
+      await holding(label());
+      component.onMediaSelect(1);
+      TestBed.tick();
+      component.onStrayLabelSelect(label());
+      TestBed.tick();
+      expect(component.strayLabel()).not.toBeNull();
+
+      component.onNavigate('forward');
+      expect(component.strayLabel()).toBeNull();
+      expect(component.mediaState.selectedId()).toBe(1);
+
+      component.onStrayLabelSelect(label());
+      component.onMediaSelect(2);
+      expect(component.strayLabel()).toBeNull();
+    });
+
+    it('steps aside when something else moves the selection', async () => {
+      await holding(label());
+      component.onStrayLabelSelect(label());
+      TestBed.tick();
+      component.mediaState.selectMedia(2);
+      TestBed.tick();
+      expect(component.strayLabel()).toBeNull();
+    });
+  });
+
   it('should load votes on init', () => {
     flushInitialRequests();
     expect(component.voteState.goodVotes.size).toBe(0);
@@ -555,13 +663,14 @@ describe('LabelViewComponent', () => {
     // can't without a real layout engine.
     vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
     const snapSpy = vi.spyOn(
-      component as unknown as { snapPanelsOnLoad: () => void },
-      'snapPanelsOnLoad',
+      component.panels as unknown as { snapWhenGridReady: (side: 'left' | 'right', attempt?: number) => void },
+      'snapWhenGridReady',
     );
     flushInitialRequests();
     await settleResource();
     TestBed.tick();
-    expect(snapSpy).toHaveBeenCalledTimes(1);
+    const started = snapSpy.mock.calls.filter(([, attempt]) => !attempt).map(([side]) => side);
+    expect(started.sort()).toEqual(['left', 'right']);
   });
 
   describe('a left snap the Autopilot tab leaves owed (#4347)', () => {
@@ -576,7 +685,7 @@ describe('LabelViewComponent', () => {
       frames = [];
       raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
       const snap = vi.spyOn(
-        component as unknown as { snapWhenGridReady: (side: 'left' | 'right', attempt?: number) => void },
+        component.panels as unknown as { snapWhenGridReady: (side: 'left' | 'right', attempt?: number) => void },
         'snapWhenGridReady',
       );
       leftPolls = () => snap.mock.calls.filter(([side, attempt]) => side === 'left' && !attempt).length;
@@ -589,6 +698,14 @@ describe('LabelViewComponent', () => {
     };
 
     async function openOnAutopilot(): Promise<LeftPanelComponent> {
+      // The settings first, so the left is open when the medias land: a side
+      // still folded then owes its snap without polling for it.
+      TestBed.tick();
+      TestBed.tick();
+      httpMock
+        .match((req) => req.url === '/api/settings' && req.method === 'GET')
+        .forEach((req) => req.flush({ volume: 0.8, ...PANELS_OPEN }));
+      await settleResource();
       flushInitialRequests();
       await settleResource();
       TestBed.tick();
@@ -670,25 +787,26 @@ describe('LabelViewComponent', () => {
     it('folds a side open in the settings from its own arrow, keeping its width for later', async () => {
       await open({ hide_left_panel: false, hide_right_panel: false });
       expect(layout()).not.toContain('layout--right-collapsed');
-      component.onRightWidthChange(260);
+      component.panels.onWidthChange('right', 260);
       el().querySelector<HTMLButtonElement>('.panel-right .side-bar button')!.click();
       await settleResource();
       expect(layout()).toContain('layout--right-collapsed');
       expect(settingsPuts()).toEqual([{ hide_right_panel: true }]);
-      expect(component.rightWidth()).toBe(260);
-      expect(component.rightExtent()).toBe(component.COLLAPSED_WIDTH);
+      expect(component.panels.rightWidth()).toBe(260);
+      expect(component.panels.rightExtent()).toBe(component.panels.COLLAPSED_WIDTH);
     });
 
     it('opens a folded side only once its divider is dragged past the panel minimum', async () => {
       await open();
-      component.onRightWidthChange(component.RIGHT_MIN - 50);
-      component.onRightResizeEnd(component.RIGHT_MIN - 50);
+      const panels = component.panels;
+      panels.onWidthChange('right', panels.RIGHT_MIN - 50);
+      panels.onResizeEnd('right', panels.RIGHT_MIN - 50);
       expect(component.rightCollapsed()).toBe(true);
       expect(settingsPuts()).toEqual([]);
 
-      component.onRightWidthChange(component.RIGHT_MIN + 30);
+      panels.onWidthChange('right', panels.RIGHT_MIN + 30);
       expect(component.rightCollapsed()).toBe(false);
-      expect(component.rightWidth()).toBe(component.RIGHT_MIN + 30);
+      expect(panels.rightWidth()).toBe(panels.RIGHT_MIN + 30);
       expect(settingsPuts()).toEqual([{ hide_right_panel: false }]);
     });
 
@@ -1012,6 +1130,150 @@ describe('LabelViewComponent', () => {
     await settleResource();
     expect(autopilot.state.phase).toBe('done');
     expect(httpMock.match((req) => req.url === '/api/precision-check/start')).toEqual([]);
+  });
+
+  /**
+   * #5774: Done used to be a step on the panel and a Toasty hint the next vote
+   * cleared, and Autopilot served the next item all the while, so a user
+   * clicking at speed voted on through it. Now the run stops there.
+   */
+  describe("Autopilot's stop at Done (#5774)", () => {
+    const medias = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, media_type: 'audio' }));
+    const labeled = { good: [1, 2, 3], bad: [4, 5, 6, 7], click_times: {}, learned_scores: {} };
+    const ranked = {
+      status: 'done',
+      results: medias.map((m, i) => ({ id: m.id, score: 1 - i / 10 })),
+      threshold: 0.5,
+      balance: wireBalance('checked', { doneCheckDue: false }),
+    };
+    const pane = () => fixture.nativeElement.querySelector('vt-center-panel .exhausted-pane') as HTMLElement | null;
+    const button = (text: string) =>
+      Array.from(pane()?.querySelectorAll('button') ?? []).find((b) => b.textContent!.includes(text)) as
+        | HTMLButtonElement
+        | undefined;
+
+    /** A running Autopilot past its opening, with every light green: Done. */
+    async function reachDone(): Promise<AutopilotStateService> {
+      flushInitialRequests(labeled, medias);
+      await settleResource();
+      const autopilot = TestBed.inject(AutopilotStateService);
+      autopilot.activate();
+      autopilot.checkPhaseTransition(3, 4, 10);
+      TestBed.tick();
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush(ranked));
+      await settleResource();
+      autopilot.updateFromLabelingStatus({ smart: { status: 'green' }, stable: { status: 'yellow' }, span: { status: 'green' } } as unknown as LabelingStatusResponse);
+      autopilot.updateFromLabelingStatus({ smart: { status: 'green' }, stable: { status: 'green' }, span: { status: 'green' } } as unknown as LabelingStatusResponse);
+      autopilot.checkPhaseTransition(3, 4, 10);
+      await settleResource();
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush(ranked));
+      await settleResource();
+      expect(autopilot.state.phase).toBe('done');
+      return autopilot;
+    }
+
+    it('says the detector is trained in place of a next item, and votes nothing', async () => {
+      await reachDone();
+      expect(component.autopilotDoneStop()).toBe(true);
+      expect(component.centreExhausted()).toBe(true);
+      expect(pane()!.querySelector('.exhausted-heading')!.textContent).toContain('Your detector is trained');
+      expect(component.exhaustedDetail()).toContain('switch to Manual');
+      // Nothing about undo: the stop is not a queue run dry.
+      expect(component.exhaustedDetail()).not.toContain('undo');
+      expect(button('Go to Dashboard')!.classList).toContain('btn--primary');
+      expect(button('Keep labeling in Manual')).toBeTruthy();
+
+      // The vote keys and buttons go inert, as on any "nothing left" pane.
+      const center = fixture.debugElement.query(By.directive(CenterPanelComponent))
+        .componentInstance as CenterPanelComponent;
+      const voted = vi.spyOn(center.mediaVoted, 'emit');
+      center.castVote('good');
+      expect(voted).not.toHaveBeenCalled();
+    });
+
+    it('holds when a vote past Done moves a light off green: Done stays done (#4621)', async () => {
+      const autopilot = await reachDone();
+      autopilot.updateFromLabelingStatus({ smart: { status: 'green' }, stable: { status: 'yellow' }, span: { status: 'green' } } as unknown as LabelingStatusResponse);
+      autopilot.checkPhaseTransition(4, 4, 10);
+      await settleResource();
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush(ranked));
+      await settleResource();
+      expect(autopilot.state.phase).toBe('hard');
+      expect(component.autopilotDoneStop()).toBe(true);
+      expect(pane()).toBeTruthy();
+    });
+
+    it('starts no spot check past Done, though the line says one is due', async () => {
+      const autopilot = await reachDone();
+      // A light off green puts the phase underneath back on Boundary, where a
+      // due check would otherwise start (#4496) and deal picks over the stop.
+      autopilot.updateFromLabelingStatus({ smart: { status: 'green' }, stable: { status: 'yellow' }, span: { status: 'green' } } as unknown as LabelingStatusResponse);
+      autopilot.checkPhaseTransition(4, 4, 10);
+      TestBed.tick();
+      expect(autopilot.state.phase).toBe('hard');
+      const due = wireBalance('unchecked', { checkDue: true, separation: 0.7 });
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush({ ...ranked, balance: due }));
+      await settleResource();
+      expect(autopilot.state.spotCheck).toBeNull();
+      expect(httpMock.match((req) => req.url === '/api/precision-check/start')).toEqual([]);
+      expect(pane()).toBeTruthy();
+    });
+
+    it('lets the user pick an item to change its label, then comes back', async () => {
+      await reachDone();
+      component.onMediaSelect(1);
+      TestBed.tick();
+      expect(pane()).toBeNull();
+      expect(component.voteHint()).toBeNull();
+
+      component.onMediaVoted({ id: 1, vote: 'bad' });
+      TestBed.tick();
+      expect(pane()).toBeTruthy();
+    });
+
+    it('keeps labeling in Manual: Autopilot ends, and the next item shows', async () => {
+      const autopilot = await reachDone();
+      button('Keep labeling in Manual')!.click();
+      await settleResource();
+
+      const left = fixture.debugElement.query(By.directive(LeftPanelComponent)).componentInstance as LeftPanelComponent;
+      expect(left.activeTab()).toBe('manual');
+      expect(autopilot.running).toBe(false);
+      expect(component.autopilotDoneStop()).toBe(false);
+      expect(pane()).toBeNull();
+      // The choice is remembered, as a click on the Manual tab's is.
+      const put = httpMock.match((req) => req.url === '/api/settings' && req.method === 'PUT');
+      expect(put.map((req) => req.request.body)).toContainEqual({ autopilot_enabled: false });
+    });
+
+    it('offers only the Dashboard under the Autopilot-only lock', async () => {
+      const settingsState = TestBed.inject(SettingsStateService);
+      await reachDone();
+      settingsState.update({}).subscribe();
+      httpMock
+        .expectOne((req) => req.url === '/api/settings' && req.method === 'PUT')
+        .flush({ volume: 0.8, ...PANELS_OPEN, autopilot_only: true });
+      await settleResource();
+
+      expect(component.manualOffered()).toBe(false);
+      expect(button('Keep labeling in Manual')).toBeUndefined();
+      expect(button('Go to Dashboard')).toBeTruthy();
+      expect(component.exhaustedDetail()).not.toContain('Manual');
+    });
+
+    it('does not stop a run short of Done', async () => {
+      flushInitialRequests(labeled, medias);
+      await settleResource();
+      const autopilot = TestBed.inject(AutopilotStateService);
+      autopilot.activate();
+      autopilot.checkPhaseTransition(3, 4, 10);
+      TestBed.tick();
+      httpMock.match('/api/learned-sort').forEach((req) => req.flush(ranked));
+      await settleResource();
+      expect(autopilot.state.phase).toBe('hard');
+      expect(component.autopilotDoneStop()).toBe(false);
+      expect(pane()).toBeNull();
+    });
   });
 
   it('offers no check of its own on the Threshold control (only Autopilot runs one)', async () => {
@@ -1703,19 +1965,19 @@ describe('LabelViewComponent', () => {
 
     expect(autopilot.state.phase).toBe('good');
     expect(component.showResortPrompt()).toBe(true);
-    expect(component.resortSortClicks).toBe(10);
-    expect(component.resortSortPositives).toBe(1);
+    expect(component.resortSortClicks()).toBe(10);
+    expect(component.resortSortPositives()).toBe(1);
 
     // Keeping the sort keeps the tally: the next prompt reports the whole run.
     component.onResortKeep();
     cast(11, 'good');
-    expect(component.resortSortClicks).toBe(11);
-    expect(component.resortSortPositives).toBe(2);
+    expect(component.resortSortClicks()).toBe(11);
+    expect(component.resortSortPositives()).toBe(2);
 
     // A different sort starts a fresh tally.
     component.onResortNewExample({ action: 'new-example', type: 'text', value: 'new query' });
-    expect(component.resortSortClicks).toBe(0);
-    expect(component.resortSortPositives).toBe(0);
+    expect(component.resortSortClicks()).toBe(0);
+    expect(component.resortSortPositives()).toBe(0);
   });
 
   it('opens the prompt once at the click cap, a run still in its opening (#4903)', () => {
@@ -1771,10 +2033,10 @@ describe('LabelViewComponent', () => {
 
       component.onResortNewExample({ action: 'new-example', type: 'text', value: 'new query' });
 
-      const put = httpMock.expectOne('/api/detectors/my-det/examples');
+      const put = httpMock.expectOne('/api/detectors/registry/det1/examples');
       expect(put.request.method).toBe('PUT');
       expect(put.request.body).toEqual({ examples: [{ type: 'text', value: 'new query' }] });
-      put.flush({ success: true, name: 'my-det', examples: put.request.body.examples });
+      put.flush({ ok: true, examples: put.request.body.examples });
     });
 
     it('saves a new media example as an unlabeled seed, not a Good', () => {
@@ -1782,9 +2044,9 @@ describe('LabelViewComponent', () => {
 
       component.onResortNewExample({ action: 'new-example', type: 'media', value: 'x.png' });
 
-      const put = httpMock.expectOne('/api/detectors/my-det/examples');
+      const put = httpMock.expectOne('/api/detectors/registry/det1/examples');
       expect(put.request.body).toEqual({ examples: [{ type: 'media', value: 'x.png', labeled: false }] });
-      put.flush({ success: true, name: 'my-det', examples: put.request.body.examples });
+      put.flush({ ok: true, examples: put.request.body.examples });
     });
   });
 
@@ -1864,8 +2126,8 @@ describe('LabelViewComponent', () => {
       req.flush({ good: [], bad: [], click_times: {}, learned_scores: {} }),
     );
 
-    expect(component.resortSortClicks).toBe(1);
-    expect(component.resortSortPositives).toBe(0);
+    expect(component.resortSortClicks()).toBe(1);
+    expect(component.resortSortPositives()).toBe(0);
   });
 
   it('should re-select autopilot suggestion on refocus', () => {

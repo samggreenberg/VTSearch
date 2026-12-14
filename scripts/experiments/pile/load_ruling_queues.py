@@ -3,8 +3,8 @@
 
 Two traps this avoids, both paid for already on this project:
 
-* ``/api/detectors`` writes a detector file without registering it, so the UI
-  never lists it. Detector writes go through ``/api/detectors/registry``.
+* a detector file without a registry entry never shows in the UI. Detector
+  writes go through ``/api/detectors/registry`` (the only detector API since #5791).
 * an import returns as soon as it is QUEUED. Reporting that as success is how a
   run gets called done with nothing ingested, so every import is polled to
   completion and then re-counted from the registry.

@@ -81,9 +81,12 @@
   padding: var(--space-lg);
 }
 
-// The way out. The pane's own `gap` is tight enough for the icon/heading/body
-// stack; the action wants visible separation from the sentence above it.
-.exhausted-pane .empty-state__action {
+// The ways out. The pane's own `gap` is tight enough for the icon/heading/body
+// stack; the actions want visible separation from the sentence above them, and
+// sit side by side when there are two (Autopilot's Done stop, #5774).
+.exhausted-actions {
+  display: flex;
+  gap: var(--space-sm);
   margin-top: var(--space-md);
 }
 
@@ -120,7 +123,7 @@
   min-width: 0;
   min-height: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
 }
 
 // The compare layout: two equal columns for the faces, the viewers in one row
@@ -198,7 +201,7 @@ vt-image-viewer.wider-pending {
   min-height: 0;
   width: 100%;
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): centres one media element; nothing to space
   align-items: center;
   justify-content: center;
 }
@@ -217,7 +220,7 @@ vt-image-viewer.wider-pending {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  opacity: 0.7;
+  opacity: 0.7;  // style-ok(dim-opacity): a hover-brighten rest state (1 on hover)
   transition: opacity var(--transition-base);
   flex-shrink: 0;
   align-self: center;
@@ -245,7 +248,7 @@ vt-image-viewer.wider-pending {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  opacity: 0.7;
+  opacity: 0.7;  // style-ok(dim-opacity): a hover-brighten rest state (1 on hover)
   transition: opacity var(--transition-base);
   flex-shrink: 0;
 

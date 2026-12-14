@@ -10,7 +10,63 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ## [Unreleased]
 
+### Added
+
+- **`vtscore.media.image.display`** (issue #5771). `browser_display_bytes(data)` returns a lossless PNG stand-in,
+  `(png_bytes, "image/png")`, for an image in a format browsers cannot draw (TIFF, Netpbm, JPEG 2000, …): the
+  first frame, upright, within `MAX_DECODE_PIXELS`. It returns `None` for the formats in `BROWSER_FORMATS` and for
+  bytes Pillow cannot read either, which the caller serves as they are. `to_eight_bit(img)` scales a 16-bit integer
+  image (`I;16*`, `I`) to 8-bit `L` instead of letting `convert` clip it; `make_image_thumbnail` now applies it,
+  so a 16-bit image's thumbnail is no longer white.
+
+- **Signpost texts computed after a dataset is saved persist with it** (issue #5806). A new
+  `signpost_texts.json` container entry (`container.append_signpost_texts` / `read_signpost_texts`) holds the
+  per-media signpost text fields of a dataset, keyed by media id with each item's `md5`, and `read_container` folds
+  it into the medias it returns: a record replaces all three fields of its media, and a record for an id the pickle
+  lacks, or whose `md5` differs, is skipped. `ensure_signpost_texts` takes a keyword-only `on_stamped` callback,
+  called once with the ids whose texts it computed, and `signpost_prep` uses it to write the entry whenever a lazy
+  Browse build, a Find→Browse subset build or a relabel of a registered dataset computes texts. Until now those
+  texts lasted only as long as the process, so the next one ran the tag or caption models over the same items
+  again. The entry is deflated, and container edits in one process are now serialised by a lock.
+- **The image media type claims TIFF** (issue #5771). `ImageMediaType.file_extensions` adds `*.tif` and `*.tiff`, so
+  folder imports, `get_by_extension` and the converters' source scans take TIFF files as images, and
+  `media_response` serves them as `image/tiff`.
+
 ### Changed
+
+- **The folder-scan glob helpers ignore case** (issue #5782). `rglob_follow_symlinks`, `glob_top_level` and their
+  `iter_*` forms in `vtscore.security.path_validation` now match *pattern* regardless of case on every platform, so
+  `"*.jpg"` finds `PHOTO.JPG`. They used `fnmatch.fnmatch`, which is case-sensitive on POSIX and not on Windows,
+  and folder imports, converter source scans, PDF expansion and `find_archives` silently skipped files with an
+  upper-case extension. A new keyword-only `case_sensitive=True` gives an exact-case match on every platform, which
+  is the old POSIX behaviour. The folder loader drops a media type's `file_extensions` entries that repeat an
+  earlier one ignoring case, and the converter source scan lists each file once, so a type that listed both
+  `*.jpg` and `*.JPG` to work around the old scan does not import a file twice. `get_by_extension` now also
+  lowercases the type's globs, so a type listing `*.XYZ` is found for `.xyz`.
+
+- **Labelset passes read and write the detector label-vector cache** (issue #5763).
+  `populate_label_embeddings` and `populate_label_local_features` now read a label's training vector, score-row
+  stack and local features from `vtscore.detectors.label_vector_cache` after the scored and other loaded datasets
+  miss it and before its origin is fetched and embedded, and write back every part they resolve that the cache does
+  not already hold. A completed pass prunes the entries of elements no longer in the labelset. The cache is
+  addressed by the new `DetectorContext.label_cache_id` (a keyword argument, default `""`), never by `detector_id`;
+  a context without one, as every context built before this change is, neither reads nor writes, so the eval
+  harness sees no change. A new cache's age-off comes from `get_setting("dataset_max_age_days")`. The new
+  `vtscore.detectors.labelset_vector_cache` holds one pass's view of the cache (`LabelVectorDiskCache`) and the
+  helpers that find a registry id for it (`cache_id_for_registry_id`, `cache_id_for_detector_name`) and count
+  cached labels (`cached_vector_element_ids`). The private resolvers take an optional `disk=`; without it they
+  behave as before. `resolve_or_train_detector` and the CLI's autodetect now use the cache for a registered
+  detector.
+
+- **The labelset tier borrows label vectors from every loaded dataset** (issue #5761).
+  `populate_label_embeddings` and `populate_label_local_features` now look a label up in the other loaded datasets
+  (`vtscore.state.list_loaded_dataset_ids`) after it misses the `snap` they are given and before its origin is
+  fetched and embedded. A vector is borrowed only from `media["embeddings"][<keying embedder>]`, and a `patch_grid`
+  or `local_features` only from a media whose patch or structural slot is that embedder, so two embedders of one
+  type never lend to each other. A detector whose registry entry lists `trained_on` datasets tries those first.
+  The new `vtscore.detectors.labelset_borrow.LoadedDatasetBorrow` holds one pass's view of the loaded datasets,
+  and the private resolvers it plugs into take an optional `borrow=`; without it they behave as before. A caller
+  with no dataset contexts registered (the eval harness) sees no change.
 
 - **Image signposts are switched off** (issue #5741). `vtscore.projection.signpost_texts.provider_for("image")` now
   answers `None`, outranking the registered image providers, a `register_signpost_text_provider("image", …)` or
@@ -1706,6 +1762,18 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Added
 
+- **A detector's label vectors can be kept on disk, with age-off** (issue #5762). The new
+  `vtscore.detectors.label_vector_cache` stores, per registered detector, per concrete embedder and per
+  `stable_element_id`, the training vector with its `region_box`, a patch label's score-row stack and a structural
+  label's local features, each exactly as computed (`write_vectors`, `write_score_rows`, `write_local_features`;
+  `read_entries` / `read_entry` give a `CachedLabelEntry` back). It lives under `<detectors_dir>/vector_cache/`,
+  keyed by registry id so a rename moves nothing, as `.npz` files read with `allow_pickle=False`. A read deletes an
+  entry whose element id, embedder or vector width disagrees, and a whole cache that is of another width or past its
+  `expires_at`, which is the first write's time plus the `max_age_days` the caller passes. `prune` deletes entries
+  no longer in the labelset and `delete_expired` the aged-off caches. `registry.unregister_detector` now deletes the
+  detector's cache, and the new `registry.record_vector_cache_summary` keeps a per-embedder summary
+  (`expires_at`, entry count) on the entry under `registry.VECTOR_CACHE_KEY`.
+
 - **A background embedder warm-up can be narrowed to named embedders** (issue #5747).
   `vtscore.embedding.smart_preload_in_background` takes an optional `embedder_names`; given, it warms only those
   (unregistered names are skipped), and omitted, it warms every predicted embedder as before. The new
@@ -3375,6 +3443,13 @@ instead, since every commit on `dev` is effectively a new app release.)
   orderings (plus `threshold_from_folds` for the cross-calibration cut).
 
 ### Fixed
+
+- **A late learned-sort model reaches its step** (issue #5773). `labeling_progress.inject_live_model` now rewinds the
+  active pair's progress cache to the step its label set names when that step was already built without a model, so
+  the next advance gives it the model. Before, a step looked its model up once, when it was built, and a sort that
+  outlived the status poll left it modelless for good, so Smart and Stable had no points. Only the modelless steps
+  after the last model-bearing one are rewound, so the Stable baseline, and with it every stability entry, comes out
+  as if the model had landed in time.
 
 - **The `server_files` importer judges each text-manifest line on its own** (issue #5561). A line that names no
   existing file or folder is skipped instead of failing the import: before, a line too long to be a filename raised

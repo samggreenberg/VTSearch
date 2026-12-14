@@ -440,9 +440,10 @@ HARD_DRY_PHASES: frozenset[str] = frozenset({"hard", "new", "spot"})
 
 #: The phase in which the app has told the user it is done: all three quality
 #: indicators are green, and the panel reads "All quality indicators are green.
-#: You can continue labeling or export your results."  Spelled here so that
-#: analysis asking "where did the stopping rule fire?" compares against a name
-#: rather than a string literal.
+#: Autopilot has stopped here."  Since #5774 Autopilot serves nothing past it:
+#: labeling on is the Manual tab's.  Spelled here so that analysis asking "where
+#: did the stopping rule fire?" compares against a name rather than a string
+#: literal.
 #:
 #: ``exhausted`` is deliberately **not** here.  It is the app running out of
 #: pool with the indicators still amber - the opposite result - and folding the

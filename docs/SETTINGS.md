@@ -94,6 +94,8 @@ through their CLI flag or environment variable.
   family (`"converters"`, `"embedders"`, … as `--list-plugins` prints them) to
   a list of names and is *unioned* with the flag/env hides;
   `dataset_max_age_days: null` (the default) means datasets never expire;
+  the same age-off applies to a detector's cached label vectors, never to the
+  detector itself;
   `support_email` defaults to the built-in project address. For the others a
   flag or env var overrides the persisted value for the process lifetime
   (`semantic_only` can only be switched *on* that way). None of them is
@@ -293,9 +295,8 @@ An abridged example; the full field list is `UserSettings` in
 
 - `autopilot_goal_diversity`: how many Coverage Atlas regions Autopilot's
   **Explore Diversity** step asks your votes to cover before Done. `0` (the
-  default since #5473) skips the step, so Done waits on the Smart and Stable
-  lights alone; any positive goal turns it back on (`40` was the default
-  before). Skipping it stopped sessions about 20 votes sooner with the same
+  default) skips the step, so Done waits on the Smart and Stable
+  lights alone; any positive goal (e.g. `40`) turns it on. Skipping it stopped sessions about 20 votes sooner with the same
   F-beta on faces and slightly less on COCO
   ([report](experiments/2026-10-30-skip-diversity-5473/REPORT.md)); what it is
   worth depends on the embedder and the data. Clamped to ≥ 0.

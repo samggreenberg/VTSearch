@@ -12,10 +12,8 @@ import {
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 
-import { FormsModule } from '@angular/forms';
 import { ModalComponent } from '../../modal/modal.component';
 import { IconComponent } from '../../icon/icon.component';
-import { FieldHintIconComponent } from '../../field-hint-icon/field-hint-icon.component';
 import { Subscription } from 'rxjs';
 import { LabelImportersApiService } from '../../../services/label-importers-api.service';
 import { MediasApiService } from '../../../services/medias-api.service';
@@ -24,12 +22,15 @@ import { VoteStateService } from '../../../services/vote-state.service';
 import { ImporterField, LoadingTask } from '../../../models/api.models';
 import type { LabelImporterEntry } from '../../../generated/api-client/models/label-importer-entry';
 import { apiErrorMessage } from '../../../utils/api-error';
-import { DynamicFieldOptions } from '../../../utils/dynamic-field-options';
-import { visibleFields } from '../../../utils/plugin-fields';
+import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
 import { ProgressBarComponent } from '../../progress-bar/progress-bar.component';
 import { formatProgressMessage, progressBarState, type ProgressBarState } from '../../../utils/format-progress';
-import { PluginCheckboxComponent } from '../../plugin-checkbox/plugin-checkbox.component';
-import { PluginComboboxComponent } from '../../plugin-combobox/plugin-combobox.component';
+import {
+  EMPTY_PLUGIN_FIELDS_STATE,
+  PluginFieldsFormComponent,
+  PluginFieldsState,
+  seededFieldsState,
+} from '../../plugin-fields-form/plugin-fields-form.component';
 
 type ModalView = 'picker' | 'form';
 
@@ -46,7 +47,7 @@ interface IngestResult {
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-label-importer-modal',
   standalone: true,
-  imports: [FormsModule, ModalComponent, IconComponent, FieldHintIconComponent, ProgressBarComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [ModalComponent, IconComponent, ProgressBarComponent, PluginFieldsFormComponent],
   templateUrl: './label-importer-modal.component.html',
   styleUrl: './label-importer-modal.component.scss',
 })
@@ -87,9 +88,11 @@ export class LabelImporterModalComponent implements OnDestroy {
   readonly listFailed = computed(() => this.importersResource.error() != null);
 
   selectedImporter: LabelImporterEntry | null = null;
-  formValues: Record<string, string> = {};
-  selectedFile: File | null = null;
-  selectedFileFieldKey: string | null = null;
+  /** The selected importer's declared fields, set once per selection so the
+   *  form re-seeds only when the importer changes. */
+  selectedImporterFields: ImporterField[] = [];
+  /** What the importer's fields hold, as the form last reported it. */
+  readonly fieldsState = signal<PluginFieldsState>(EMPTY_PLUGIN_FIELDS_STATE);
   // Mutation-result state, signalized so the submit/add-to-pile subscribes (and
   // the dynamic-field-option fetches) — all unpatched callbacks under zoneless —
   // schedule CD when they land.
@@ -103,10 +106,9 @@ export class LabelImporterModalComponent implements OnDestroy {
       (this.importersResource.error() ? 'Failed to load label importers' : ''),
   );
   readonly successMessage = signal('');
-  /** Option lists for the selected importer's ``dynamic_options`` fields. */
-  readonly fieldOptions = new DynamicFieldOptions((key, values) =>
-    this.labelImportersApi.getFieldOptions(this.selectedImporter!.name, key, values),
-  );
+  /** Fetches one of the selected importer's ``dynamic_options`` lists. */
+  readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
+    this.labelImportersApi.getFieldOptions(this.selectedImporter!.name, key, values);
   readonly addingGood = signal(false);
   readonly addingBad = signal(false);
 
@@ -124,88 +126,61 @@ export class LabelImporterModalComponent implements OnDestroy {
     return targetModelName ? `Import Labels into ${targetModelName}` : 'Import Labels';
   }
 
-  /** Typed view of the selected importer's plugin fields for the template
-   *  (the generated LabelImporterEntry types `fields` as an open dict
-   *  because plugin field schemas aren't part of the OpenAPI client), less
-   *  any whose ``visible_when`` fails on the current `formValues`. */
-  get selectedImporterFields(): ImporterField[] {
-    return visibleFields(this.allFields, this.formValues);
-  }
-
-  /** Every declared field, the ones the form doesn't render included. */
-  private get allFields(): ImporterField[] {
-    return (this.selectedImporter?.fields ?? []) as ImporterField[];
-  }
-
   selectImporter(importer: LabelImporterEntry): void {
     this.selectedImporter = importer;
-    this.formValues = {};
-    this.selectedFile = null;
-    this.selectedFileFieldKey = null;
+    // The generated LabelImporterEntry types `fields` as an open dict, since
+    // plugin field schemas aren't part of the OpenAPI client.
+    this.selectedImporterFields = (importer.fields ?? []) as ImporterField[];
+    // What the form will report once it renders, so Import is never live for
+    // an instant with a required field empty.
+    this.fieldsState.set(seededFieldsState(this.selectedImporterFields));
     this.importError.set('');
     this.successMessage.set('');
-    this.fieldOptions.reset();
-    const fields = (importer.fields ?? []) as ImporterField[];
-    for (const field of fields) {
-      if (field.default) {
-        this.formValues[field.key] = field.default;
-      } else if (
-        field.field_type === 'select' &&
-        !field.dynamic_options &&
-        !field.allow_free_text &&
-        (field.options?.length ?? 0) > 0
-      ) {
-        this.formValues[field.key] = field.options![0];
-      }
-    }
-    this.fieldOptions.refreshAll(fields, this.formValues);
     this.view = 'form';
-  }
-
-  onFormFieldChanged(changedKey: string): void {
-    if (!this.selectedImporter?.fields) return;
-    // Every field, so one a condition hides now doesn't reappear with a
-    // list fetched for the old value.
-    this.fieldOptions.refreshDependentsOf(changedKey, this.allFields, this.formValues);
   }
 
   back(): void {
     this.view = 'picker';
     this.selectedImporter = null;
+    this.selectedImporterFields = [];
+    this.fieldsState.set(EMPTY_PLUGIN_FIELDS_STATE);
     this.importError.set('');
     this.successMessage.set('');
-    this.fieldOptions.reset();
   }
 
-  onFileSelected(event: Event, fieldName: string): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.selectedFile = input.files[0];
-      this.selectedFileFieldKey = fieldName;
-      this.formValues[fieldName] = input.files[0].name;
-    }
+  /** The step still owed before Import can run (a required field without a
+   *  value), or ``''`` once it can. The button's disabled state and its
+   *  tooltip both read this (#5533). */
+  get submitBlocker(): string {
+    return this.fieldsState().blocker;
+  }
+
+  get canSubmit(): boolean {
+    return !!this.selectedImporter && !this.submitting() && !this.submitBlocker;
   }
 
   submit(): void {
-    if (!this.selectedImporter) return;
+    // Enter in a field reaches here past the disabled Import button.
+    if (!this.selectedImporter || !this.canSubmit) return;
     this.submitting.set(true);
     this.importError.set('');
     this.successMessage.set('');
 
+    const { values, file, fileFieldKey } = this.fieldsState();
     const targetModelName = this.targetModelName();
     const request$ = targetModelName
       ? this.labelImportersApi.runModelImport(
           targetModelName,
           this.selectedImporter.name,
-          this.formValues,
-          this.selectedFile ?? undefined,
-          this.selectedFileFieldKey ?? undefined,
+          values,
+          file ?? undefined,
+          fileFieldKey ?? undefined,
         )
       : this.labelImportersApi.runImport(
           this.selectedImporter.name,
-          this.formValues,
-          this.selectedFile ?? undefined,
-          this.selectedFileFieldKey ?? undefined,
+          values,
+          file ?? undefined,
+          fileFieldKey ?? undefined,
         );
 
     request$.subscribe({

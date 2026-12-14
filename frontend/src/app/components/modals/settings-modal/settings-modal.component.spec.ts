@@ -467,10 +467,17 @@ describe('SettingsModalComponent', () => {
   it('should open the exporter and skip reset when the escape hatch is chosen', async () => {
     await flushInit();
     vi.spyOn(component['dialog'], 'confirmDestructiveWithEscape').mockReturnValue(Promise.resolve('escape'));
-    expect(component.showExporterModal).toBe(false);
+    expect(component.showExporterModal()).toBe(false);
     component.resetDefaults();
+    // The choice lands after an `await`, where only a signal write gets the
+    // modal on screen (#5794): assert on the DOM, with no forced render. Two
+    // macrotasks: the confirm continuation, then the change detection it
+    // scheduled. (`settleZoneless` would wait on the exporter list below.)
     await new Promise<void>((resolve) => setTimeout(resolve));
-    expect(component.showExporterModal).toBe(true);
+    await new Promise<void>((resolve) => setTimeout(resolve));
+    expect(component.showExporterModal()).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).querySelector('vt-settings-exporter-modal')).toBeTruthy();
+    httpMock.expectOne('/api/settings-exporters').flush([]);
     httpMock.expectNone('/api/settings/defaults');
   });
 

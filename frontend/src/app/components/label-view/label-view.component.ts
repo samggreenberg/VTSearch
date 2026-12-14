@@ -1,10 +1,14 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, OnDestroy, OnInit, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 
-import { Subscription, filter, map, pairwise, switchMap, take } from 'rxjs';
+import { Subscription, combineLatest, filter, map, pairwise, switchMap, take } from 'rxjs';
 import { LeftPanelComponent } from '../left-panel/left-panel.component';
 import { CenterPanelComponent } from '../center-panel/center-panel.component';
 import type { VoteHintId } from '../center-panel/voting-overlay/voting-overlay.component';
+import type { StrayLabel, StrayLabelVote } from '../center-panel/stray-label/stray-label.component';
+import type { DetectorLabelView } from '../../generated/api-client/models/detector-label-view';
+import { MediaTypeCapabilityService } from '../../services/media-type-capability.service';
+import { labelFallbackIcon, withRegionParam } from '../../utils/label-tile';
 import type { NavDirection } from '../../services/keyboard.service';
 import { RightPanelComponent } from '../right-panel/right-panel.component';
 import {
@@ -22,7 +26,7 @@ import { PairRecoveryService } from '../../services/pair-recovery.service';
 import { PairScopeService } from '../../services/pair-scope.service';
 import { SortRunnerService } from '../../services/sort-runner.service';
 import { adaptivePoll } from '../../services/adaptive-poll';
-import { DetectorsCrudApiService } from '../../services/detectors-crud-api.service';
+import { DetectorsLabelsApiService } from '../../services/detectors-labels-api.service';
 import { DetectorsFindApiService } from '../../services/detectors-find-api.service';
 import { DetectorsRegistryApiService } from '../../services/detectors-registry-api.service';
 import { LabelSessionService } from '../../services/label-session.service';
@@ -47,8 +51,8 @@ import { ProgressModalComponent, ProgressMetric } from '../modals/progress-modal
 import { ResortPromptModalComponent, ResortResult } from '../modals/resort-prompt-modal/resort-prompt-modal.component';
 import { SpotCheckRunnerService } from './spot-check-runner.service';
 import type { LabelingStatusResponse } from '../../generated/api-client/models/labeling-status-response';
-import { snapPanelWidthToGridColumns, iconSizeToGoalWidth } from '../../utils/grid-icon-size';
 import { PanelResizeDirective } from '../../directives/panel-resize.directive';
+import { PanelLayoutService } from '../../services/panel-layout.service';
 import { SidePanelToggleComponent } from '../side-panel-toggle/side-panel-toggle.component';
 import { ToastyHintComponent } from '../toasty-hint/toasty-hint.component';
 import {
@@ -81,13 +85,13 @@ const AUTOPILOT_OPENING: ReadonlySet<AutopilotPhase> = new Set<AutopilotPhase>([
     SidePanelToggleComponent,
     ToastyHintComponent,
   ],
-  providers: [LabelViewPanelStateService, PairScopeService, SortRunnerService, SpotCheckRunnerService],
+  providers: [LabelViewPanelStateService, PanelLayoutService, PairScopeService, SortRunnerService, SpotCheckRunnerService],
   templateUrl: './label-view.component.html',
   styleUrl: './label-view.component.scss',
 })
 export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   private sortingApi = inject(SortingApiService);
-  private detectorsCrudApi = inject(DetectorsCrudApiService);
+  private detectorsLabelsApi = inject(DetectorsLabelsApiService);
   private detectorsFindApi = inject(DetectorsFindApiService);
   private detectorsRegistryApi = inject(DetectorsRegistryApiService);
   private labelSession = inject(LabelSessionService);
@@ -95,10 +99,14 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   voteState = inject(VoteStateService);
   private voteHistory = inject(VoteHistoryService);
   private labelsetState = inject(LabelsetStateService);
+  private mediaTypeCaps = inject(MediaTypeCapabilityService);
   sortState = inject(SortStateService);
   private settingsState = inject(SettingsStateService);
   /** Public: the template hands the left panel `panelHide.left()`. */
   readonly panelHide = inject(PanelHideStateService);
+  /** Component-provided: the side panels' widths, shared with Tune (#5795).
+   *  Public: the template binds the dividers and the left grid size to it. */
+  readonly panels = inject(PanelLayoutService);
   private autopilotStateService = inject(AutopilotStateService);
   private embedderCaps = inject(EmbedderCapabilityService);
   private activeContext = inject(ActiveContextService);
@@ -124,11 +132,72 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly layoutRef = viewChild.required<ElementRef<HTMLElement>>('layout');
   readonly centerPanel = viewChild(CenterPanelComponent);
   private readonly leftPanel = viewChild(LeftPanelComponent);
+  private readonly rightPanel = viewChild(RightPanelComponent);
 
   /** Name of the trainable model owning the labels shown on the right pane.
    *  Empty when no trainable model is active; the right pane then falls
    *  back to cid-based vote display. */
   readonly trainableModelName = signal<string | null>(null);
+  /** Registry id of {@link trainableModelName}'s detector: what the
+   *  registry routes key on. Null whenever the name is. */
+  private trainableModelId: string | null = null;
+
+  /**
+   * The stored label on screen in the centre whose item is not in this
+   * dataset (#5769), by its labelset element id; null while the centre shows
+   * the selected item. Picked from the Labels pile, and dropped by any pick of
+   * an item, any change of the selection, ↓ / ↑, or a pair switch.
+   */
+  private readonly strayLabelId = signal<string | null>(null);
+
+  /** Every stored label of the detector, as the Labels pile has them. */
+  private readonly labelsetElements = toSignal(
+    combineLatest([this.labelsetState.good$, this.labelsetState.bad$]).pipe(map(([good, bad]) => [...good, ...bad])),
+    { initialValue: [] as DetectorLabelView[] },
+  );
+
+  /**
+   * {@link strayLabelId} as the centre shows it, read from the live labelset,
+   * so a flip shows at once and a removal takes the label off screen, back to
+   * the selected item. Null too once the label resolves into the dataset, where
+   * the item itself is the thing to show. Compared by value: the labelset poll
+   * hands over the same label as a new object every few seconds.
+   */
+  readonly strayLabel = computed<StrayLabel | null>(
+    () => {
+      const id = this.strayLabelId();
+      if (id === null) return null;
+      const elem = this.labelsetElements().find((e) => e.id === id);
+      if (!elem || (elem.cid !== null && elem.cid !== undefined)) return null;
+      const model = this.trainableModelName();
+      const thumbnailUrl =
+        model && this.mediaTypeCaps.usesThumbnails(elem.media_type)
+          ? withRegionParam(this.detectorsLabelsApi.labelThumbnailUrl(model, elem.id), elem.region_box)
+          : '';
+      return {
+        id: elem.id,
+        name: elem.name || elem.filename || elem.origin_name,
+        label: elem.label,
+        thumbnailUrl,
+        isAudio: elem.media_type === 'audio',
+        fallbackIcon: labelFallbackIcon(elem.media_type),
+        blurred: elem.blurred ?? false,
+      };
+    },
+    {
+      equal: (a, b) =>
+        a === b ||
+        (a !== null &&
+          b !== null &&
+          a.id === b.id &&
+          a.name === b.name &&
+          a.label === b.label &&
+          a.thumbnailUrl === b.thumbnailUrl &&
+          a.isAudio === b.isAudio &&
+          a.fallbackIcon === b.fallbackIcon &&
+          a.blurred === b.blurred),
+    },
+  );
   /**
    * The active detector is a received, read-only copy: the centre's Good / Bad
    * are disabled with a Fork, a vote from the grids or the Labels panel is
@@ -137,18 +206,12 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   readonly readOnly = this.activeDetector.readOnly;
   readonly labelingStatus = signal<LabelingStatusResponse | null>(null);
-  /** Each side's open width: what the divider set, kept while the side is folded. */
-  readonly leftWidth = signal(260);
-  readonly rightWidth = signal(300);
   /**
    * Folded to its strip (#4673). The left folds on the Autopilot tab only (the
    * left panel decides, as it owns the tab); the right on every tab.
    */
   readonly leftCollapsed = computed(() => this.leftPanel()?.folded() ?? false);
   readonly rightCollapsed = this.panelHide.right;
-  /** The width each side takes in the grid: its strip's while folded. */
-  readonly leftExtent = computed(() => (this.leftCollapsed() ? this.COLLAPSED_WIDTH : this.leftWidth()));
-  readonly rightExtent = computed(() => (this.rightCollapsed() ? this.COLLAPSED_WIDTH : this.rightWidth()));
   readonly autopilotEnabled = signal(true);
   /** The server's Autopilot-only lock (#4666): Train shows no Manual tab. */
   readonly autopilotOnly = computed(() => this.settingsState.settingsSignal()?.autopilot_only === true);
@@ -179,21 +242,46 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /**
    * The centre pane has nothing left to show and should say so, for any of the
-   * three reasons below. They are one input because the pane renders one
+   * four reasons below. They are one input because the pane renders one
    * message; they are kept apart in {@link exhaustedHeading} /
    * {@link exhaustedDetail} because the way out differs — a finished ranking
-   * has "load more", a finished dataset has only undo and export. Never while
-   * the Spot Check step runs: its picks are the next items, whatever the
-   * ranking's window holds (#5136).
+   * has "load more", a finished dataset has only undo and export, and
+   * Autopilot's stop at Done has the Dashboard and Manual. Never while the Spot
+   * Check step runs: its picks are the next items, whatever the ranking's
+   * window holds (#5136).
    */
   readonly centreExhausted = computed(
-    () => (this.autopilotExhausted() || this.datasetExhausted() || this.queueExhausted())
+    () => (this.autopilotDoneStop() || this.autopilotExhausted() || this.datasetExhausted() || this.queueExhausted())
       && !this.viewingPick()
       && this.spotCheck() === null,
   );
 
   /** Autopilot's run state as a signal, for the hint below. */
   private readonly autopilotRun = toSignal(this.autopilotStateService.state$, { requireSync: true });
+
+  /**
+   * Autopilot has reached Done and stops there (#5774): the centre pane says
+   * the detector is trained in place of a next item, and the vote buttons and
+   * keys go inert. Done used to be a step on the panel and a hint under the
+   * Dashboard button that the next vote cleared, so a user clicking at speed
+   * voted on through it and was never told to stop. Labeling on is Manual's
+   * job, a click away on the pane.
+   *
+   * Every run that reaches Done stops, the one that trained the detector or a
+   * later one on a detector already trained. Done stays done (#4621): the stop
+   * holds until the run ends (Manual, or leaving the view) or votes are undone
+   * back into Autopilot's opening. Picking an item from a list still shows it,
+   * so a vote can be changed ({@link viewingPick}); undo works too.
+   */
+  readonly autopilotDoneStop = computed(() => {
+    const run = this.autopilotRun();
+    return run.phase !== 'idle' && run.doneReached;
+  });
+
+  /** The Done stop offers Manual, unless the Autopilot-only lock has none or nothing is left to label. */
+  readonly manualOffered = computed(
+    () => this.autopilotDoneStop() && !this.autopilotOnly() && !this.wholeDatasetDone(),
+  );
 
   /**
    * Toasty's one hint on the Train view's panes (#4680, #4807), or `null`.
@@ -223,7 +311,7 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
       this.viewingPick() &&
       picked !== null &&
       this.labelOf(selected.id) === picked &&
-      !(this.autopilotExhausted() || this.datasetExhausted() || this.queueExhausted())
+      !(this.autopilotDoneStop() || this.autopilotExhausted() || this.datasetExhausted() || this.queueExhausted())
     ) {
       return 'revote';
     }
@@ -307,11 +395,24 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     () => this.autopilotExhausted() || this.datasetExhausted(),
   );
 
-  readonly exhaustedHeading = computed(() =>
-    this.wholeDatasetDone() ? 'Nothing left to label' : 'Nothing left in this ranking',
-  );
+  readonly exhaustedHeading = computed(() => {
+    if (this.autopilotDoneStop()) return 'Your detector is trained';
+    return this.wholeDatasetDone() ? 'Nothing left to label' : 'Nothing left in this ranking';
+  });
 
   readonly exhaustedDetail = computed(() => {
+    // Autopilot's stop at Done (#5774). What said Done is on the panel's Done
+    // step; here, only where to go next.
+    if (this.autopilotDoneStop()) {
+      if (this.wholeDatasetDone()) {
+        return 'Autopilot has finished, and every item in this dataset is labeled. '
+          + 'Go to the Dashboard to put your detector to work.';
+      }
+      return this.manualOffered()
+        ? 'Autopilot has finished. Go to the Dashboard to put your detector to work, '
+          + 'or switch to Manual to keep labeling this dataset yourself.'
+        : 'Autopilot has finished. Go to the Dashboard to put your detector to work.';
+    }
     // Deliberately one sentence for both halves of `wholeDatasetDone`. The
     // pane used to credit Autopilot by name here, but `autopilotExhausted`
     // tracks the phase machine whether or not Autopilot is the thing the user
@@ -332,9 +433,8 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   // zoneless when the state changes from async callbacks. The per-consumer
   // `toSignal` bridges this component used to carry are gone (Phase 2.5).
 
-  // Per-media-type panel preferences (grid size, focus mode, saved widths) live
-  // on `panelState`; the template reads getters on it directly.
-  get gridGoalWidthLeft(): number { return this.panelState.gridGoalWidthLeft; }
+  // Per-media-type focus modes live on `panelState`, and the grid size and the
+  // saved widths on `panels`; the template reads them there.
   get focusModeLeft(): 'click' | 'hover' { return this.panelState.focusModeLeft; }
   get focusModeRight(): 'click' | 'hover' { return this.panelState.focusModeRight; }
 
@@ -349,49 +449,23 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly awaitingLine = signal(false);
 
   // Re-sort prompt state
+  // Signals, as the prompt is: the vote that raises it, and Autopilot's start
+  // that resets the tally, both arrive in async callbacks.
   readonly showResortPrompt = signal(false);
-  resortCurrentType: 'text' | 'media' = 'text';
-  resortCurrentDisplay = '';
+  readonly resortCurrentType = signal<'text' | 'media'>('text');
+  readonly resortCurrentDisplay = signal('');
   /** Labels cast, and how many of them were positive, since the current
    *  example sort began (Autopilot start or the last swapped-in example).
    *  Unlike `resortVoteCount`, these survive a "keep": the prompt reports the
    *  whole run of the sort it is asking about. */
-  resortSortClicks = 0;
-  resortSortPositives = 0;
+  readonly resortSortClicks = signal(0);
+  readonly resortSortPositives = signal(0);
   private resortInterval = 10;
   private resortVoteCount = 0;
   private resortNextThreshold = 0;
   /** The prompt has come up for the click cap this run (#4903): once, whatever the user answers. */
   private resortCapShown = false;
 
-  /** A folded side's strip, in px; the `.layout--*-collapsed` rules in the SCSS match it. */
-  readonly COLLAPSED_WIDTH = 48;
-
-  // --- Auto-pop after an icon-size change ---
-  // Resizing the divider pops the panel tight to the grid columns on release.
-  // Changing icon size reflows the grid but leaves the panel at its old snapped
-  // width, so a gap remains. We re-pop tight once the user has *settled* on a
-  // size: a debounce coalesces a flurry of size bumps ("up, up, no — down") into
-  // a single pop, instead of lunging narrower on every click.
-  /** ms of no icon-size changes before a settled panel auto-pops tight. */
-  private readonly AUTO_POP_DELAY = 700;
-  /** Class-removal timeout for the animated pop; ≥ the SCSS transition so it
-   *  always completes before live dragging goes instant again. */
-  private readonly AUTO_POP_ANIM_MS = 220;
-  private leftPopTimer: ReturnType<typeof setTimeout> | null = null;
-  private rightPopTimer: ReturnType<typeof setTimeout> | null = null;
-  private animatePopTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Last grid goal width observed per side, used to detect icon-size changes.
-   *  Null until a baseline is captured for the active media type. */
-  private lastGoalWidthLeft: number | null = null;
-  private lastGoalWidthRight: number | null = null;
-  /** Media type the goal-width baselines above belong to. A change here means a
-   *  media-type switch (not a user resize), so we re-baseline without popping. */
-  private autoPopMediaType = '';
-  readonly LEFT_MIN = 180;
-  readonly RIGHT_MIN = 150;
-  readonly CENTER_MIN = 100;
-  readonly DIVIDER_TOTAL = 16; // 2 × 8px dividers
   private readonly destroyRef = inject(DestroyRef);
   // NOTE: a subscription started from `modelId$` (which emits *before*
   // `pair$`) must stay on component teardown — `takeUntilDestroyed` — rather
@@ -417,14 +491,6 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    *  a seeded re-rank defers its selection to the centre effect below, and
    *  the deferral must survive the wait for medias. */
   private pendingSeedAutoSelect = true;
-  /** Armed on entry and on each pair reload; consumed once medias first render
-   *  to snap both panels tight to the grid (see ``snapPanelsOnLoad``). */
-  private pendingSnapOnLoad = false;
-  /** A left-panel snap found no grid to measure, and is still owed: the
-   *  Autopilot tab has none, and it is the tab a fresh app opens on (#4347).
-   *  Paid when the grid next mounts (see the left-grid effect in the
-   *  constructor); cleared by any snap that lands. */
-  private leftSnapOwed = false;
   /** True from entry, and from each pair reload, until the user acts on the
    *  centre: the item on screen is then the view's pick, not the user's, and
    *  every ranking that lands for the pair re-picks it. See the effect in the
@@ -432,6 +498,18 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   private centreProvisional = false;
 
   constructor() {
+    this.panels.attach({
+      layout: () => this.layoutRef().nativeElement,
+      mediaType: this.panelState.mediaType,
+      leftCollapsed: this.leftCollapsed,
+      rightCollapsed: this.rightCollapsed,
+      open: (side) => this.panelHide.set(side, false),
+      // Only the Manual tab has a left grid, and Autopilot is on by default, so
+      // a fresh app's first Train view opens with nothing to snap (#4347).
+      leftGrid: computed(() => this.leftPanel()?.mediaListComponent()),
+      rightGrid: this.rightPanel,
+    });
+
     // #4736: the runner asks the view whether this run holds its typed query.
     this.sortRunner.holdsTypedQuery = () => this.autopilotHoldsTypedQuery;
 
@@ -449,11 +527,13 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     // The check before Done: the phase machine reaches `spot` once every light
     // is green, and the step runs unless the server says a check ended moments
     // ago, or the line has none to run (`done_check_due`). Read once the sort
-    // has settled, so the balance is this line's.
+    // has settled, so the balance is this line's. Not past Done, which stops
+    // Autopilot (#5774): a run that reached Done with every item labeled, then
+    // had one undone, comes back here unchecked, and goes on to Done unchecked.
     effect(() => {
       const run = this.autopilotRun();
       if (run.phase !== 'spot' || run.spotCheck !== null || this.sortState.sortBusy || this.awaitingLine()) return;
-      const due = this.sortRunner.askBalance?.doneCheckDue ?? false;
+      const due = (this.sortRunner.askBalance?.doneCheckDue ?? false) && !run.doneReached;
       untracked(() => {
         if (due) this.autopilotStateService.beginSpotCheck('done');
         else this.autopilotStateService.skipDoneCheck();
@@ -493,27 +573,20 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     });
     this.destroyRef.onDestroy(() => this.mediaPrefetch.clear());
 
+    // A stray label (#5769) stands in for the selected item only until the
+    // selection moves: whatever moved it (an undo, a re-rank's auto-select)
+    // put an item on screen to be looked at.
+    effect(() => {
+      this.mediaState.selectedId();
+      untracked(() => this.strayLabelId.set(null));
+    });
+
     effect(() => {
       const settings = this.settingsState.settingsSignal();
       if (!settings) return;
-      // Settings is the only intended dependency. The body reads and writes the
-      // panel-width signals (directly and via `applyPanelPx`); without
-      // `untracked` those reads would make the effect depend on signals it also
-      // writes — an infinite loop.
+      // Settings is the only intended dependency. The saved panel widths and
+      // icon sizes are `panels`' to react to.
       untracked(() => {
-        // `panelState` reads the settings signal directly (its prefs are
-        // `computed`s), so there is nothing to hydrate here — this branch only
-        // reacts to the new values.
-        if (this.panelState.currentMediaType) {
-          this.applyPanelPx();
-          // Detect an icon-size change (same media type) and debounce a re-pop.
-          // Skipped when the media type just switched: the media effect owns
-          // re-baselining in that case (a switch must never auto-pop).
-          if (this.panelState.currentMediaType === this.autoPopMediaType) {
-            this.maybeScheduleAutoPop('left', this.panelState.gridGoalWidthLeft);
-            this.maybeScheduleAutoPop('right', this.currentRightGoalWidth());
-          }
-        }
         if (settings.autopilot_enabled != null) {
           this.autopilotEnabled.set(settings.autopilot_enabled);
         }
@@ -533,25 +606,13 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
       // `triggerAutopilotTextSort` is reliable (and we never fire a doomed text
       // sort on a no-text dataset); reading `infos()` here makes this effect
       // re-run once the registry resolves. Everything else runs `untracked` so
-      // `applyPanelPx`'s width-signal reads/writes don't loop the effect.
+      // the panel widths `panels` reads and writes don't loop the effect.
       const infos = this.embedderCaps.infos();
       untracked(() => {
         if (medias.length > 0) {
-          const newType = medias[0].media_type;
-          if (newType !== this.panelState.currentMediaType) {
-            this.panelState.setMediaType(newType);
-            this.applyPanelPx();
-            // Re-baseline the auto-pop tracking for the new media type so the
-            // legitimate goal-width change a switch carries doesn't pop, and the
-            // first real size change afterward does.
-            this.captureAutoPopBaseline();
-          }
-          // First content of a fresh entry/reload just rendered: snap both
-          // panels tight to the grid so the restored width doesn't leave a gap.
-          if (this.pendingSnapOnLoad) {
-            this.pendingSnapOnLoad = false;
-            this.snapPanelsOnLoad();
-          }
+          this.panelState.setMediaType(medias[0].media_type);
+          // Restores a new media type's widths, then pays the on-load snap.
+          this.panels.onMediasLoaded();
         }
         if (this.autopilotTextSortPending && medias.length > 0 && infos !== null) {
           this.autopilotTextSortPending = false;
@@ -561,32 +622,6 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
           this.autopilotMediaSortPending = false;
           if (this.autopilotSeedWanted) this.triggerAutopilotMediaSort(this.pendingSeedAutoSelect);
         }
-      });
-    });
-
-    // Pay a left-panel snap that found no grid, once the grid mounts. Only the
-    // Manual tab has one, and Autopilot is on by default, so a fresh app's first
-    // Train view opens with nothing for the on-load snap to measure: it gave up,
-    // and the first Manual grid showed the restored width's gap (#4347).
-    effect(() => {
-      const grid = this.leftPanel()?.mediaListComponent();
-      untracked(() => {
-        if (grid && this.leftSnapOwed && this.snapLoadFrames.left === null) {
-          this.snapWhenGridReady('left');
-        }
-      });
-    });
-
-    // Snap the right panel tight when it opens: folded, it had no grid for the
-    // on-load snap to measure (#4673).
-    let rightWasFolded = this.rightCollapsed();
-    effect(() => {
-      const folded = this.rightCollapsed();
-      untracked(() => {
-        if (rightWasFolded && !folded && this.snapLoadFrames.right === null) {
-          this.snapWhenGridReady('right');
-        }
-        rightWasFolded = folded;
       });
     });
 
@@ -658,9 +693,7 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     this.pairScope.clearPairState();
     this.pendingSeed = 'entry';
     this.centreProvisional = true;
-    this.layoutRef().nativeElement.style.setProperty('--left-width', `${this.leftWidth()}px`);
-    this.layoutRef().nativeElement.style.setProperty('--right-width', `${this.rightWidth()}px`);
-    this.pendingSnapOnLoad = true;
+    this.panels.start();
     this.mediaState.loadMedias();
     this.loadTrainingVotes();
     // Stopped in `ngOnDestroy`. The view's, not the right panel's: that one
@@ -771,6 +804,8 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    *  Re-ranking the new pair is {@link seedRankingIfUnranked}'s job, armed here
    *  and run once the reloaded votes land. */
   private reloadForNewPair(): void {
+    // Labels are per detector and "not in the dataset" per pair.
+    this.strayLabelId.set(null);
     // Supersede → quiesce → clear → reload, in that order and enforced there;
     // see `PairScopeService.resetForNewPair`.
     this.pairScope.resetForNewPair(() => {
@@ -781,8 +816,8 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
       this.cancelSeedRanking();
       // Read by the votes effect when the reload below lands.
       this.pendingSeed = 'pair';
-      // Read by the medias effect when the reload below lands.
-      this.pendingSnapOnLoad = true;
+      // Paid by the medias effect when the reload below lands.
+      this.panels.armSnapOnLoad();
       // Read by the centre effect as the new pair's rankings land.
       this.centreProvisional = true;
       // The check's requests went with the old pair; a step still on draws a
@@ -903,210 +938,12 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.sortState.stopFindProgressTracking();
     this.cancelSeedRanking();
-    this.cancelAutoPop('left');
-    this.cancelAutoPop('right');
-    this.cancelSnapOnLoad();
-    if (this.animatePopTimer) clearTimeout(this.animatePopTimer);
     // `pairScope` is component-provided, so Angular fires its scope on destroy.
     this.voteState.stopPolling();
     // Toasty's hand-off speaks for this view. The header shows it on Tune and
     // Browse too, so a run's "trained!" left up would greet the user there
     // after a trip through the Dashboard (#5354).
     this.autopilotStateService.handoff.set(null);
-  }
-
-  // --- Divider drag ---
-
-  /** Min width the left divider can drag to: a folded side's starts at its strip. */
-  get leftMin(): number {
-    return this.leftCollapsed() ? this.COLLAPSED_WIDTH : this.LEFT_MIN;
-  }
-
-  get rightMin(): number {
-    return this.rightCollapsed() ? this.COLLAPSED_WIDTH : this.RIGHT_MIN;
-  }
-
-  onLeftWidthChange(width: number): void {
-    // Grabbing the divider supersedes any pending icon-size auto-pop.
-    this.cancelAutoPop('left');
-    if (!this.dragOpens('left', width)) return;
-    this.leftWidth.set(width);
-    this.layoutRef().nativeElement.style.setProperty('--left-width', `${width}px`);
-  }
-
-  onLeftResizeEnd(width: number): void {
-    this.cancelAutoPop('left');
-    if (this.leftCollapsed()) return;
-    this.leftWidth.set(width);
-    this.popPanelTight('left');
-  }
-
-  onRightWidthChange(width: number): void {
-    this.cancelAutoPop('right');
-    if (!this.dragOpens('right', width)) return;
-    this.rightWidth.set(width);
-    this.layoutRef().nativeElement.style.setProperty('--right-width', `${width}px`);
-  }
-
-  onRightResizeEnd(width: number): void {
-    this.cancelAutoPop('right');
-    if (this.rightCollapsed()) return;
-    this.rightWidth.set(width);
-    this.popPanelTight('right');
-  }
-
-  /** A folded side's divider does nothing until it is dragged out past the
-   *  panel's minimum, which opens the side there. False while it stays folded. */
-  private dragOpens(side: PanelSide, width: number): boolean {
-    const folded = side === 'left' ? this.leftCollapsed() : this.rightCollapsed();
-    if (!folded) return true;
-    if (width < (side === 'left' ? this.LEFT_MIN : this.RIGHT_MIN)) return false;
-    this.panelHide.set(side, false);
-    return true;
-  }
-
-  /** Snap one panel down to the minimum width that still shows its current grid
-   *  column count, then clamp and persist. Shared by the divider drag-release
-   *  handlers, the icon-size auto-pop, and the on-load snap. The drag/auto-pop
-   *  callers animate the snap so every pop looks the same; the on-load caller
-   *  passes `animate = false` so the panel simply appears tight instead of
-   *  visibly shrinking as the view opens. No-op for the snap step when the panel
-   *  isn't in grid mode; the width is still persisted so drag-release always
-   *  records where the user left the divider, and a left snap is owed until
-   *  the grid mounts (see {@link leftSnapOwed}). */
-  private popPanelTight(side: 'left' | 'right', animate = true): void {
-    const selector = side === 'left' ? 'vt-left-panel' : 'vt-right-panel';
-    const panelEl = this.layoutRef().nativeElement.querySelector(selector) as HTMLElement | null;
-    const currentWidth = side === 'left' ? this.leftWidth() : this.rightWidth();
-    const snapped = panelEl ? snapPanelWidthToGridColumns(panelEl, currentWidth) : null;
-    if (side === 'left') this.leftSnapOwed = snapped === null;
-    if (snapped !== null) {
-      const layoutWidth = this.layoutRef().nativeElement.getBoundingClientRect().width;
-      const otherWidth = side === 'left' ? this.rightExtent() : this.leftExtent();
-      const max = layoutWidth - this.DIVIDER_TOTAL - this.CENTER_MIN - otherWidth;
-      const min = side === 'left' ? this.LEFT_MIN : this.RIGHT_MIN;
-      const clamped = Math.max(min, Math.min(max, snapped));
-      if (clamped !== currentWidth) {
-        if (animate) this.animatePop();
-        const widthSignal = side === 'left' ? this.leftWidth : this.rightWidth;
-        widthSignal.set(clamped);
-        this.layoutRef().nativeElement.style.setProperty(`--${side}-width`, `${clamped}px`);
-      }
-    }
-    this.panelState.savePanelPx(side, side === 'left' ? this.leftWidth() : this.rightWidth());
-  }
-
-  // --- Snap on load ---
-
-  /** Pending animation-frame ids for the on-load snap poll, one per side, so
-   *  ``ngOnDestroy`` can cancel a poll still waiting for the grid to lay out. */
-  private snapLoadFrames: Record<'left' | 'right', number | null> = { left: null, right: null };
-
-  /** Snap both panels tight to their grid columns once, after a fresh content
-   *  load. On open, ``applyPanelPx`` restores the saved width verbatim — which
-   *  may sit wider than the grid needs, leaving a gap between the last thumbnail
-   *  column and the panel edge. The divider-drag handlers snap on release, so
-   *  the gap "heals" the instant the user touches the divider; this performs the
-   *  same snap at load so the user never sees the gap in the first place. */
-  private snapPanelsOnLoad(): void {
-    this.snapWhenGridReady('left');
-    // A folded right has no grid to measure; it snaps when it opens instead.
-    if (!this.rightCollapsed()) this.snapWhenGridReady('right');
-  }
-
-  /** Snap `side` tight once its grid has laid out. ``snapPanelWidthToGridColumns``
-   *  needs the panel at its applied width with a real ``--grid-goal-width`` and a
-   *  nonzero client width; on first open those land a frame or two after the
-   *  medias arrive, so poll a bounded number of animation frames until it can
-   *  read a column count, then snap without animating. A left poll that runs
-   *  out leaves the snap owed, for the grid's mount to retry. */
-  private snapWhenGridReady(side: 'left' | 'right', attempt = 0): void {
-    const MAX_ATTEMPTS = 60;
-    const selector = side === 'left' ? 'vt-left-panel' : 'vt-right-panel';
-    const panelEl = this.layoutRef().nativeElement.querySelector(selector) as HTMLElement | null;
-    const currentWidth = side === 'left' ? this.leftWidth() : this.rightWidth();
-    const ready = panelEl != null && snapPanelWidthToGridColumns(panelEl, currentWidth) !== null;
-    if (ready) {
-      this.snapLoadFrames[side] = null;
-      this.popPanelTight(side, false);
-      return;
-    }
-    if (attempt >= MAX_ATTEMPTS) {
-      this.snapLoadFrames[side] = null;
-      if (side === 'left') this.leftSnapOwed = true;
-      return;
-    }
-    this.snapLoadFrames[side] = requestAnimationFrame(() => this.snapWhenGridReady(side, attempt + 1));
-  }
-
-  private cancelSnapOnLoad(): void {
-    for (const side of ['left', 'right'] as const) {
-      const frame = this.snapLoadFrames[side];
-      if (frame !== null) cancelAnimationFrame(frame);
-      this.snapLoadFrames[side] = null;
-    }
-  }
-
-  // --- Icon-size auto-pop ---
-
-  /** Right-pane grid goal width for the active media type. The right pane owns
-   *  its own size key (`grid_icon_size_right`); the left one lives on
-   *  `panelState`. Both are `perMediaType` prefs over the settings signal. */
-  private readonly gridIconSizeRight = this.settingsState.perMediaType<string>(
-    'grid_icon_size_right',
-    this.panelState.mediaType,
-    { fallback: 'M' },
-  );
-
-  private currentRightGoalWidth(): number {
-    return iconSizeToGoalWidth(this.gridIconSizeRight.value());
-  }
-
-  /** Record the current goal widths as the no-pop baseline for the active media
-   *  type, and drop any pending pops. Called on a media-type switch so the
-   *  goal-width change a switch carries is absorbed without popping. */
-  private captureAutoPopBaseline(): void {
-    this.autoPopMediaType = this.panelState.currentMediaType;
-    this.lastGoalWidthLeft = this.panelState.gridGoalWidthLeft;
-    this.lastGoalWidthRight = this.currentRightGoalWidth();
-    this.cancelAutoPop('left');
-    this.cancelAutoPop('right');
-  }
-
-  /** Compare the new goal width against the baseline for `side`; if it changed
-   *  (a real icon-size bump, not the first observation), debounce a re-pop. */
-  private maybeScheduleAutoPop(side: 'left' | 'right', goalWidth: number): void {
-    const last = side === 'left' ? this.lastGoalWidthLeft : this.lastGoalWidthRight;
-    if (side === 'left') this.lastGoalWidthLeft = goalWidth;
-    else this.lastGoalWidthRight = goalWidth;
-    if (last === null || last === goalWidth) return;
-    this.cancelAutoPop(side);
-    const timer = setTimeout(() => {
-      if (side === 'left') this.leftPopTimer = null;
-      else this.rightPopTimer = null;
-      this.popPanelTight(side);
-    }, this.AUTO_POP_DELAY);
-    if (side === 'left') this.leftPopTimer = timer;
-    else this.rightPopTimer = timer;
-  }
-
-  private cancelAutoPop(side: 'left' | 'right'): void {
-    const timer = side === 'left' ? this.leftPopTimer : this.rightPopTimer;
-    if (timer) clearTimeout(timer);
-    if (side === 'left') this.leftPopTimer = null;
-    else this.rightPopTimer = null;
-  }
-
-  /** Enable the grid-template-columns transition for one auto-pop, then strip it
-   *  so live divider dragging stays instant. */
-  private animatePop(): void {
-    const el = this.layoutRef().nativeElement;
-    el.classList.add('layout--animate-pop');
-    if (this.animatePopTimer) clearTimeout(this.animatePopTimer);
-    this.animatePopTimer = setTimeout(() => {
-      el.classList.remove('layout--animate-pop');
-      this.animatePopTimer = null;
-    }, this.AUTO_POP_ANIM_MS);
   }
 
   // --- Data loading ---
@@ -1193,6 +1030,8 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   private runDueCheck(): void {
     if (!this.autopilotStateService.running) return;
     if (AUTOPILOT_OPENING.has(this.autopilotStateService.state.phase)) return;
+    // Past Done Autopilot has stopped (#5774): a check would deal picks over the stop.
+    if (this.autopilotStateService.state.doneReached) return;
     if (this.spotCheck() !== null || this.showResortPrompt()) return;
     this.autopilotStateService.beginSpotCheck('weak');
   }
@@ -1227,6 +1066,7 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   // --- Media selection ---
 
   onMediaSelect(id: number): void {
+    this.strayLabelId.set(null);
     this.centreProvisional = false;
     this.pickedWhileDone.set(id);
     this.pickedLabel.set(this.labelOf(id));
@@ -1249,6 +1089,12 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   onNavigate(direction: NavDirection): void {
     this.centreProvisional = false;
+    // Off a stray label, ↑ is "back to where I was": the item still selected
+    // underneath it. ↓ walks back from that item as it always does.
+    if (this.strayLabelId() !== null) {
+      this.strayLabelId.set(null);
+      if (direction === 'forward') return;
+    }
     const here = this.centreExhausted() ? null : this.mediaState.selectedId();
     if (direction === 'back') {
       const id = this.voteHistory.stepBack(here);
@@ -1262,6 +1108,22 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.pickedWhileDone.set(null);
     this.advance();
+  }
+
+  /**
+   * A label picked in the Labels pile whose item is not in this dataset
+   * (#5769). The centre shows it from the labelset in place of the selected
+   * item, which stays selected underneath. It is the user acting, so the
+   * entry-time placement stands down, as for any pick.
+   */
+  onStrayLabelSelect(elem: DetectorLabelView): void {
+    this.centreProvisional = false;
+    this.strayLabelId.set(elem.id);
+  }
+
+  /** A vote on the stray label from the centre: it goes to the labelset, as a vote in the pile does. */
+  onStrayLabelVoted(event: StrayLabelVote): void {
+    this.labelsetState.vote(event.id, event.vote);
   }
 
   // --- Right-click media context menu ---
@@ -1381,18 +1243,23 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private refreshTrainableModelName(modelId: string): void {
     if (!modelId) {
-      this.trainableModelName.set(null);
+      this.setTrainableModel(null);
       return;
     }
     this.detectorsRegistryApi.getRegistry().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (resp) => {
-        const entry = resp.detectors.find((m: DetectorRegistryEntry) => m.id === modelId);
-        this.trainableModelName.set(entry?.name || null);
+        this.setTrainableModel(resp.detectors.find((m: DetectorRegistryEntry) => m.id === modelId) ?? null);
       },
       error: () => {
-        this.trainableModelName.set(null);
+        this.setTrainableModel(null);
       },
     });
+  }
+
+  private setTrainableModel(entry: DetectorRegistryEntry | null): void {
+    const name = entry?.name || null;
+    this.trainableModelId = entry && name ? entry.id : null;
+    this.trainableModelName.set(name);
   }
 
   onHoverVote(event: { id: number; vote: 'good' | 'bad' }): void {
@@ -1688,11 +1555,11 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     if (phase !== 'good') return;
 
     this.resortVoteCount++;
-    this.resortSortClicks++;
+    this.resortSortClicks.update((n) => n + 1);
     // Local vote state is reconciled before the vote event fires, so this
     // skips a click that toggled an existing positive off.
     if (event.vote === 'good' && this.voteState.goodVotes.has(event.id)) {
-      this.resortSortPositives++;
+      this.resortSortPositives.update((n) => n + 1);
     }
     // The click cap in the opening (#4903): Autopilot has stopped without the
     // Goods it needs, and a different sort is the way on, so the prompt comes up
@@ -1702,11 +1569,11 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
       if (atCap) this.resortCapShown = true;
       // Determine current example info for the prompt
       if (this.labelSession.textQuery) {
-        this.resortCurrentType = 'text';
-        this.resortCurrentDisplay = this.labelSession.textQuery;
+        this.resortCurrentType.set('text');
+        this.resortCurrentDisplay.set(this.labelSession.textQuery);
       } else if (this.labelSession.mediaExample) {
-        this.resortCurrentType = 'media';
-        this.resortCurrentDisplay = this.labelSession.mediaExample;
+        this.resortCurrentType.set('media');
+        this.resortCurrentDisplay.set(this.labelSession.mediaExample);
       } else {
         return; // No example to prompt about
       }
@@ -1756,9 +1623,9 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
    * saves nothing: it is a browse, not the detector's query.
    */
   private saveResortExample(): void {
-    const name = this.trainableModelName();
-    if (!name) return;
-    this.detectorsCrudApi.setExamples(name, this.labelSession.examples).subscribe({
+    const detectorId = this.trainableModelId;
+    if (!detectorId) return;
+    this.detectorsRegistryApi.setExamples(detectorId, this.labelSession.examples).subscribe({
       error: () =>
         this.toast.error({
           message: "Couldn't save the new example to the detector",
@@ -1768,8 +1635,8 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private resetResortSortTally(): void {
-    this.resortSortClicks = 0;
-    this.resortSortPositives = 0;
+    this.resortSortClicks.set(0);
+    this.resortSortPositives.set(0);
   }
 
   onResortClosed(): void {
@@ -1781,10 +1648,18 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     this.advance();
   }
 
+  /**
+   * "Keep labeling in Manual" on Autopilot's Done stop (#5774): the same as
+   * clicking the Manual tab, which stops Autopilot and remembers the choice.
+   */
+  onKeepLabelingManual(): void {
+    this.leftPanel()?.setTab('manual');
+  }
+
   /** Fold or open a side (#4673). The grid swaps the column between the
    *  side's width and its strip, so the open width survives the fold. */
   onTogglePanel(side: PanelSide): void {
-    this.animatePop();
+    this.panels.animatePop();
     this.panelHide.toggle(side);
   }
 
@@ -1832,27 +1707,4 @@ export class LabelViewComponent implements OnInit, AfterViewInit, OnDestroy {
     this.autopilotTextSortPending = false;
     this.autopilotMediaSortPending = false;
   }
-
-  // --- Panel width helpers ---
-
-  /** Apply the panel widths saved for the active media type, clamping against
-   *  the current layout bounds. Called when the media type changes or when
-   *  fresh per-media-type settings come in. */
-  private applyPanelPx(): void {
-    const layoutWidth = this.layoutRef().nativeElement.getBoundingClientRect().width || 1200;
-    const leftPx = this.panelState.getPanelPx('left');
-    if (leftPx != null) {
-      const leftMax = layoutWidth - this.DIVIDER_TOTAL - this.CENTER_MIN - this.rightExtent();
-      this.leftWidth.set(Math.max(this.LEFT_MIN, Math.min(leftMax, leftPx)));
-      this.layoutRef().nativeElement.style.setProperty('--left-width', `${this.leftWidth()}px`);
-    }
-    const rightPx = this.panelState.getPanelPx('right');
-    if (rightPx != null) {
-      const rightMax = layoutWidth - this.DIVIDER_TOTAL - this.CENTER_MIN - this.leftExtent();
-      this.rightWidth.set(Math.max(this.RIGHT_MIN, Math.min(rightMax, rightPx)));
-      this.layoutRef().nativeElement.style.setProperty('--right-width', `${this.rightWidth()}px`);
-    }
-  }
-
-
 }

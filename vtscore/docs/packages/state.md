@@ -120,6 +120,7 @@ canonical persisted form.
 |-----------|------|-------------|
 | `detector_id` / `name` / `media_type` / `embedder` | `str` | Identity fields |
 | `embedder_type` | `str` | Immutable embedder *type* (single-vector / patch / structural) the detector was created against |
+| `label_cache_id` | `str` | The registry id whose on-disk label-vector cache the labelset passes read and write, or `""` for none; kept apart from `detector_id`, which throwaway contexts leave empty ([detectors.md](detectors.md#how-the-labelset-passes-use-it)) |
 | `good_votes` / `bad_votes` | `dict[int, None]` | Set-shaped vote dicts |
 | `label_history` | `list[tuple[int, str, float]]` | `(media_id, label, timestamp)` events |
 | `label_history_base` | `tuple[frozenset[int], frozenset[int]]` | Good and bad ids in force before the first event: the labels restored silently from the labelset |
@@ -163,7 +164,11 @@ canonical persisted form.
 Everything in this table is in-memory only. `model`,
 `label_embeddings`, `label_local_features`
 and the region stacks are all re-derived from the labelset's origins on
-the next process start.
+the next process start. The one on-disk copy of any of them is a registered
+detector's label-vector cache, which holds `label_embeddings`, region-stack
+and `label_local_features` entries by registry id, with age-off, so they can
+be read back instead of re-derived; `model` and the rest stay in memory
+([detectors.md](detectors.md#label-vector-cache)).
 
 The two-tier `(good_votes, bad_votes)` + `(labelset_good_count,
 labelset_bad_count)` arrangement is what lets a detector trained on

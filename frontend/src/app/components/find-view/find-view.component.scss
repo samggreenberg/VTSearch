@@ -29,7 +29,8 @@
 }
 
 // The draggable pane rules use the shared `.pane-divider` primitive
-// (`scss/_components.scss`).
+// (`scss/_components.scss`); `vtPanelResize` adds `.dragging` while dragging,
+// and the pop animation is `.layout--animate-pop` (`scss/_layout.scss`).
 
 // LAYOUT INTENT: The center panel child (vt-center-panel) must stretch to fill
 // the entire grid cell. Do NOT add align-items: center or justify-content: center
@@ -50,7 +51,7 @@
   padding: 0;
   // The fold control's row, then the pane below it.
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
 
   vt-right-panel,
   vt-line-test-result {

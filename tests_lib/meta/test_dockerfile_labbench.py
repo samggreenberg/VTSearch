@@ -115,6 +115,37 @@ def test_the_image_and_audio_compose_files_build_labbench() -> None:
     assert {"docker-compose.labbench.yml", "docker-compose.labbench-audio.yml"} <= names
 
 
+def _app_data_volumes(compose: Path) -> set[str]:
+    """The named volumes ``compose``'s services mount at ``/app/data`` (short or long syntax)."""
+    names = set()
+    for svc in ((yaml.safe_load(compose.read_text()) or {}).get("services") or {}).values():
+        for mount in svc.get("volumes") or []:
+            if isinstance(mount, dict):
+                source, target = mount.get("source"), mount.get("target")
+            else:
+                source, _, rest = str(mount).partition(":")
+                target = rest.partition(":")[0]
+            if source and target == "/app/data":
+                names.add(source)
+    return names
+
+
+@pytest.mark.parametrize("compose", _compose_files_building_labbench(), ids=lambda p: p.name)
+def test_compose_mounts_a_data_volume_of_its_own(compose: Path) -> None:
+    """The LabBench settings are seeded into the volume, and Docker seeds only a fresh one (#5785).
+
+    Every compose file here shares one project directory, so a volume name two of them use is
+    one volume: a LabBench image started on it after the full image never gets its embedder
+    lock or hidden plugins.
+    """
+    own = _app_data_volumes(compose)
+    assert own, f"{compose.name} mounts no named volume at /app/data"
+    for other in sorted((_ROOT / "docker" / "compose").glob("docker-compose*.yml")):
+        if other != compose:
+            shared = own & _app_data_volumes(other)
+            assert not shared, f"{compose.name} and {other.name} both mount {sorted(shared)} at /app/data"
+
+
 @pytest.mark.parametrize("compose", _compose_files_building_labbench(), ids=lambda p: p.name)
 def test_compose_media_type_is_supported(compose: Path) -> None:
     """A typo here would only surface after the image's core pip install, minutes in."""

@@ -156,12 +156,15 @@ view, so the rules most often missed are enforced in code. There are two layers:
 
   Its docstring records why each guard exists. The guards that have to look
   the issue up do it through `gh`, and they let the call through whenever they
-  cannot get an answer (no `gh`, unauthenticated, offline). So those guards are
-  awake on the laptop, and in a web container they catch nothing.
+  cannot get an answer (no `gh`, unauthenticated, offline, or a refused
+  GraphQL call, which is what `gh issue view` gets in a web container). So
+  those guards are awake on the laptop, and in a web container they catch
+  nothing.
 - **`scripts/release/reconcile-solved-labels.py`** is the backstop for whatever got
   past the hook. It is a pure function of PR and issue JSON that you gather and
-  pipe in: with `gh` on the laptop, or with the `github` MCP tools in a web
-  container, where `gh` is absent and the ambient `GH_TOKEN` gets a 403. It
+  pipe in: with `gh` on the laptop, or in a web container with `gh api`'s REST
+  endpoints or the `github` MCP tools, since `gh`'s GraphQL commands get a 403
+  there. It
   never guesses at a comment posted *after* a fix pointer, which could be a
   thank-you or a report that the fix does not work, so it sends that issue to
   `NEEDS REVIEW`. It only ever *removes* an assignee, because it cannot tell

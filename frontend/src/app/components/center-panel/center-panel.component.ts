@@ -30,6 +30,7 @@ import { BlurToggleComponent } from './blur-toggle/blur-toggle.component';
 import { TextViewerComponent } from './text-viewer/text-viewer.component';
 import { DocumentViewerComponent } from './document-viewer/document-viewer.component';
 import { VoteHintId, VotingOverlayComponent } from './voting-overlay/voting-overlay.component';
+import { StrayLabel, StrayLabelComponent, StrayLabelVote } from './stray-label/stray-label.component';
 import { CopyDetailButtonComponent } from '../copy-detail-button/copy-detail-button.component';
 import { IconComponent } from '../icon/icon.component';
 import { prefersReducedMotion } from '../../utils/reduced-motion';
@@ -60,6 +61,7 @@ const OWN_VIEWER_TYPES: ReadonlySet<string> = new Set<CenterViewer>(['audio', 'i
     TextViewerComponent,
     DocumentViewerComponent,
     VotingOverlayComponent,
+    StrayLabelComponent,
     CopyDetailButtonComponent,
     IconComponent,
     SourcePhotoModalComponent,
@@ -88,6 +90,16 @@ export class CenterPanelComponent implements OnDestroy {
   readonly disabled = input(false);
 
   /**
+   * A stored label whose item is not in the loaded dataset, picked from the
+   * Good / Bad pile (#5769). While set, the pane shows it in place of
+   * {@link media} (which stays selected underneath, so dropping it returns
+   * there): its thumbnail, since there are no bytes to view, a line saying
+   * why, and a live vote row whose votes go to {@link strayLabelVoted}. Ahead
+   * of {@link exhausted}: picking a label is the user asking to see it.
+   */
+  readonly strayLabel = input<StrayLabel | null>(null);
+
+  /**
    * The host has nothing left to show: every item its queue knows about is
    * labeled (Train) or verified (Find).
    *
@@ -107,6 +119,18 @@ export class CenterPanelComponent implements OnDestroy {
     'Every item in the current ranking has been labeled. Load more results, ' +
       'change the sort, or export your labels.',
   );
+  /**
+   * The {@link exhausted} pane is Autopilot's stop at Done (#5774), not a queue
+   * run dry: the detector is trained, so the Dashboard, where it is put to work,
+   * is the primary way on.
+   */
+  readonly trainedStop = input(false);
+  /**
+   * Offer "Keep labeling in Manual" on the {@link exhausted} pane, which emits
+   * {@link manualRequested}. Train's Done stop only, and not under the
+   * Autopilot-only lock, which has no Manual tab.
+   */
+  readonly manualOffered = input(false);
   /**
    * The line under "Select a media item to view". The host knows what the list
    * beside the pane actually is — a ranking to label, or a work queue to verify
@@ -165,6 +189,13 @@ export class CenterPanelComponent implements OnDestroy {
   /** The read-only line's Fork (see {@link readOnly}); the host makes the copy. */
   readonly forkRequested = output<void>();
 
+  /** "Keep labeling in Manual" on the Done stop (see {@link manualOffered}); the host switches tabs. */
+  readonly manualRequested = output<void>();
+
+  /** A vote on the {@link strayLabel}: the host sends it to the labelset by element id. */
+  readonly strayLabelVoted = output<StrayLabelVote>();
+
+  readonly strayView = viewChild(StrayLabelComponent);
   readonly audioPlayer = viewChild(AudioPlayerComponent);
   readonly imageViewer = viewChild(ImageViewerComponent);
   readonly videoPlayer = viewChild(VideoPlayerComponent);
@@ -228,8 +259,10 @@ export class CenterPanelComponent implements OnDestroy {
   /** Embedder capability listings, loaded once in init(). Used to decide
    *  whether the active dataset's embedder emits a best-match region overlay
    *  (patch-region or structural), which gates the Highlight toggle, and
-   *  whether it is structural, which tunes the marquee copy. */
-  private embedderInfos: EmbedderInfo[] = [];
+   *  whether it is structural, which tunes the marquee copy. A signal: the
+   *  listing lands from an HTTP callback, after the template may already have
+   *  read the getters built on it. */
+  private readonly embedderInfos = signal<EmbedderInfo[]>([]);
 
   private spinTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -424,15 +457,16 @@ export class CenterPanelComponent implements OnDestroy {
       .getEmbedders()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (embedders) => (this.embedderInfos = embedders),
+        next: (embedders) => this.embedderInfos.set(embedders),
       });
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.keyboard.action$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((action) => {
       switch (action.type) {
         case 'vote':
-          if (this.media() && action.direction && !this.disabled() && !this.exhausted() && !this.readOnly()) {
-            this.castVote(action.direction);
-          }
+          if (!action.direction || this.disabled() || this.readOnly()) break;
+          // The stray label on screen takes the keys, as its buttons do.
+          if (this.strayLabel()) this.strayView()?.vote(action.direction);
+          else if (this.media() && !this.exhausted()) this.castVote(action.direction);
           break;
         case 'volume':
           this.adjustVolume(action.volumeDelta ?? 0);
@@ -569,8 +603,9 @@ export class CenterPanelComponent implements OnDestroy {
 
   /** Capability listing for an embedder name, or ``undefined`` when unknown. */
   private infoFor(name: string): EmbedderInfo | undefined {
-    if (!name || this.embedderInfos.length === 0) return undefined;
-    return this.embedderInfos.find((e) => e.name === name);
+    const infos = this.embedderInfos();
+    if (!name || infos.length === 0) return undefined;
+    return infos.find((e) => e.name === name);
   }
 
   /** Whether ANY embedder bound to the active dataset emits a best-match region

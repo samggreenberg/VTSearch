@@ -20,6 +20,127 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-14
+
+### Added
+
+- **A label from another dataset opens in the centre** (issue #5769). Clicking a label in the Labels panel whose
+  item is not in the open dataset (its tile outlined in blue, "not in the current dataset") did nothing. The centre
+  now shows that label's thumbnail, with a note saying the item isn't in the current dataset, and its Good and Bad
+  buttons work: the other button flips the label at once, and the label's own button, which removes it, asks for a
+  second press first, since an item outside the dataset can't be labeled again from there. Picking an item, `↓`,
+  or `↑` (back to the item you were on) leaves it.
+- **The detector table shows when a detector's kept label vectors age off** (issue #5764). On a server with a dataset
+  age-off, the Dashboard's detector table gains an **Age-Off** column like the dataset table's: the date the label
+  vectors a detector keeps on disk are deleted, **Never** for vectors kept before the server set an age-off, and
+  **—** while none are kept. Listing the detectors now deletes vectors past their date, as listing the datasets
+  deletes an expired dataset; the detector and its labels stay, and its next Load embeds the labels again.
+
+### Changed
+
+- **A vote no longer rewrites your settings file** (issue #5792). Each vote's achievement credit used to rewrite the
+  per-user settings file and push it to the settings source before the vote returned; a bulk label apply did that
+  once per item. Vote credits now collect in memory and are written once, at most 5 seconds after the first vote
+  (and at shutdown), so fast labelling no longer queues behind settings writes. The Achievements panel and its
+  unlock toasts still update at once; a crash can lose up to 5 seconds of vote credit.
+- **Import Labels and New Detector › Trained share one form, and check required fields** (issue #5793). The two
+  forms, and the small importer form on New Detector's example and seed tabs, now render a plugin's fields from one
+  shared form, so they behave alike: **Import** and **Create & Import** stay disabled, naming the field still owed,
+  until every required field has a value, where a missing value used to fail only once the server saw it. A server
+  path on Import Labels or the Trained tab now has a **Browse** button beside the path box, as Add Dataset's does,
+  and Enter in a one-line field runs the import once the button would.
+- **Autopilot stops at Done** (issue #5774). Reaching **Done!** used to change a step on the left panel and raise a
+  hint from Toasty that the next vote sent away, while Autopilot went on serving items, so a fast run of clicks
+  carried straight past it. Now the middle of the Train view says **Your detector is trained** in place of the next
+  item, the **Good** / **Bad** buttons and keys stop, and the way on is **Go to Dashboard**, or **Keep labeling in
+  Manual** to label more by hand (Dashboard only under `autopilot_only`). Every run that reaches Done stops, so
+  opening Train in Autopilot on a detector that is already trained lands on the stop too. A label can still be
+  changed by picking its item from the **Labels** panel.
+
+- **Train shows the dataset's and the labelset's counts under the dataset name** (issue #5772). On both the Manual
+  and Autopilot tabs, the left panel now says how many items the dataset holds, how many labels the detector's
+  labelset holds across every dataset, and how many of those are from this dataset. That last count was
+  Autopilot's vote counter, which moves here from the top of the open Autopilot panel; the folded strip still
+  shows it.
+
+- **No domain-shift warning on Train** (issue #5770). Training a detector on a dataset unlike the one it learned
+  from raised a warning there, `Tune it to check its calls on "Caltech-256 (S)".`, with a **Tune it** button, as
+  though training on it were the wrong move. Labelling that dataset is the fix the warning asks for, so Train now
+  shows none, and opening Train takes down one already up for the same detector and dataset (from the Dashboard,
+  say). Everywhere else it warns as before.
+
+- **A detector embeds its labels once, not on every Load** (issue #5763). Loading a detector fetched and
+  re-embedded every label the active dataset does not hold, and did it again after every Unload or restart; Find,
+  AutoFind, export and the command-line autodetect did it on every run. The vectors are now kept on disk beside the
+  detector, per embedder, and read back the next time, so a detector's second Load and a repeated Find skip the
+  "Embedding labels…" work for labels already embedded. The kept vectors age off on the server's dataset age-off
+  (`dataset_max_age_days`) and are deleted with the detector; the detector itself never ages off. The Find
+  pre-check counts a label whose vector is kept as resolved.
+
+- **A detector reuses its labels' vectors from any loaded dataset** (issue #5761). Loading a detector, a learned
+  sort, Find and AutoFind fetched and re-embedded every label the dataset being scored does not hold, even while
+  the dataset those labels came from was loaded too. They now take that dataset's stored vectors when it uses the
+  same embedder, so a detector scored on a new dataset skips most of its "Embedding labels…" step as long as the
+  dataset it was trained on stays loaded. A dataset bound to a different embedder, even one of the same kind,
+  still re-embeds.
+
+- **Tune sizes its side panels the way Train does** (issue #5795). The two views share their saved panel widths,
+  but only Train fitted a panel to its grid when it opened and after an icon-size change. Tune left a gap after the
+  last column of thumbnails until you touched the divider. Tune now fits both panels when it opens, again a moment
+  after you change an icon size, and when a panel that had no grid shows one (the **Labels** panel on **Review**).
+  Releasing a divider and folding a side now animate there too, as they do on Train.
+
+### Fixed
+
+- **Signpost texts made on a dataset's first Browse survive a restart** (issue #5806). A dataset that was not
+  prepared for Browse when it was imported gets its per-item signpost texts (the tag lists or captions that name
+  the map's regions) when it is first browsed. They were kept only until the server restarted, so after a restart
+  every Find→Browse ran the tag or caption models over its items again (minutes per thousand items with a
+  captioner on), and the item's "AI Tags" / "AI Caption" row was gone. They are now saved with the dataset.
+- **Views that waited for a click to repaint** (issue #5794). A few screens changed state from a background reply
+  without telling the page to redraw, so the change showed only at the next click or keypress: the audio crop overlay
+  kept saying "Decoding audio…" after the waveform had loaded, and choosing **Export first…** when resetting settings
+  to defaults opened nothing until the next click. Five more spots that redrew only because something else redrew
+  at the same moment now redraw on their own: the Highlight toggle (once the embedder list loads), the
+  Recent-sessions menu and settings gear, the Browse bin popup after verifying its items, and the re-sort prompt's
+  counts. A new test gate keeps the pattern from coming back.
+- **Creating, renaming, combining and deleting a detector check who may** (issue #5791). A second, name-keyed set
+  of detector routes (`/api/detectors`) let any signed-in user list every detector on the server, read one's file,
+  rename or delete it, or combine it into their own, whoever owned it; a detector it created or deleted also fell out
+  of step with the Dashboard. Those routes are gone: creating, reading, renaming, combining, re-sorting and deleting a
+  detector all go through the registry's id-keyed routes, which check the caller's access. A rename now also drops a
+  label write still queued for the old file, which could otherwise land after the rename and bring the old file back.
+  The New Detector form's usage event (`detectorCreated`) is now counted; it had been watching the old route.
+- **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
+  `vtsearch-data`, the same volume as the full-image compose files, and Docker seeds only a fresh volume, so a
+  LabBench image started on a volume the full image had already created never got its embedder lock or its hidden
+  plugins. It now mounts `vtsearch-labbench-data`, as `docker-compose.labbench-audio.yml` already mounts its own.
+  An existing LabBench image deployment starts on the new, empty volume at its next `up`: datasets and detectors it
+  made stay behind in `vtsearch-data`. See [SETUP.md](docs/SETUP.md#labbench-slim-image-or-audio).
+- **A voted Good or Bad button is filled again** (issue #5769). Since the read-only detector work (#5578), the
+  centre's button for the answer already given lost its fill but kept a filled button's text colour, white on white
+  in the light theme, so an item you had voted on looked unvoted and its button looked blank.
+- **Smart and Stable count a retrain that finishes after the indicators refresh** (issue #5773). The indicators
+  refresh every 2 seconds and each refresh records the vote just cast, with the detector its retrain produced. A
+  retrain that took longer than that (a big labelset, or a detector carried over from another dataset, which
+  trains on every dataset's labels) finished after the vote had been recorded without it, and was never counted.
+  Retraining such a detector in Autopilot left both lights stuck short of green for hundreds of votes, with no
+  Smart dot for any of them. A retrain that finishes late is now counted against its own vote.
+
+- **TIFF images show in the viewer** (issue #5771). An image in a format the browser cannot decode, such as TIFF,
+  imported and thumbnailed normally but showed in the main viewer as a tiny broken-image icon in the top-left
+  corner with the file's name beside it. The server now sends such an image to the browser as a lossless PNG of the
+  same pixels, so it fills the viewer like any other; the same goes for the Browse map's large cells, the bin
+  preview and the face views. 16-bit images are scaled to the display's range instead of showing up white, in the
+  viewer and in their thumbnails. An image that still cannot be shown now says so in the viewer rather than
+  printing its file name there. Folder and file imports now take `.tif` and `.tiff` files as images too, where
+  before they skipped them, and a TIFF can be a detector's example picture.
+- **Folder imports take files whose extension is in capitals** (issue #5782). A folder import skipped
+  `PHOTO.JPG`, `SCAN.TIF`, `CLIP.MP4`, `SONG.WAV` and any other media file whose extension was not in lower case,
+  without saying so, so a folder straight off a camera, phone or scanner imported partly or not at all ("No image
+  files found"). Those files now import like any other. The same goes for converters run over a folder, PDFs
+  expanded into pages, and archives (`PHOTOS.ZIP`) found inside an imported folder.
+
 ## 2026-12-08
 
 ### Fixed
@@ -56,6 +177,11 @@ what is on `dev` but not yet on `main`; each release dates that section
   window's **Dropped items** row still lists each one.
 
 ### Fixed
+
+- **Enrico and AG News load where GitHub's file server is blocked.** Both demos download a file from
+  raw.githubusercontent.com: Enrico's screen labels and AG News's articles. On a network that blocks or cannot reach
+  that host, they failed with "Couldn't reach raw.githubusercontent.com". They now switch to a copy on the jsDelivr
+  CDN, and Enrico's labels can also come from Statically. Each copy was checked against the original, byte for byte.
 
 - **Browse opens at your saved thumbnail size** (issue #5742). The size picked with Bigger/Smaller thumbnails, or in
   Settings › **Browse Map**, was saved but often never reached the map when Browse opened, which then opened at the

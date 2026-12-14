@@ -3,7 +3,7 @@ import { skinPatches } from '../face-checklist/face-regions';
 
 /**
  * Evening out how two faces look in the Face compare layout (#5674, #5675;
- * `docs/plans/face-vote-helper.md`, "Matching how the two faces look").
+ * `docs/FRONTEND.md`, "Face compare layout").
  *
  * Two photos of one person taken under different light look less alike than
  * the person is. Each pane gets one global per-channel transfer, so the two

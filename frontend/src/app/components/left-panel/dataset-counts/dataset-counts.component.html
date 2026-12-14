@@ -1,0 +1,18 @@
+<dl class="dataset-counts">
+  @if (itemCount() > 0) {
+    <div class="count-row count-row--dataset">
+      <dt>Dataset</dt>
+      <dd title="Items in this dataset.">{{ itemCount() | number }} {{ itemWord() }}</dd>
+    </div>
+  }
+  @if (labelsetCount() !== null) {
+    <div class="count-row count-row--labelset">
+      <dt>Labelset</dt>
+      <dd>
+        <span class="labelset-total" title="Labels in this detector's labelset, from every dataset it has been trained on.">{{ labelsetCount() | number }} {{ labelWord() }}</span>
+        <span class="sep" aria-hidden="true">&middot;</span>
+        <span class="labelset-here" [title]="datasetLabelTitle">{{ datasetLabelCount() | number }} from this dataset</span>
+      </dd>
+    </div>
+  }
+</dl>

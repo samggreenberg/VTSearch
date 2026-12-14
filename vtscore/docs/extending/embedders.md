@@ -44,10 +44,12 @@ Optional but commonly overridden:
 | Member | Default | Purpose |
 |--------|---------|---------|
 | `display_name` | `name` | Friendlier label for the picker UI |
-| `embedding_dim` | `None` | Output dimensionality, declared without loading weights (tooling and the generated inventories read it) |
+| `embedding_dim` | `None` | Output dimensionality, declared without loading weights. Pre-computed vectors an importer tags with this embedder are width-checked against it, and tooling and the generated inventories read it. The built-ins all declare one |
+| `model_id` | `None` | The exact downloadable checkpoint (Hub repo id, or a weights URL where there is none); the portable-detector bundle names it so a third party can reproduce the embedding space |
 | `is_default` | `False` | Exactly one embedder per media type should return `True` - that one is what `embedders_for_type(t)[0]` returns |
 | `_embed_text_impl(text)` | `None` | Text-query hook - override this, NOT `embed_text`, which L2-normalizes the result for you. Leave the default (and set `supports_text` to `False`, whose default is `True`) to disable text-query sort; otherwise return a vector in the same space as `_embed_media_impl` |
-| `description_wrappers` | `[]` | Templates with `{text}` for enriched text embedding (e.g. `["the sound of {text}"]`). Keep the default unless you have measured that the ensemble beats the typed query on your checkpoint - it is a loss on most (#3127/#3341) |
+| `description_wrappers` | `[]` | Templates with `{text}` for enriched text embedding (e.g. `["the sound of {text}"]`); `embed_text_enriched(text)` averages over them. Keep the default unless you have measured that the ensemble beats the typed query on *your* checkpoint - it is a loss on most (#3127/#3341), and a sibling model's templates are not evidence |
+| `embed_batch_size` | `$VTSEARCH_EMBED_BATCH_SIZE` | Items per forward pass. Override with a smaller value for tight VRAM budgets (typically video models that stack frames per clip) |
 | `_embed_media_bulk_impl(medias)` | per-item loop | Native bulk hook for service embedders or batched GPU forward passes |
 | `_patch_forward_impl(media)` | `None` | For patch-capable image encoders; required when `supports_patch_regions = True` |
 | `models_loaded()` | `self._model is not None` | Whether the weights are already resident. Callers that must *plan around* the load read this - the text-sort progress bar drops its model-load step entirely when it is `True`. Override it only if you hold the backbone somewhere other than `self._model` (override `loaded_backbone()` in the same breath); the default's permanent `False` is safe but wrong |
@@ -56,6 +58,13 @@ Don't override the public methods `embed_media`, `embed_text`,
 `embed_media_bulk`, `load_models`, or `patch_forward` - they wrap the
 `_impl` hooks with shared locking, L2-normalization, and progress
 dispatch.
+
+Report progress through `self._on_progress`, and never assign to it:
+embedders are process-wide singletons and the callback is per-thread, so
+redirect one load with `with self.progress_scope(cb):` and silence a
+background warm-up with `with self.silent_progress():`. The full
+threading and progress contract is in [`packages/media.md` §
+`MediaEmbedder`](../packages/media.md#mediaembedder---mediatext--vector).
 
 ## Where the file goes
 
@@ -197,13 +206,21 @@ it is only `load` that is off-limits.
 
 ## Capability flags
 
-These flags on the subclass change framework behaviour:
+These flags on the subclass change framework behaviour. They are
+read-only properties on the base class, so override them with
+`@property` rather than assigning a class attribute:
+
+```python
+@property
+def supports_text(self) -> bool:
+    return False
+```
 
 | Flag | Default | When to set |
 |------|---------|-------------|
 | `supports_text` | `True` | Set `False` for vision-only or patch-only encoders that don't have a text tower. The frontend hides text-search affordances for datasets using them. |
 | `supports_patch_regions` | `False` | Set `True` for patch-based image encoders that implement `_patch_forward_impl`. The dataset loader runs the patch pass after the standard CLS pass. |
-| `supports_geometric_verification` | `False` | Set `True` for structural (local-feature) encoders that implement `_local_features_forward_impl`. The dataset loader then stores per-image local features for the geometric re-rank. |
+| `supports_geometric_verification` | `False` | Set `True` for structural (local-feature) encoders that implement `_local_features_forward_impl`. The dataset loader then stores a `StructuralFeatures` per image as `media["local_features"]` for the geometric re-rank, skipping media your `_embed_media_bulk_impl` already stored them on (how the shipped SIFT/VLAD embedders detect once per image). Media-agnostic by design, so an audio fingerprint backend can reuse it. |
 | `supports_tiled_stage1` | `False` | Set `True` only for structural document-page encoders whose datasets should carry `media["tile_vectors"]` (`vtscore/media/structural/structural_tiles.py`); you must then override `tile_vectors_forward_bulk`. |
 | `license_notice` | `None` | Non-`None` when the upstream weights carry a usage restriction (e.g. FAIR Noncommercial). The frontend surfaces this as a warning chip in the picker. |
 | `eval_only` | `False` | Set `True` for a research arm: still resolvable by name through `get_embedder()`, but withheld from every picker, from the per-media-type default and from `GET /api/embedders`. |

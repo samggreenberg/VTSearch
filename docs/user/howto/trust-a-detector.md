@@ -82,7 +82,9 @@ The first check also runs earlier, on its own: the moment you pick a detector
 and a dataset, before you test anything. When its verdict is *likely domain
 shift*, a warning says so ("**31%** of this dataset looks atypical vs
 **drawings**: likely domain shift"), and its **Tune it** button opens this
-pane. It warns once for each detector and dataset.
+pane. It warns once for each detector and dataset, and never on **Train**:
+the labels you add there are the examples from this dataset that the detector
+is missing, so opening Train takes down a warning already up for that pair.
 
 **Find** and **AutoFind** run the same check for every detector they run,
 since that is where you lean on the detector's calls without checking them.

@@ -293,8 +293,9 @@ startup sequence runs at WSGI import time. See
 | `docker/Dockerfile.image-embedders.gpu` | `docker-compose.image-embedders.gpu.yml` | `nvidia/cuda:12.9.1-runtime-ubuntu24.04` | The same on CUDA. DINOv3 is gated: populate the build cache first with `HF_TOKEN=… scripts/install/cache_gated_models.sh`. |
 
 All of them persist state in the volume mounted at `/app/data` (named
-`vtsearch-data` in the compose files); a container without that mount loses its
-settings, datasets and detectors on restart.
+`vtsearch-data` in the full-image compose files, and `vtsearch-labbench-data` /
+`vtsearch-labbench-audio-data` in the two LabBench ones); a container without
+that mount loses its settings, datasets and detectors on restart.
 
 The two CUDA images start only on a host whose NVIDIA driver the base image
 accepts: one new enough for CUDA 12.9 (driver 575 or later), or one from the
@@ -861,7 +862,7 @@ evaluation, sorting, voting) works fully offline.
 | `VTSEARCH_ON_DATASET_IMPORTED` | unset | Env-var form of `--on-dataset-imported`: comma-separated `module:function` hooks called when a web import succeeds or fails ([EXTENDING.md § Dataset-Import Hooks](EXTENDING.md#dataset-import-hooks)). A spec that fails to load is reported on stdout and none of the variable's hooks are installed. Deliberately not a setting: nothing in the settings file can name code to run. |
 | `VTSEARCH_SEMANTIC_ONLY` | unset | Env-var form of `--semantic-only` (`1`/`true`/`yes`/`on`): only Semantic embedders are offered or accepted. |
 | `VTSEARCH_AUTOPILOT_ONLY` | unset | Env-var form of `--autopilot-only` (`1`/`true`/`yes`/`on`): Train and Tune show only their Autopilot tabs. |
-| `VTSEARCH_DATASET_MAX_AGE_DAYS` | unset (datasets never expire) | Env-var form of `--dataset-max-age-days`: new datasets expire this many days out. Positive integers only. |
+| `VTSEARCH_DATASET_MAX_AGE_DAYS` | unset (datasets never expire) | Env-var form of `--dataset-max-age-days`: new datasets expire this many days out, and so do detectors' newly cached label vectors (the detectors stay). Positive integers only. |
 | `VTSEARCH_SOLO_MEDIA_TYPE` | unset | Env-var form of `--solo-media-type`: lock the instance to one registered media type (`python app.py --list-media-types`). |
 | `VTSEARCH_SOLO_EMBEDDERS` | unset | Env-var form of the repeatable `--solo-embedder`, as comma-separated `TYPE=EMBEDDER` pairs (`image=siglip,audio=clap`). A per-process fallback that a user's own choice overrides, not a lock. |
 | `VTSEARCH_HIDE_PLUGINS` | unset | Env-var form of the repeatable `--hide-plugin`, as comma-separated `FAMILY:NAME` pairs (`embedders:e5,importers:synthetic`). Unioned with the persisted `hidden_plugins` setting; a UI declutter, not a security boundary. |

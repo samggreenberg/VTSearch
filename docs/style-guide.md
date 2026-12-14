@@ -298,7 +298,7 @@ Focus state is provided globally by `:focus-visible { outline: 2px solid var(--a
 | `[modal-footer]` slot | Projected into `.modal-footer`. Put the action buttons in a `<div class="form-actions" modal-footer>`. The wrapper must be a direct child of `<vt-modal>`, or the one root of a direct-child `@if`: projection only looks at top-level content, so a `[modal-footer]` nested inside a form `<div>` is never projected and renders in the scrolling body instead. |
 | `[modal-footer-start]` slot | Projected at the left end of the footer row, with the actions still on the right. For one secondary affordance that would otherwise sit alone on a half-empty line just above the buttons: the **Advanced ▾** disclosure in New Detector and Add Dataset. The block it opens stays at the foot of the body. Put the attribute on the element itself (one root per `@if`), not on a wrapper. |
 
-**Why the component and not the markup.** `vt-modal` is a native `<dialog>` opened with `showModal()`: focus moves into the dialog on open and returns to the trigger on close, the page behind is inert (no Tab, click or screen reader reaches it; Tab past the last control goes to the browser's toolbar, not the page), and the dialog draws in the top layer over every z-index. It also supplies the `aria-label`, backdrop-click dismissal, and Escape handling that closes **only the topmost** modal (stacked flows like New Detector → media-crop would otherwise all collapse on one keypress). Hand-copied markup silently drops every one of those - it is an accessibility regression, not a styling shortcut. Something that must float over an open dialog from outside it (the toast stack, the offline banner) takes `vtAboveDialogs`, which moves it into the topmost dialog; a z-index cannot lift it out from under the top layer.
+**Why the component and not the markup.** `vt-modal` is a native `<dialog>` opened with `showModal()`, and it supplies focus handling, the inert page behind, the top layer, the `aria-label`, backdrop-click dismissal, and an Escape that closes **only the topmost** modal ([FRONTEND.md § Modals](FRONTEND.md#modals) has the mechanics). Hand-copied markup silently drops every one of those - it is an accessibility regression, not a styling shortcut. Something that must float over an open dialog from outside it (the toast stack, the offline banner) takes `vtAboveDialogs`; a z-index cannot lift it out from under the top layer.
 
 Spacing inside modals (the shared classes already do this - do not redo it in your content):
 - `.modal-content` already has `padding: var(--space-2xl)` - **do not** wrap your projected content in a padding div.
@@ -459,7 +459,7 @@ A connected row of buttons acting as one single-select control (the View/Focus p
 
 Variants: `.segmented-toggle--stretch` makes the buttons equal-width and fill the row (labelled toggles); `.segmented-toggle--compact` makes them dense, with a muted resting colour and a border-highlight hover instead of a fill (toolbars, and short labelled rows such as Find Results' Good/Bad/Both). Use this rather than a row of `.btn`s whenever the buttons are mutually exclusive states of one setting.
 
-A variant recolours its resting buttons by setting `--seg-ink`, never `color`. `.segmented-toggle--compact .segmented-toggle__btn` is two classes against `--active`'s one, so a `color` set there wins over `--toggle-active-text` and puts the variant's ink on the accent fill. The compact variant's muted grey did exactly that, at 1.2:1 in every theme (#5500).
+A variant recolours its resting buttons by setting `--seg-ink`, never `color`. `.segmented-toggle--compact .segmented-toggle__btn` is two classes against `--active`'s one, so a `color` set there wins over `--toggle-active-text` and puts the variant's ink on the accent fill.
 
 ### 2.11 Entity cards and card actions
 
@@ -596,7 +596,7 @@ A greyed-out button with no explanation leaves the user hunting through the dial
 
 This covers anything that looks clickable and isn't: a `.disabled` context-menu item (its `title`), a disabled demo row, a locked segmented toggle, a disabled tab.
 
-**Finding the ones that don't.** `.claude/scripts/style-check.py` lists every `<button>` in a template whose `[disabled]` is bound but whose `title` is missing or static (§5 item 18). It cannot tell a reason from a description, so read each hit; the in-progress-label exemption above is the usual false positive.
+**Finding the ones that don't.** `.claude/scripts/style-check.py` lists every `<button>` in a template whose `[disabled]` is bound but whose `title` is missing or static (§5 item 18), and `./run-tests.sh` fails on each one. It cannot tell a reason from a description, so read each hit; the in-progress-label exemption above is the usual false positive, and is marked with `<!-- style-ok(disabled-reason): <why> -->` on the line above the `<button>`.
 
 ### 3.7 Truncated text shows the rest on hover
 
@@ -733,12 +733,22 @@ detector-stats table (standard ML terminology in that context).
 19. **A `title` that only repeats its own text.** Truncated text gets its full text on hover without one, and text that fits needs none. See §3.7.
 
 > A static scan for items 1-3, 6-7, 10, 13-15 and 18 lives at
-> `.claude/scripts/style-check.py` (invoked via the `/style-check`
-> skill). It also checks the token-level rules that aren't anti-pattern
-> items: raw `z-index` (§1.8), raw decorative-dim opacity (§1.10),
-> hand-rolled accent tints, unresolvable `var()`s, and deleted token
-> aliases. Run it before a styling-heavy PR, or whenever a layout
-> regression shows up that you can't explain by reading one file.
+> `.claude/scripts/style-check.py`. It also checks the token-level rules
+> that aren't anti-pattern items: raw `z-index` (§1.8), raw
+> decorative-dim opacity (§1.10), hand-rolled accent tints, unresolvable
+> `var()`s, and deleted token aliases. `./run-tests.sh` runs it as the
+> *frontend style audit* gate, which fails on any hit not marked as a
+> deliberate exception beside its code:
+>
+> ```scss
+> opacity: 0.7;  // style-ok(dim-opacity): a hover-brighten rest state (1 on hover)
+> ```
+>
+> The marker names the rule by its key and says why; one on a line of
+> its own covers the line below it (`<!-- style-ok(...): ... -->` in a
+> template). A marker that excuses nothing fails the gate too. Mark a hit
+> only when the rule's own text above allows the exception; otherwise fix
+> it. The `/style-check` skill runs the same scan as a curating report.
 
 ---
 
@@ -764,4 +774,4 @@ When you add a new token:
 - `frontend/src/app/components/modal/` - the `<vt-modal>` component every dialog uses (§2.4).
 - `docs/FRONTEND.md` - SPA architecture: feature areas, service layer, zoneless change detection, component conventions.
 - `CLAUDE.md` - Back vs Cancel rules, desktop-only scope.
-- `.claude/scripts/style-check.py` - static SCSS audit (invoked via the `/style-check` skill).
+- `.claude/scripts/style-check.py` - static SCSS audit: the `/style-check` skill's report, and the `./run-tests.sh` *frontend style audit* gate (`--check`).

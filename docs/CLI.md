@@ -511,8 +511,7 @@ AutoFind (see [find-label](api/find.md#find-label-score--label-the-active-datase
 A detector made from a typed query (its `text_query`, else its first `text`
 example) scores as that query's own set: each item's cosine to the query in
 the dataset's text embedder, cut where the text sort draws its line at the
-detector's balance, past the label quota too on a single-vector space
-until it has 30 labels. It needs no label, so such a detector runs before
+detector's balance. It needs no label, so such a detector runs before
 its first one. A detector with no typed query scores as the Goods' centroid
 from its first Good; with no Good it stops the run (`Detector '<name>' has no
 labels.` when it has no label at all). Either way the run prints
@@ -776,25 +775,14 @@ dataset in turn: a `dataset_start` event (`name`, `media_type`, `category`,
 / `detection_skipped` / `export_complete` then arrive once per dataset
 (`detection_skipped` naming it in `dataset`), a dataset whose import failed is a
 `dataset_failed` event (`name`, `error`), and the import's `progress` events
-carry the dataset's name as `dataset`:
-
-```bash
-python app.py --autodetect --dataset data.pkl --settings settings.json \
-    --progress-format json \
-  | jq -r 'select(.event == "dataset_saved") | .dataset_id'
-```
+carry the dataset's name as `dataset`.
 
 A media the scorer cannot embed — a corrupt image, an unresolvable thin path, a
 pre-computed vector of the wrong width — is **skipped**, not fatal: one bad file
 must not take a long run down with it. Each skip is reported as a
-`medias_skipped` event carrying the count and the first of the affected ids, so
-a hit count that is short of the file count is never silent:
-
-```bash
-python app.py --autodetect --importer server_folder --path /data/images \
-    --media-type image --settings settings.json --progress-format json \
-  | jq -r 'select(.event == "medias_skipped") | .skipped_ids[]'
-```
+`medias_skipped` event carrying the count (`skipped`) and the first 100 of the
+affected ids (`skipped_ids`), so a hit count that is short of the file count is
+never silent.
 
 An exporter can format its results into a URL for a browser to open rather than
 delivering them anywhere (the built-in `open_url` exporter does exactly this).
@@ -984,11 +972,11 @@ These are the same on both paths:
 - **The `VTSEARCH_*` admin-override variables.** Both paths apply them, and an
   explicit flag still wins. The only one that changes a headless run is
   `VTSEARCH_DATASET_MAX_AGE_DAYS`, which sets the expiry stamp on the dataset a
-  saving run saves. A malformed value is warned about on stderr, never on the
-  NDJSON stdout.
+  saving run saves and on a detector label-vector cache the run starts. A
+  malformed value is warned about on stderr, never on the NDJSON stdout.
 - **Dataset retention.** `--dataset-max-age-days`, its variable and the
   persisted `dataset_max_age_days` key all stamp a dataset that either path
-  saves.
+  saves, and a detector's label-vector cache that either path starts.
 - **`--settings FILE`.** Both paths read and write the server-tier settings from
   `FILE`. A headless run switches to it before it imports, so the save uses
   that file's saved-datasets directory, retention and concurrency gates. A
@@ -1178,13 +1166,19 @@ must be a positive integer:
 python app.py --dataset-max-age-days 14
 ```
 
+The same age-off applies to the label vectors a detector keeps on disk
+so that its next Load need not embed its labels again. Each embedder's
+cache is stamped when it is first written, and once that date passes the
+cache is deleted. The detector and its labels stay; its next Load embeds
+the labels again and starts a new cache.
+
 Unlike the solo flags, this is a **server-wide override**, not a
 per-user fallback: it applies to every user, overrides the persisted
 `dataset_max_age_days` in the settings file for the lifetime of the
 process, and is **not** editable via the Settings dialog or the
 settings API (it is exposed read-only so the dashboard can show the
-Age-Off column). Omit the flag to use the persisted value (no expiry if
-none is set).
+datasets' and detectors' Age-Off columns). Omit the flag to use the
+persisted value (no expiry if none is set).
 
 Because the Docker images launch under gunicorn (which never parses
 `argv`), the same override is also available as the
@@ -1225,7 +1219,7 @@ With the lock on:
   picker and the primary Embedder picker lists Semantic embedders only.
 - The New-detector modal drops its "Detector Embedder Type" picker (one
   option is not a choice) and creates Semantic detectors.
-- `POST /api/detectors` and the dataset-import routes reject a
+- `POST /api/detectors/registry` and the dataset-import routes reject a
   patch/structural type with **400**, so a stale client or a hand-rolled
   request can't bind one behind the UI's back.
 

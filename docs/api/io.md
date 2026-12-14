@@ -115,8 +115,7 @@ incrementally; `webhook` and `email_smtp` deliver in `batch_size`-sized batches
 the same five stream the hits as re-importable label entries instead
 (`export_labelset_streaming`). This applies to the
 CLI streaming path only — the `POST /api/exporters/export` route above always
-receives a fully-materialised results dict. See [CLI.md](../CLI.md) and
-`docs/plans/cli-stream-massive-images.md`.
+receives a fully-materialised results dict. See [CLI.md](../CLI.md).
 
 ---
 

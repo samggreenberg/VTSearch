@@ -109,8 +109,9 @@ export class AppComponent {
   readonly autopilotHandoff = inject(AutopilotStateService).handoff;
 
   title = 'VTSearch';
-  menuOpen = false;
-  // Signals: also opened from the `settingsPanel.requests$` subscribe (async).
+  // Signals: `onSettings()` also runs from the `settingsPanel.requests$`
+  // subscribe (async), and closes the menu and resets the gear there.
+  readonly menuOpen = signal(false);
   readonly showSettings = signal(false);
   // Written from the `achievements.openPanelRequest$` subscribe (async) as well
   // as bound click handlers, so a signal so the panel opens under zoneless.
@@ -118,7 +119,7 @@ export class AppComponent {
   // Written from a settings `effect()` (Recipe F).
   readonly achievementsDisabled = signal(false);
   showKeyboardHelp = false;
-  gearClosing = false;
+  readonly gearClosing = signal(false);
   achievementsClosing = false;
   helpClosing = false;
   // Written from the router-events subscribe (async); template-bound.
@@ -265,16 +266,16 @@ export class AppComponent {
 
   toggleMenu(event: Event): void {
     event.stopPropagation();
-    this.menuOpen = !this.menuOpen;
-    if (this.menuOpen) {
+    this.menuOpen.update((v) => !v);
+    if (this.menuOpen()) {
       this.recent.refresh().subscribe();
     }
   }
 
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: Event): void {
-    if (this.menuOpen) {
-      this.menuOpen = false;
+    if (this.menuOpen()) {
+      this.menuOpen.set(false);
     }
   }
 
@@ -310,7 +311,7 @@ export class AppComponent {
   }
 
   onHelp(): void {
-    this.menuOpen = false;
+    this.menuOpen.set(false);
     this.helpClosing = false;
     this.showKeyboardHelp = true;
   }
@@ -333,7 +334,7 @@ export class AppComponent {
         break;
       case 'Escape':
         event.preventDefault();
-        this.menuOpen = false;
+        this.menuOpen.set(false);
         break;
       case 'Enter':
       case ' ':
@@ -355,12 +356,12 @@ export class AppComponent {
 
   onDashboard(): void {
     if (!this.isOffDashboard()) return;
-    this.menuOpen = false;
+    this.menuOpen.set(false);
     this.router.navigate(['/dashboard']);
   }
 
   onRecentClicked(session: RecentSession): void {
-    this.menuOpen = false;
+    this.menuOpen.set(false);
     this.router.navigate(['/label', session.dataset_id, session.detector_id]);
   }
 
@@ -376,8 +377,8 @@ export class AppComponent {
 
 
   onSettings(): void {
-    this.menuOpen = false;
-    this.gearClosing = false;
+    this.menuOpen.set(false);
+    this.gearClosing.set(false);
     this.settingsViewTab.set(this.inferMediaType());
     this.settingsTab.set('');
     this.settingsImporter.set(false);
@@ -386,7 +387,7 @@ export class AppComponent {
 
   onSettingsClosed(): void {
     this.showSettings.set(false);
-    this.gearClosing = true;
+    this.gearClosing.set(true);
     this.settingsPanel.closed();
   }
 
@@ -398,7 +399,7 @@ export class AppComponent {
   }
 
   onAchievements(): void {
-    this.menuOpen = false;
+    this.menuOpen.set(false);
     this.achievementsClosing = false;
     this.showAchievements.set(true);
     this.achievements.acknowledgeAll();
@@ -410,7 +411,7 @@ export class AppComponent {
   }
 
   onGearAnimationEnd(): void {
-    this.gearClosing = false;
+    this.gearClosing.set(false);
   }
 
   onTrophyAnimationEnd(): void {

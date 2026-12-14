@@ -9,7 +9,9 @@ sessions hangs once its worker dies, and the test fails on ``subprocess.run``'s
 timeout.
 
 It also restores the ``@<group>`` nodeid suffix that pytest-xdist 3.8.0 can no
-longer write on pytest 9.2, without which ``xdist_group`` groups nothing (#5356).
+longer write on pytest 9.2, without which ``xdist_group`` groups nothing (#5356),
+and stays out of the way of pytest-xdist 3.9.0, which groups in the controller
+and leaves nodeids alone.
 """
 
 from __future__ import annotations
@@ -122,15 +124,27 @@ def test_a_group_runs_on_one_worker(tmp_path):
 
 
 @pytest.mark.xdist_group("xdist-group-suffix-probe")
-def test_this_session_suffixes_its_own_grouped_tests(request):
-    """The live suite's own grouped tests carry the suffix loadgroup schedules by (#5356)."""
+def test_this_session_groups_its_own_grouped_tests_once(request):
+    """The live suite's grouped tests reach the loadgroup scheduler with exactly one group suffix (#5356).
+
+    pytest-xdist 3.8.0 schedules by the suffix in the worker's nodeid, so it must
+    be there.  3.9.0 adds it in the controller, so the nodeid must stay bare, or
+    the scheduled scope becomes ``<nodeid>@<group>@<group>``.
+    """
+    from tests_shared.xdist_plumbing import xdist_groups_in_scheduler
+
     if not getattr(request.config.option, "loadgroup", False):
         pytest.skip("not running in a --dist loadgroup worker")
-    assert request.node.nodeid.endswith("@xdist-group-suffix-probe")
+    suffixed = request.node.nodeid.endswith("@xdist-group-suffix-probe")
+    assert suffixed is not xdist_groups_in_scheduler(), request.node.nodeid
 
 
-def test_restore_xdist_group_suffix_leaves_a_suffixed_or_ungrouped_item_alone():
+def test_restore_xdist_group_suffix_leaves_a_suffixed_or_ungrouped_item_alone(monkeypatch):
+    from tests_shared import xdist_plumbing
     from tests_shared.xdist_plumbing import restore_xdist_group_suffix
+
+    # The pytest-xdist 3.8.0 protocol, where the restorer does its work at all.
+    monkeypatch.setattr(xdist_plumbing, "xdist_groups_in_scheduler", lambda: False)
 
     def item(nodeid: str, *groups: str) -> Any:
         marks = [SimpleNamespace(args=(g,), kwargs={}) for g in groups]
@@ -143,6 +157,22 @@ def test_restore_xdist_group_suffix_leaves_a_suffixed_or_ungrouped_item_alone():
     # Outside a loadgroup worker nothing is touched, not even a grouped item.
     grouped = item("t.py::test_c", "g")
     restore_xdist_group_suffix(SimpleNamespace(option=SimpleNamespace()), [grouped])
+    assert not hasattr(grouped, "_id")
+
+
+def test_restore_xdist_group_suffix_leaves_nodeids_to_an_xdist_that_groups_in_the_controller(monkeypatch):
+    """Under pytest-xdist 3.9.0 a grouped, bare item in a loadgroup worker is left as pytest made it.
+
+    The write it used to get raised ``AttributeError`` on pytest < 9.2, which has
+    no ``item._id``, and ended the run in an ``INTERNALERROR`` during collection.
+    """
+    from tests_shared import xdist_plumbing
+
+    monkeypatch.setattr(xdist_plumbing, "xdist_groups_in_scheduler", lambda: True)
+    marks = [SimpleNamespace(args=("g",), kwargs={})]
+    grouped: Any = SimpleNamespace(nodeid="t.py::test_c", iter_markers=lambda name: iter(marks))
+    xdist_plumbing.restore_xdist_group_suffix(SimpleNamespace(option=SimpleNamespace(loadgroup=True)), [grouped])
+    assert grouped.nodeid == "t.py::test_c"
     assert not hasattr(grouped, "_id")
 
 

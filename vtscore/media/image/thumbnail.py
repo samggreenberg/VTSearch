@@ -86,6 +86,7 @@ def make_image_thumbnail(
     from PIL import Image  # noqa: PLC0415
 
     from vtscore.media.image.decode import decode_bounded  # noqa: PLC0415
+    from vtscore.media.image.display import to_eight_bit  # noqa: PLC0415
 
     try:
         # Bounded decode: the result is at most ``max_dim`` px on its longest
@@ -97,6 +98,11 @@ def make_image_thumbnail(
         # the downsample.
         decoded, _scale = decode_bounded(media_bytes)
         with decoded as img:
+            # A 16-bit scan is scaled to 8 bits before anything reads its
+            # pixels: the edge trim and the ``convert`` below would clip it
+            # white, and the main canvas (``display.browser_display_bytes``)
+            # scales it the same way.
+            img = to_eight_bit(img)
             if crop is not None:
                 img = _crop_to_region(img, crop)
             else:

@@ -310,6 +310,130 @@ class TestContainerAppendHandleSafety:
         assert signature == "sig-new"
 
 
+def _texted(mid: int, text: str, *, md5: str | None = None, kind: str | None = "tags") -> dict:
+    """A live media dict carrying a signpost text, as a build leaves it."""
+    media = {
+        "id": mid,
+        "md5": f"md5_{mid}" if md5 is None else md5,
+        "signpost_text": text,
+        "signpost_text_source": "tags:audioset527:clap",
+    }
+    if kind:
+        media["signpost_text_kind"] = kind
+    return media
+
+
+class TestContainerSignpostTexts:
+    """Texts computed after ``medias.pkl`` was written come back on every read (#5806)."""
+
+    def _container(self, tmp_path, medias_bytes: bytes | None = None):
+        path = tmp_path / "dataset.pkl"
+        write_container(path, medias_bytes or _medias_pkl_bytes(), _meta())
+        return path
+
+    def test_read_container_folds_the_texts_into_the_medias(self, tmp_path):
+        from vtscore.datasets.container import append_signpost_texts
+
+        path = self._container(tmp_path)
+        written = append_signpost_texts(path, {1: _texted(1, "Rain, Wind"), 3: _texted(3, "Dog")})
+        assert written == 2
+
+        data, _meta_out = read_container(path)
+        assert data["medias"][1]["signpost_text"] == "Rain, Wind"
+        assert data["medias"][1]["signpost_text_source"] == "tags:audioset527:clap"
+        assert data["medias"][1]["signpost_text_kind"] == "tags"
+        assert data["medias"][3]["signpost_text"] == "Dog"
+        assert "signpost_text" not in data["medias"][0]
+
+    def test_medias_without_a_text_write_no_entry(self, tmp_path):
+        from vtscore.datasets.container import append_signpost_texts, read_signpost_texts
+
+        path = self._container(tmp_path)
+        assert append_signpost_texts(path, {1: {"id": 1, "md5": "md5_1"}}) == 0
+        assert read_signpost_texts(path) is None
+
+    def test_a_later_write_replaces_the_earlier_one(self, tmp_path):
+        from vtscore.datasets.container import append_signpost_texts
+
+        path = self._container(tmp_path)
+        append_signpost_texts(path, {1: _texted(1, "old")})
+        append_signpost_texts(path, {1: _texted(1, "new"), 2: _texted(2, "two")})
+
+        data, _ = read_container(path)
+        assert data["medias"][1]["signpost_text"] == "new"
+        assert data["medias"][2]["signpost_text"] == "two"
+        with zipfile.ZipFile(path) as zf:
+            assert zf.namelist().count("signpost_texts.json") == 1
+
+    def test_the_entry_wins_over_the_text_inside_the_pickle(self, tmp_path):
+        # Rewriting medias.pkl writes a fresh container without the entry, so
+        # the entry is always the newer of the two.  It replaces every text
+        # field together: a kind the new text lacks is dropped, not kept.
+        from vtscore.datasets.container import append_signpost_texts
+
+        medias = pickle.loads(_medias_pkl_bytes())["medias"]
+        medias[1].update(
+            {
+                "signpost_text": "a caption",
+                "signpost_text_source": "caption:old|fallback=tags",
+                "signpost_text_kind": "caption",
+            }
+        )
+        path = self._container(tmp_path, pickle.dumps({"medias": medias}))
+        append_signpost_texts(path, {1: _texted(1, "Rain", kind=None)})
+
+        data, _ = read_container(path)
+        assert data["medias"][1]["signpost_text"] == "Rain"
+        assert data["medias"][1]["signpost_text_source"] == "tags:audioset527:clap"
+        assert "signpost_text_kind" not in data["medias"][1]
+
+    def test_ids_the_pickle_lacks_and_md5_mismatches_are_skipped(self, tmp_path):
+        from vtscore.datasets.container import append_signpost_texts
+
+        path = self._container(tmp_path)
+        append_signpost_texts(path, {99: _texted(99, "not here"), 2: _texted(2, "someone else", md5="other")})
+
+        data, _ = read_container(path)
+        assert 99 not in data["medias"]
+        assert "signpost_text" not in data["medias"][2]
+
+    def test_the_entry_is_deflated_and_stays_so_when_another_entry_is_replaced(self, tmp_path):
+        from vtscore.datasets.container import append_region_labels, append_signpost_texts
+        from vtscore.projection.labels import RegionLabel, make_label_set
+
+        path = self._container(tmp_path)
+        append_signpost_texts(path, {1: _texted(1, "Rain")})
+        label_set = make_label_set("pid", [RegionLabel(level=0.0, x=0.0, y=0.0, text="sign")])
+        append_region_labels(path, label_set, "sig")
+        append_region_labels(path, label_set, "sig")  # a replace rewrites the archive
+
+        with zipfile.ZipFile(path) as zf:
+            assert zf.getinfo("signpost_texts.json").compress_type == zipfile.ZIP_DEFLATED
+            assert zf.getinfo("medias.pkl").compress_type == zipfile.ZIP_STORED
+        data, _ = read_container(path)
+        assert data["medias"][1]["signpost_text"] == "Rain"
+
+    def test_an_unreadable_entry_is_ignored(self, tmp_path):
+        path = self._container(tmp_path)
+        with zipfile.ZipFile(path, "a") as zf:
+            zf.writestr("signpost_texts.json", b"{not json")
+
+        data, _ = read_container(path)
+        assert "signpost_text" not in data["medias"][1]
+
+    def test_replaces_without_open_handle(self, tmp_path, monkeypatch):
+        from vtscore.datasets.container import append_signpost_texts, read_signpost_texts
+
+        path = self._container(tmp_path)
+        append_signpost_texts(path, {1: _texted(1, "old")})
+
+        _forbid_replace_under_open_handle(monkeypatch, path)
+
+        append_signpost_texts(path, {1: _texted(1, "new")})
+        records = read_signpost_texts(path)
+        assert records is not None and records[1]["signpost_text"] == "new"
+
+
 class TestContainerMetaReaders:
     def test_read_embedder_from_container(self, tmp_path):
         from vtscore.datasets.loader_pickle import read_pkl_embedder

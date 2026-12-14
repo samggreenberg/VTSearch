@@ -10,7 +10,7 @@
 // claim the modal body's remaining height instead of capping itself.
 :host {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): a fill layout; its parts stack flush and one takes the rest of the height
   min-height: 0;
 }
 
@@ -22,7 +22,7 @@
 .server-folder-browser,
 .local-folder-uploader {
   display: flex;
-  flex-direction: column;
+  flex-direction: column;  // style-ok(column-gap): its children carry their own margins (.form-group--section)
 }
 
 // `.importer-picker` is the shared flex-column list wrapper (`_components.scss`).
