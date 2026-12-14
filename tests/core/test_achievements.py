@@ -457,10 +457,18 @@ def _count_achievement_writes(monkeypatch) -> list[int]:
     return calls
 
 
-def _stored_state(username: str = "default") -> dict | None:
+def _has_stored_state(username: str = "default") -> bool:
     from vtsearch.settings import snapshot_user
 
-    return snapshot_user(username).get("achievement_state")
+    return "achievement_state" in snapshot_user(username)
+
+
+def _stored_state(username: str = "default") -> dict:
+    from vtsearch.settings import snapshot_user
+
+    state = snapshot_user(username).get("achievement_state")
+    assert isinstance(state, dict), f"no achievement_state stored for {username!r}"
+    return state
 
 
 def _fold_streak(events: list[tuple[float, bool]]) -> tuple[float, int, int]:
@@ -494,12 +502,12 @@ class TestVoteBuffer:
         for i in range(50):
             achievements.record_vote(f"det-{i % 3}", "audio", now=_ts(2026, 5, 13, 9, 0, i))
         assert writes[0] == 0
-        assert _stored_state() is None
+        assert not _has_stored_state()
         # The panel reads through the buffer, and reading leaves the cache alone.
         state = achievements.get_full_state()
         assert _by_id(state, "votes_cast")["counter"] == 50
         assert _by_id(state, "detectors_trained")["counter"] == 3
-        assert _stored_state() is None
+        assert not _has_stored_state()
 
     def test_flush_writes_every_credit_in_one_write(self, monkeypatch):
         writes = _count_achievement_writes(monkeypatch)
@@ -640,13 +648,13 @@ class TestVoteBuffer:
         assert _stored_state("alice")["trained_detector_ids"] == ["det-a"]
         assert _stored_state("bob")["counters"]["votes_cast"] == 1
         assert _stored_state("bob")["media_types_seen"] == ["image"]
-        assert _stored_state("default") is None
+        assert not _has_stored_state("default")
 
     def test_wipe_drops_buffered_votes(self):
         achievements.record_vote("det-1", "audio")
         achievements.wipe_state()
         achievements.flush_pending_votes()
-        assert _stored_state() is None
+        assert not _has_stored_state()
         assert _by_id(achievements.get_full_state(), "votes_cast")["counter"] == 0
 
     def test_a_flush_racing_an_opt_out_does_not_restore_the_state(self):
@@ -658,7 +666,7 @@ class TestVoteBuffer:
 
         achievements._write_pending("default", taken["default"])
 
-        assert _stored_state() is None
+        assert not _has_stored_state()
 
     def test_bulk_vote_endpoint_writes_no_settings(self, client, monkeypatch):
         writes = _count_achievement_writes(monkeypatch)
