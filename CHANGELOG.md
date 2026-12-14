@@ -73,6 +73,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Views that waited for a click to repaint** (issue #5794). A few screens changed state from a background reply
+  without telling the page to redraw, so the change showed only at the next click or keypress: the audio crop overlay
+  kept saying "Decoding audio…" after the waveform had loaded, and choosing **Export first…** when resetting settings
+  to defaults opened nothing until the next click. Five more spots that redrew only because something else redrew
+  at the same moment now redraw on their own: the Highlight toggle (once the embedder list loads), the
+  Recent-sessions menu and settings gear, the Browse bin popup after verifying its items, and the re-sort prompt's
+  counts. A new test gate keeps the pattern from coming back.
 - **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
   `vtsearch-data`, the same volume as the full-image compose files, and Docker seeds only a fresh volume, so a
   LabBench image started on a volume the full image had already created never got its embedder lock or its hidden
