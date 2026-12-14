@@ -27,6 +27,10 @@
 > `signpost_texts.py` vetoes every image sign, tags, captions and ground truth
 > alike, because the tag signs read poorly and slowed every image Browse open.
 > The image providers stay registered for a revival.
+> **Speech is not transcribed** (#5804, closed not planned): Browse lays
+> speech datasets out in the CLAP map, which is near-random for them
+> (ARI 0.05), and that is accepted. Routing speech to Whisper/ASR transcripts,
+> as the audio report recommends, is ruled out; do not re-propose it.
 
 Every open item is now an issue; this plan keeps the Background above and the
 order the issues belong in.
@@ -69,8 +73,6 @@ below are the validation owed before either becomes the default.
 - [ ] #5803 — Image VLM captioner: validate, then make it the default (the way back for image signposts)
 
 <!-- item-sep -->
-
-- [ ] #5804 — Speech routing: Whisper transcripts for speech datasets
 
 <!-- item-sep -->
 
