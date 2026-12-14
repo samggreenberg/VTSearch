@@ -3,9 +3,9 @@
 
 Two traps this deliberately avoids, both hit before on this project:
 
-* **`/api/detectors` writes a detector file without registering it**, so the UI
-  never lists it. Anything touching detectors goes through
-  `/api/detectors/registry`, whose reply nests the object under `detector`.
+* **a detector file without a registry entry never shows in the UI.** Anything
+  touching detectors goes through `/api/detectors/registry` (the only detector
+  API since #5791), whose reply nests the object under `detector`.
 * **an import call returns as soon as it is queued.** Reporting that as success
   is how a run gets called done while nothing has been ingested, so every import
   here is polled to completion and then re-counted from the datasets listing.

@@ -38,7 +38,7 @@ def _record_locked_writes(monkeypatch, module, attr="_write_detector"):
 
 def _create_detector(client, name: str) -> None:
     resp = client.post(
-        "/api/detectors",
+        "/api/detectors/registry",
         json={"name": name, "media_type": "audio", "text_query": "test"},
     )
     assert resp.status_code in (200, 201), resp.get_json()

@@ -36,6 +36,11 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Changed
 
+- **A vote no longer rewrites your settings file** (issue #5792). Each vote's achievement credit used to rewrite the
+  per-user settings file and push it to the settings source before the vote returned; a bulk label apply did that
+  once per item. Vote credits now collect in memory and are written once, at most 5 seconds after the first vote
+  (and at shutdown), so fast labelling no longer queues behind settings writes. The Achievements panel and its
+  unlock toasts still update at once; a crash can lose up to 5 seconds of vote credit.
 - **Autopilot stops at Done** (issue #5774). Reaching **Done!** used to change a step on the left panel and raise a
   hint from Toasty that the next vote sent away, while Autopilot went on serving items, so a fast run of clicks
   carried straight past it. Now the middle of the Train view says **Your detector is trained** in place of the next
@@ -78,6 +83,13 @@ what is on `dev` but not yet on `main`; each release dates that section
   the map's regions) when it is first browsed. They were kept only until the server restarted, so after a restart
   every Find→Browse ran the tag or caption models over its items again (minutes per thousand items with a
   captioner on), and the item's "AI Tags" / "AI Caption" row was gone. They are now saved with the dataset.
+- **Creating, renaming, combining and deleting a detector check who may** (issue #5791). A second, name-keyed set
+  of detector routes (`/api/detectors`) let any signed-in user list every detector on the server, read one's file,
+  rename or delete it, or combine it into their own, whoever owned it; a detector it created or deleted also fell out
+  of step with the Dashboard. Those routes are gone: creating, reading, renaming, combining, re-sorting and deleting a
+  detector all go through the registry's id-keyed routes, which check the caller's access. A rename now also drops a
+  label write still queued for the old file, which could otherwise land after the rename and bring the old file back.
+  The New Detector form's usage event (`detectorCreated`) is now counted; it had been watching the old route.
 - **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
   `vtsearch-data`, the same volume as the full-image compose files, and Docker seeds only a fresh volume, so a
   LabBench image started on a volume the full image had already created never got its embedder lock or its hidden

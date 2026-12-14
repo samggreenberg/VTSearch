@@ -115,7 +115,6 @@ from vtsearch.routes import (  # noqa: E402
     auth_bp,
     detector_find_bp,
     detector_scoring_bp,
-    detectors_crud_bp,
     detectors_export_bp,
     detectors_labels_bp,
     detectors_registry_bp,
@@ -293,7 +292,6 @@ api.register_blueprint(label_importers_bp)
 api.register_blueprint(settings_bp)
 api.register_blueprint(settings_io_bp)
 api.register_blueprint(sync_sources_bp)
-api.register_blueprint(detectors_crud_bp)
 api.register_blueprint(detectors_labels_bp)
 api.register_blueprint(detectors_registry_bp)
 api.register_blueprint(detectors_sharing_bp)

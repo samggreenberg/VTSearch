@@ -5,6 +5,15 @@ State lives in the current user's per-user settings file under the
 round-trip through that user's settings sync source like every other
 per-user setting.
 
+Votes are the exception to writing straight through.  A user labelling by
+hand votes several times a second, and a full settings write (file lock,
+re-read, fsync, settings-source push) per click is far more than an
+approximate milestone is worth (#5792).  So :func:`record_vote` only folds
+its credits into a per-user buffer held in memory, :func:`get_full_state`
+reads through that buffer, and :func:`flush_pending_votes` writes it in one
+``mutate_user`` at most :data:`FLUSH_INTERVAL_SECONDS` after the first
+buffered vote, and again at exit.  A crash loses at most that window.
+
 Categories and their tier thresholds are declared statically in
 :data:`ACHIEVEMENTS`.  Counters are incremented from hook points across the
 codebase (vote toggle, dataset load completion, label import, find).  The UI
@@ -30,8 +39,12 @@ the toast is a fire-once affair independent of whether they ever open it.
 
 from __future__ import annotations
 
+import atexit
+import copy
 import logging
+import threading
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -48,7 +61,7 @@ from vtsearch.achievements_catalog import (
     _DOC_HASHES,
     _hash_phrase,
 )
-from vtsearch.auth import get_current_user
+from vtsearch.auth import get_current_user, thread_user
 from vtsearch.settings import mutate_user, snapshot_user
 
 
@@ -59,11 +72,13 @@ __all__ = [
     "ACHIEVEMENTS",
     "DOCS",
     "EXCLUDED_DATASET_IMPORTERS",
+    "FLUSH_INTERVAL_SECONDS",
     "HOURS_OF_DAY",
     "MEDIA_TYPES",
     "STREAK_GAP_SECONDS",
     "TIER_NAMES",
     "acknowledge",
+    "flush_pending_votes",
     "get_full_state",
     "mark_toasted",
     "record_dataset_load",
@@ -80,9 +95,10 @@ logger = logging.getLogger(__name__)
 def _ensure_state(settings: dict[str, Any]) -> dict[str, Any]:
     """Return the mutable ``achievement_state`` sub-dict inside *settings*.
 
-    Initializes missing keys in place so callers don't have to. Must be
-    called from inside a ``mutate_user`` mutator so the mutations are
-    written back to disk under the cross-process settings lock.
+    Initializes missing keys in place so callers don't have to. Call it
+    from inside a ``mutate_user`` mutator, so the mutations are written back
+    to disk under the cross-process settings lock, or on a private copy that
+    is only read (as :func:`get_full_state` does).
     """
     state = settings.get("achievement_state")
     if not isinstance(state, dict):
@@ -149,8 +165,10 @@ def wipe_state() -> None:
     Called from the settings route when ``enable_achievements`` flips
     from True to False so the counters reset to zero (and stay there
     while the feature remains off). Idempotent: running it on an
-    already-empty state is a no-op write.
+    already-empty state is a no-op write.  The user's buffered vote credits
+    go too, so none lands after the wipe.
     """
+    _take_pending(get_current_user())
 
     def _apply(cache: dict[str, Any]) -> None:
         cache.pop("achievement_state", None)
@@ -206,6 +224,13 @@ def record_vote(
     updates the ``vote_streak`` watermark (longest run of consecutive votes
     with gaps ≤ 10 minutes).
 
+    The credits land in the current user's in-memory buffer, not the settings
+    file: :func:`get_full_state` sees them at once, and
+    :func:`flush_pending_votes` writes them within
+    :data:`FLUSH_INTERVAL_SECONDS`.  No file I/O happens on the caller's
+    thread, which matters because the vote paths call this while holding the
+    vote-state lock.
+
     Days and hours bucket by the voter's local wall-clock time, resolved from
     the request's timezone offset (see :func:`_user_tz_offset_minutes`), so the
     milestones reflect the clock the user actually saw rather than UTC.
@@ -235,63 +260,268 @@ def record_vote(
     ts = time.time() if now is None else float(now)
     offset = _user_tz_offset_minutes() if tz_offset_minutes is None else int(tz_offset_minutes)
     local_dt = datetime.fromtimestamp(ts, tz=timezone.utc) - timedelta(minutes=offset)
-    date_str = local_dt.strftime("%Y-%m-%d")
-    hour = local_dt.hour
 
-    mutate_user(lambda cache: _credit_vote(cache, ts, detector_id, media_type, date_str, hour, count_streak))
-
-
-def _credit_vote(
-    cache: dict[str, Any],
-    ts: float,
-    detector_id: str,
-    media_type: str,
-    date_str: str,
-    hour: int,
-    count_streak: bool = True,
-) -> None:
-    """Apply one vote's credits to *cache* in place. See :func:`record_vote`."""
-    state = _ensure_state(cache)
-    counters = state["counters"]
-
-    counters["votes_cast"] += 1
-
+    vote = _PendingVotes(votes=1, days={local_dt.strftime("%Y-%m-%d"): None}, hours={local_dt.hour: None})
     if detector_id:
-        trained = state["trained_detector_ids"]
-        if detector_id not in trained:
-            trained.append(detector_id)
-            counters["detectors_trained"] += 1
-
+        vote.detector_ids[detector_id] = None
     if media_type:
-        seen_types = state["media_types_seen"]
-        if media_type not in seen_types:
-            seen_types.append(media_type)
-            counters["media_types_touched"] += 1
-
-    days_seen = state["days_seen"]
-    if date_str not in days_seen:
-        days_seen.append(date_str)
-        counters["days_active"] += 1
-
-    hours_seen = state["hours_seen"]
-    if hour not in hours_seen:
-        hours_seen.append(hour)
-        counters["hours_voted"] += 1
-
-    # The Marathoner streak measures sustained *individual* hand-clicking, so
-    # bulk / non-individual votes are transparent to it: they neither advance
-    # nor reset the running streak, and they leave ``last_vote_ts`` alone so
-    # the gap is always measured between two real hand-clicks.
+        vote.media_types[media_type] = None
     if count_streak:
+        vote.streak = _StreakRun.single(ts)
+    _buffer_votes(get_current_user(), vote)
+
+
+# ---------------------------------------------------------------------------
+# The vote buffer (#5792)
+# ---------------------------------------------------------------------------
+
+#: The longest a buffered vote credit waits before :func:`flush_pending_votes`
+#: writes it to the settings file.  It bounds what a crash can lose and how
+#: stale another process's (or the settings source's) copy can be.  It is not
+#: what the user sees: :func:`get_full_state` reads through the buffer.
+FLUSH_INTERVAL_SECONDS = 5.0
+
+
+def _continues(prev_ts: float, ts: float) -> bool:
+    """Whether a hand-click at *ts* extends a streak whose last click was at *prev_ts*.
+
+    ``prev_ts <= 0`` means no click yet, which starts a new streak.
+    """
+    return prev_ts > 0.0 and (ts - prev_ts) <= STREAK_GAP_SECONDS
+
+
+@dataclass
+class _StreakRun:
+    """The Marathoner streak over a span of buffered hand-clicks, in a form that composes.
+
+    Folding clicks into the stored ``current_streak`` / ``last_vote_ts`` one
+    at a time needs the stored state at hand, which a buffer does not have.
+    This summary keeps exactly what the fold needs from either end of the
+    span, so two adjacent spans combine with :meth:`then` and the buffered
+    span is applied to the stored state in one step, with the same result as
+    folding the clicks in order.
+    """
+
+    first_ts: float
+    last_ts: float
+    #: Length of the run that starts at ``first_ts``.
+    head: int
+    #: Length of the run that ends at ``last_ts``.
+    tail: int
+    #: Longest run inside the span.
+    best: int
+    #: No gap inside the span breaks the run (so ``head == tail == best``).
+    unbroken: bool
+
+    @classmethod
+    def single(cls, ts: float) -> _StreakRun:
+        return cls(first_ts=ts, last_ts=ts, head=1, tail=1, best=1, unbroken=True)
+
+    @classmethod
+    def stored(cls, state: dict[str, Any]) -> _StreakRun:
+        """The stored streak as the span that precedes the buffer.
+
+        Only its trailing end matters to what follows it, so ``head`` is
+        unused and the span is never ``unbroken``.
+        """
         last_ts = float(state.get("last_vote_ts") or 0.0)
-        if last_ts <= 0.0 or (ts - last_ts) > STREAK_GAP_SECONDS:
-            current = 1
+        current = int(state.get("current_streak") or 0)
+        best = int(state["counters"].get("vote_streak") or 0)
+        return cls(first_ts=last_ts, last_ts=last_ts, head=0, tail=current, best=best, unbroken=False)
+
+    def then(self, later: _StreakRun) -> _StreakRun:
+        """The span made of this one followed by *later*."""
+        joins = _continues(self.last_ts, later.first_ts)
+        return _StreakRun(
+            first_ts=self.first_ts,
+            last_ts=later.last_ts,
+            head=self.head + later.head if self.unbroken and joins else self.head,
+            tail=self.tail + later.tail if later.unbroken and joins else later.tail,
+            best=max(self.best, later.best, self.tail + later.head if joins else 0),
+            unbroken=self.unbroken and joins and later.unbroken,
+        )
+
+
+@dataclass
+class _PendingVotes:
+    """One user's vote credits not yet written to their settings file.
+
+    The membership fields are dicts used as insertion-ordered sets, so a
+    vote's check is O(1) and the stored lists keep first-seen order.  Its
+    size is bounded by the distinct detectors, media types, days and hours
+    voted in, not by the number of votes.
+    """
+
+    votes: int = 0
+    detector_ids: dict[str, None] = field(default_factory=dict)
+    media_types: dict[str, None] = field(default_factory=dict)
+    days: dict[str, None] = field(default_factory=dict)
+    hours: dict[int, None] = field(default_factory=dict)
+    #: The hand-clicks' streak span; ``None`` when every vote was a bulk one.
+    streak: _StreakRun | None = None
+
+    def absorb(self, later: _PendingVotes) -> None:
+        """Add *later*'s credits, which happened after this buffer's, in place."""
+        self.votes += later.votes
+        self.detector_ids.update(later.detector_ids)
+        self.media_types.update(later.media_types)
+        self.days.update(later.days)
+        self.hours.update(later.hours)
+        if later.streak is not None:
+            self.streak = later.streak if self.streak is None else self.streak.then(later.streak)
+
+
+def _add_unseen(seen: list[Any], items: dict[Any, None]) -> int:
+    """Append the *items* not already in *seen*; return how many were new."""
+    known = set(seen)
+    fresh = [item for item in items if item not in known]
+    seen.extend(fresh)
+    return len(fresh)
+
+
+def _apply_pending(state: dict[str, Any], pending: _PendingVotes) -> None:
+    """Apply *pending*'s credits to an ``achievement_state`` dict in place.
+
+    The one place a vote changes the stored state: the flush runs it inside
+    ``mutate_user``, and :func:`get_full_state` runs it on a copy.
+    """
+    counters = state["counters"]
+    counters["votes_cast"] += pending.votes
+    counters["detectors_trained"] += _add_unseen(state["trained_detector_ids"], pending.detector_ids)
+    counters["media_types_touched"] += _add_unseen(state["media_types_seen"], pending.media_types)
+    counters["days_active"] += _add_unseen(state["days_seen"], pending.days)
+    counters["hours_voted"] += _add_unseen(state["hours_seen"], pending.hours)
+    # The Marathoner streak measures sustained *individual* hand-clicking, so
+    # bulk votes carry no span: they neither advance nor reset the running
+    # streak, and they leave ``last_vote_ts`` alone so the gap is always
+    # measured between two real hand-clicks.
+    if pending.streak is not None:
+        run = _StreakRun.stored(state).then(pending.streak)
+        state["current_streak"] = run.tail
+        state["last_vote_ts"] = run.last_ts
+        counters["vote_streak"] = max(int(counters["vote_streak"]), run.best)
+
+
+_pending_lock = threading.Lock()
+#: Buffered vote credits, by username.  Guarded by ``_pending_lock``, which
+#: is never held while taking another lock, so the vote paths (which hold
+#: the vote-state lock) can buffer without joining any lock order.
+_pending: dict[str, _PendingVotes] = {}
+#: The scheduled flush, or ``None`` when none is due.
+_flush_timer: threading.Timer | None = None
+
+
+def _buffer_votes(username: str, votes: _PendingVotes) -> None:
+    """Add *votes* to *username*'s buffer and make sure a flush is scheduled."""
+    with _pending_lock:
+        buffered = _pending.get(username)
+        if buffered is None:
+            _pending[username] = votes
         else:
-            current = int(state.get("current_streak") or 0) + 1
-        state["current_streak"] = current
-        state["last_vote_ts"] = ts
-        if current > counters["vote_streak"]:
-            counters["vote_streak"] = current
+            buffered.absorb(votes)
+        _schedule_flush_locked()
+
+
+def _schedule_flush_locked() -> None:
+    """Start the flush timer unless one is already due.  Caller holds ``_pending_lock``."""
+    global _flush_timer
+    if _flush_timer is None:
+        _flush_timer = threading.Timer(FLUSH_INTERVAL_SECONDS, _flush_on_timer)
+        _flush_timer.name = "achievement-flush"
+        _flush_timer.daemon = True
+        _flush_timer.start()
+
+
+def _take_pending(username: str | None = None) -> dict[str, _PendingVotes]:
+    """Remove and return the buffered credits: *username*'s, or every user's."""
+    with _pending_lock:
+        if username is None:
+            taken = dict(_pending)
+            _pending.clear()
+            return taken
+        votes = _pending.pop(username, None)
+        return {} if votes is None else {username: votes}
+
+
+def _peek_pending(username: str) -> _PendingVotes | None:
+    """A copy of *username*'s buffered credits, left in place."""
+    with _pending_lock:
+        votes = _pending.get(username)
+        return None if votes is None else copy.deepcopy(votes)
+
+
+def _flush_on_timer() -> None:
+    global _flush_timer
+    # Clear the slot before taking the buffer: a vote buffered after this
+    # point schedules a fresh timer, so none is ever left waiting for a flush
+    # that has already taken what it was going to take.
+    with _pending_lock:
+        if _flush_timer is threading.current_thread():
+            _flush_timer = None
+    flush_pending_votes()
+
+
+def flush_pending_votes() -> None:
+    """Write every user's buffered vote credits to their settings files now.
+
+    Runs from the flush timer and at exit; tests call it to read the file.
+    Each user's credits go in one ``mutate_user``, applied to the file as it
+    stands under the cross-process lock, so credits from another process or
+    a settings-source pull in between are added to rather than overwritten.
+    Credits whose write fails go back in the buffer for the next flush.
+
+    Call it off the request path: each write runs as its buffer's user via
+    :func:`~vtsearch.auth.thread_user`, which a Flask request's own user
+    would override.
+    """
+    for username, votes in _take_pending().items():
+        _write_pending(username, votes)
+
+
+def _write_pending(username: str, votes: _PendingVotes) -> None:
+    def _apply(cache: dict[str, Any]) -> None:
+        # Opting out wipes the state (and this buffer) after setting the flag;
+        # a flush that had already taken the buffer must not bring it back.
+        if cache.get("enable_achievements") is False:
+            return
+        _apply_pending(_ensure_state(cache), votes)
+
+    try:
+        with thread_user(username):
+            mutate_user(_apply)
+    except Exception:
+        logger.warning(
+            "Could not write %d buffered achievement vote(s) for %r; retrying on the next flush",
+            votes.votes,
+            username,
+            exc_info=True,
+        )
+        with _pending_lock:
+            newer = _pending.get(username)
+            if newer is not None:
+                votes.absorb(newer)
+            _pending[username] = votes
+            _schedule_flush_locked()
+
+
+def discard_pending_votes_for_tests() -> None:
+    """Drop every buffered credit and stop the flush timer (tests only).
+
+    The timer and the buffer are process-wide, so a vote one test buffers
+    would otherwise land in the next test's settings directory, or, after the
+    last test, in the real one at exit.
+    """
+    global _flush_timer
+    with _pending_lock:
+        _pending.clear()
+        timer, _flush_timer = _flush_timer, None
+    if timer is not None:
+        timer.cancel()
+        if timer is not threading.current_thread():
+            timer.join()
+
+
+atexit.register(flush_pending_votes)
 
 
 def record_dataset_load(importer_name: str) -> None:
@@ -448,7 +678,17 @@ def get_full_state() -> dict[str, Any]:
     # the same code path is what keeps the two branches from drifting.
     if _is_disabled():
         return _state_payload(_ensure_state({}))
-    return _state_payload(_ensure_state(snapshot_user(get_current_user())))
+    username = get_current_user()
+    # The stored state is read before the buffer: a flush landing in between
+    # then leaves its credits out of this one payload (the next refresh has
+    # them), where the other order would count them twice and could pop a
+    # toast for a tier not yet reached.  The deep copy keeps both
+    # ``_ensure_state`` and the buffered credits out of the shared cache.
+    state = _ensure_state({"achievement_state": copy.deepcopy(snapshot_user(username).get("achievement_state"))})
+    pending = _peek_pending(username)
+    if pending is not None:
+        _apply_pending(state, pending)
+    return _state_payload(state)
 
 
 def _state_payload(state: dict[str, Any]) -> dict[str, Any]:

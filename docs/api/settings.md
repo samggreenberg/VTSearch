@@ -283,4 +283,4 @@ exist. 409 when there is nothing to pull into it: `error_code:
 saying why - when its sharing source is not this server's active one.
 
 A rename moves a `{detector_name}`-templated server file to the new name's
-path itself; see [Rename detector](detectors.md#rename-detector).
+path itself; see [Rename registered detector](detectors.md#rename-registered-detector).

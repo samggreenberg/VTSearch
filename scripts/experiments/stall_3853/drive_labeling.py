@@ -4,7 +4,7 @@
 Issue #3853: a rare multi-second stall after a vote.  This replays the
 per-vote request chain the frontend issues (vote POST, then the fan-out of
 ``/api/votes``, ``/api/labeling-status``, ``/api/jobs/active``,
-``/api/achievements``, three ``GET /api/detectors/<name>``, a ``medias/batch``
+``/api/achievements``, three ``GET /api/detectors/registry/<id>``, a ``medias/batch``
 and the next image, then ``POST /api/learned-sort`` 300 ms later polled to
 completion) at a chosen cadence, timing every request from the client side,
 and reports the outliers the same way the issue's comments did:
@@ -203,16 +203,16 @@ def _ensure_detector(
     return detector_id
 
 
-def _fanout(client: Client, vote_index: int, det_name: str, next_ids: list[int]) -> list[dict[str, Any]]:
+def _fanout(client: Client, vote_index: int, detector_id: str, next_ids: list[int]) -> list[dict[str, Any]]:
     """The requests the SPA fires after a vote lands, concurrently like a browser."""
     calls: list[tuple[str, str, Any, str]] = [
         ("GET", "/api/votes", None, "votes"),
         ("GET", "/api/labeling-status", None, "labeling-status"),
         ("GET", "/api/jobs/active", None, "jobs-active"),
         ("GET", "/api/achievements", None, "achievements"),
-        ("GET", f"/api/detectors/{det_name}", None, "detector-1"),
-        ("GET", f"/api/detectors/{det_name}", None, "detector-2"),
-        ("GET", f"/api/detectors/{det_name}", None, "detector-3"),
+        ("GET", f"/api/detectors/registry/{detector_id}", None, "detector-1"),
+        ("GET", f"/api/detectors/registry/{detector_id}", None, "detector-2"),
+        ("GET", f"/api/detectors/registry/{detector_id}", None, "detector-3"),
         ("POST", "/api/medias/batch", {"ids": next_ids[:8]}, "batch"),
     ]
     if next_ids:
@@ -332,7 +332,7 @@ def main() -> None:
             if vote["status"] == 200:
                 voted.append((media_id, target))
             next_ids = ids[(i + 1) % len(ids) : (i + 1) % len(ids) + 8]
-            fan = _fanout(client, i, det_name, next_ids)
+            fan = _fanout(client, i, detector_id, next_ids)
             image = next((r for r in fan if r["tag"] == "image"), None)
             if image is not None:
                 p_ms = (image["t1"] - vote["t0"]) * 1000.0
