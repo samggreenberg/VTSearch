@@ -41,6 +41,12 @@ what is on `dev` but not yet on `main`; each release dates that section
   once per item. Vote credits now collect in memory and are written once, at most 5 seconds after the first vote
   (and at shutdown), so fast labelling no longer queues behind settings writes. The Achievements panel and its
   unlock toasts still update at once; a crash can lose up to 5 seconds of vote credit.
+- **Import Labels and New Detector › Trained share one form, and check required fields** (issue #5793). The two
+  forms, and the small importer form on New Detector's example and seed tabs, now render a plugin's fields from one
+  shared form, so they behave alike: **Import** and **Create & Import** stay disabled, naming the field still owed,
+  until every required field has a value, where a missing value used to fail only once the server saw it. A server
+  path on Import Labels or the Trained tab now has a **Browse** button beside the path box, as Add Dataset's does,
+  and Enter in a one-line field runs the import once the button would.
 - **Autopilot stops at Done** (issue #5774). Reaching **Done!** used to change a step on the left panel and raise a
   hint from Toasty that the next vote sent away, while Autopilot went on serving items, so a fast run of clicks
   carried straight past it. Now the middle of the Train view says **Your detector is trained** in place of the next

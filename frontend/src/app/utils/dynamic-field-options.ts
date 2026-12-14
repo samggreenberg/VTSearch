@@ -71,7 +71,7 @@ export class DynamicFieldOptions {
 
   /** Fetch options for every ``dynamic_options`` field of a freshly-selected
    *  importer. */
-  refreshAll(fields: ImporterField[], values: Record<string, string>): void {
+  refreshAll(fields: readonly ImporterField[], values: Record<string, string>): void {
     for (const field of fields) {
       if (field.dynamic_options) {
         this.refresh(field, values);
@@ -84,7 +84,7 @@ export class DynamicFieldOptions {
    *  survive into the new option set. */
   refreshDependentsOf(
     changedKey: string,
-    fields: ImporterField[],
+    fields: readonly ImporterField[],
     values: Record<string, string>,
   ): void {
     for (const field of fields) {

@@ -1,17 +1,16 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 
-import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 
 import { FieldOptions, ImporterField, ImporterInfo } from '../../models/api.models';
 import { DatasourceImportersApiService } from '../../services/datasource-importers-api.service';
 import { apiErrorMessage } from '../../utils/api-error';
-import { DynamicFieldOptions } from '../../utils/dynamic-field-options';
-import { visibleFields } from '../../utils/plugin-fields';
-import { FieldHintIconComponent } from '../field-hint-icon/field-hint-icon.component';
-import { FileBrowserComponent } from '../file-browser/file-browser.component';
-import { PluginCheckboxComponent } from '../plugin-checkbox/plugin-checkbox.component';
-import { PluginComboboxComponent } from '../plugin-combobox/plugin-combobox.component';
+import { FieldOptionsFetcher } from '../../utils/dynamic-field-options';
+import {
+  EMPTY_PLUGIN_FIELDS_STATE,
+  PluginFieldsFormComponent,
+  PluginFieldsState,
+} from '../plugin-fields-form/plugin-fields-form.component';
 
 /** The two calls this form makes against whichever plugin family backs it.
  *
@@ -52,7 +51,7 @@ export interface PluginImportApi {
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-plugin-import-form',
   standalone: true,
-  imports: [FormsModule, FieldHintIconComponent, FileBrowserComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [PluginFieldsFormComponent],
   templateUrl: './plugin-import-form.component.html',
   styleUrl: './plugin-import-form.component.scss',
 })
@@ -78,88 +77,34 @@ export class PluginImportFormComponent {
   /** Emits the bound family's run-response once the plugin run succeeds. */
   readonly imported = output<unknown>();
 
-  values: Record<string, string> = {};
-  selectedFile: File | null = null;
-  fileFieldKey: string | null = null;
+  /** The plugin's declared fields, as the shared form renders them. A new
+   *  array only when the plugin changes, so the form re-seeds only then. */
+  readonly fields = computed(() => (this.importer().fields ?? []) as ImporterField[]);
+
+  /** Fetches a ``dynamic_options`` list from the bound family. */
+  readonly fetchOptions: FieldOptionsFetcher = (key, values) =>
+    this.api().getFieldOptions(this.importer().name, key, values);
+
+  /** What the fields hold, as the form last reported it. */
+  readonly fieldsState = signal<PluginFieldsState>(EMPTY_PLUGIN_FIELDS_STATE);
   readonly submitting = signal(false);
   readonly error = signal('');
-  /** Option lists for the plugin's ``dynamic_options`` fields. */
-  readonly fieldOptions = new DynamicFieldOptions((key, values) =>
-    this.api().getFieldOptions(this.importer().name, key, values),
-  );
 
   constructor() {
-    // Re-seed the form whenever the parent selects a different plugin.
+    // A different plugin starts clean. The form re-seeds its own fields and
+    // reports them, so only what this component owns is reset here.
     effect(() => {
-      this.resetFor(this.importer());
+      this.importer();
+      this.submitting.set(false);
+      this.error.set('');
     });
-  }
-
-  /** Typed view of the plugin's renderable fields for the template.
-   *  ``hidden`` fields are omitted — still seeded in `resetFor`, just not
-   *  offered for editing — and so is any field whose ``visible_when`` fails
-   *  on the current values, which also takes it out of `canSubmit`. */
-  get importerFields(): ImporterField[] {
-    return visibleFields(this.allFields, this.values);
-  }
-
-  /** Every declared field, the ones the form doesn't render included. */
-  private get allFields(): ImporterField[] {
-    return (this.importer().fields ?? []) as ImporterField[];
-  }
-
-  private resetFor(importer: ImporterInfo): void {
-    this.values = {};
-    this.selectedFile = null;
-    this.fileFieldKey = null;
-    this.submitting.set(false);
-    this.error.set('');
-    this.fieldOptions.reset();
-    const fields = (importer.fields ?? []) as ImporterField[];
-    for (const field of fields) {
-      if (field.default) {
-        this.values[field.key] = field.default;
-      } else if (
-        field.field_type === 'select' &&
-        !field.dynamic_options &&
-        !field.allow_free_text &&
-        (field.options?.length ?? 0) > 0
-      ) {
-        this.values[field.key] = field.options![0];
-      }
-    }
-    this.fieldOptions.refreshAll(fields, this.values);
-  }
-
-  onFieldChanged(changedKey: string): void {
-    // Every field, so one a condition hides now doesn't reappear with a
-    // list fetched for the old value.
-    this.fieldOptions.refreshDependentsOf(changedKey, this.allFields, this.values);
-  }
-
-  onFileSelected(event: Event, fieldKey: string): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      this.selectedFile = input.files[0];
-      this.fileFieldKey = fieldKey;
-      this.values[fieldKey] = input.files[0].name;
-    }
-  }
-
-  onServerPathSelected(fieldKey: string, path: string): void {
-    this.values[fieldKey] = path;
   }
 
   /** The first required field still without a value (``"Path is
    *  required"``), or ``''`` once every one has one: the submit button's
    *  disabled state and its tooltip both read this (#5533). */
   get submitBlocker(): string {
-    for (const field of this.importerFields) {
-      if (!field.required) continue;
-      const missing = field.field_type === 'file' ? !this.selectedFile : !(this.values[field.key] || '').trim();
-      if (missing) return `${field.label || field.key} is required`;
-    }
-    return '';
+    return this.fieldsState().blocker;
   }
 
   get canSubmit(): boolean {
@@ -170,13 +115,9 @@ export class PluginImportFormComponent {
     if (!this.canSubmit) return;
     this.submitting.set(true);
     this.error.set('');
+    const { values, file, fileFieldKey } = this.fieldsState();
     this.api()
-      .run(
-        this.importer().name,
-        { ...this.values },
-        this.selectedFile ?? undefined,
-        this.fileFieldKey ?? undefined,
-      )
+      .run(this.importer().name, { ...values }, file ?? undefined, fileFieldKey ?? undefined)
       .subscribe({
         next: (res) => {
           this.submitting.set(false);

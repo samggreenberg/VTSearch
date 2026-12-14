@@ -1524,6 +1524,20 @@ use. [`hints.md`](hints.md) charts every hint: its face, its text and when it fi
 a new hint adds a row there. `directives/no-focus-steal.directive.ts` stops toolbar buttons
 next to the Browse canvas from swallowing keyboard focus on mousedown.
 
+`plugin-fields-form/` renders a plugin's declared fields (#5793): seeding
+defaults, `dynamic_options` lists and their `depends_on` re-fetches (through
+`utils/dynamic-field-options.ts`), `visible_when` and `hidden` (through
+`utils/plugin-fields.ts`), the free-text combobox against the strict select,
+and a `file` field's upload. The host binds `fields` and a `fetchOptions`
+function for its plugin family. It keeps what `stateChange` reports: `values`,
+`file`, `fileFieldKey`, and `blocker`, the first required field still empty,
+which its submit button reads for both `[disabled]` and its tooltip (#5533).
+It also decides what Enter in a field (`submitRequested`) does. A new `fields`
+array re-seeds the form, so bind one whose identity changes only with the
+plugin. The Import Labels modal, the New Detector modal's Trained tab and
+`plugin-import-form/` use it, so a new field type lands once. The forms that
+still render their own are listed in `utils/plugin-fields.ts` (#5816).
+
 Services are root-provided by default; provide one on a component only when
 per-instance state or a component-bound lifetime is the point.  The complete
 list today: `LabelViewPanelStateService`, `SortRunnerService` and
