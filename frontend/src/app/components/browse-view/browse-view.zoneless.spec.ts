@@ -438,7 +438,7 @@ describe('BrowseViewComponent (zoneless canary)', () => {
     // The docked panel shows the bin (members carried), and NO floating popup opens.
     expect(component.contextMembers()).toEqual([3, 4, 5]);
     expect(component.contextRepId()).toBe(4);
-    expect(component.contextMenuOpen).toBe(false);
+    expect(component.contextMenuOpen()).toBe(false);
 
     // The panel's X clears the shown bin but leaves the panel itself docked.
     component.onDetailsDismiss();
@@ -472,7 +472,7 @@ describe('BrowseViewComponent (zoneless canary)', () => {
     } as unknown as Parameters<typeof component.onCanvasContextMenu>[0]);
     expect(component.detailsPanelHidden()).toBe(false);
     expect(component.detailsPanelShown()).toBe(true);
-    expect(component.contextMenuOpen).toBe(false);
+    expect(component.contextMenuOpen()).toBe(false);
     expect(component.contextMembers()).toEqual([11, 12]);
   });
 
@@ -491,7 +491,7 @@ describe('BrowseViewComponent (zoneless canary)', () => {
       clientY: 10,
       bounds: null,
     } as unknown as Parameters<typeof component.onCanvasContextMenu>[0]);
-    expect(component.contextMenuOpen).toBe(true);
+    expect(component.contextMenuOpen()).toBe(true);
 
     // Docking that window must not drop it into a hidden panel.
     component.onDockRequested();
@@ -512,18 +512,18 @@ describe('BrowseViewComponent (zoneless canary)', () => {
       clientY: 100,
       bounds: null,
     } as unknown as Parameters<typeof component.onCanvasContextMenu>[0]);
-    expect(component.contextMenuOpen).toBe(true);
+    expect(component.contextMenuOpen()).toBe(true);
 
     // Dock: the floating window closes, the panel takes over the same bin.
     component.onDockRequested();
     expect(component.detailsDocked()).toBe(true);
-    expect(component.contextMenuOpen).toBe(false);
+    expect(component.contextMenuOpen()).toBe(false);
     expect(component.contextMembers()).toEqual([7, 8]);
 
     // Pop out: the panel's bin re-opens as a floating window at a default anchor.
     component.onPopOutRequested();
     expect(component.detailsDocked()).toBe(false);
-    expect(component.contextMenuOpen).toBe(true);
+    expect(component.contextMenuOpen()).toBe(true);
     expect(component.contextMembers()).toEqual([7, 8]);
   });
 

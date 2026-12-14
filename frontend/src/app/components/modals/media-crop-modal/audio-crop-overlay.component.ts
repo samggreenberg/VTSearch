@@ -6,6 +6,7 @@ import {
   input,
   OnDestroy,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { decodeAudioBuffer } from '../../../utils/decode-audio';
@@ -39,11 +40,13 @@ export class AudioCropOverlayComponent implements AfterViewInit, OnDestroy {
   // resolves before `ngAfterViewInit`, where the first draw is scheduled.
   readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
 
-  duration = 0;
-  start = 0;
-  end = 0;
-  loading = true;
-  errorMsg = '';
+  // Signals: the decode in `ngAfterViewInit` lands after an `await`, where a
+  // plain field write would leave "Decoding audio…" on screen.
+  readonly duration = signal(0);
+  readonly start = signal(0);
+  readonly end = signal(0);
+  readonly loading = signal(true);
+  readonly errorMsg = signal('');
 
   private dragMode: DragMode = 'none';
   private dragOffsetSec = 0;
@@ -52,21 +55,21 @@ export class AudioCropOverlayComponent implements AfterViewInit, OnDestroy {
   async ngAfterViewInit(): Promise<void> {
     const audioFile = this.audioFile();
     if (!audioFile) {
-      this.loading = false;
+      this.loading.set(false);
       return;
     }
     try {
       const arrayBuffer = await audioFile.arrayBuffer();
       const buffer = await decodeAudioBuffer(arrayBuffer);
-      this.duration = buffer.duration;
-      this.start = 0;
-      this.end = this.duration;
+      this.duration.set(buffer.duration);
+      this.start.set(0);
+      this.end.set(this.duration());
       this.peaks = this.computePeaks(buffer, 600);
-      this.loading = false;
+      this.loading.set(false);
       requestAnimationFrame(() => this.draw());
     } catch (e) {
-      this.errorMsg = 'Could not decode audio waveform; you can still crop by dragging.';
-      this.loading = false;
+      this.errorMsg.set('Could not decode audio waveform; you can still crop by dragging.');
+      this.loading.set(false);
       // Fall back to a flat waveform with the audio element's reported duration.
       this.peaks = new Array(600).fill(0.05);
       requestAnimationFrame(() => this.draw());
@@ -82,9 +85,9 @@ export class AudioCropOverlayComponent implements AfterViewInit, OnDestroy {
   onAudioLoadedMetadata(event: Event): void {
     const a = event.target as HTMLAudioElement;
     if (a.duration && Number.isFinite(a.duration)) {
-      if (this.duration === 0) {
-        this.duration = a.duration;
-        this.end = a.duration;
+      if (this.duration() === 0) {
+        this.duration.set(a.duration);
+        this.end.set(a.duration);
         requestAnimationFrame(() => this.draw());
       }
     }
@@ -125,9 +128,9 @@ export class AudioCropOverlayComponent implements AfterViewInit, OnDestroy {
       }
     }
 
-    if (this.duration <= 0) return;
-    const x1 = (this.start / this.duration) * width;
-    const x2 = (this.end / this.duration) * width;
+    if (this.duration() <= 0) return;
+    const x1 = (this.start() / this.duration()) * width;
+    const x2 = (this.end() / this.duration()) * width;
 
     // Mask outside the selection.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
@@ -146,14 +149,14 @@ export class AudioCropOverlayComponent implements AfterViewInit, OnDestroy {
   }
 
   onPointerDown(event: PointerEvent): void {
-    if (this.duration <= 0) return;
+    if (this.duration() <= 0) return;
     const canvas = this.canvasRef().nativeElement;
     const rect = canvas.getBoundingClientRect();
     const px = event.clientX - rect.left;
-    const sec = (px / rect.width) * this.duration;
+    const sec = (px / rect.width) * this.duration();
 
-    const x1 = (this.start / this.duration) * rect.width;
-    const x2 = (this.end / this.duration) * rect.width;
+    const x1 = (this.start() / this.duration()) * rect.width;
+    const x2 = (this.end() / this.duration()) * rect.width;
 
     if (Math.abs(px - x1) < HANDLE_HIT_PX) {
       this.dragMode = 'start';
@@ -161,16 +164,16 @@ export class AudioCropOverlayComponent implements AfterViewInit, OnDestroy {
       this.dragMode = 'end';
     } else if (px > x1 && px < x2) {
       this.dragMode = 'move';
-      this.dragOffsetSec = sec - this.start;
+      this.dragOffsetSec = sec - this.start();
     } else {
       // Click outside the selection: reposition closer handle.
       const distToStart = Math.abs(px - x1);
       const distToEnd = Math.abs(px - x2);
       if (distToStart < distToEnd) {
-        this.start = Math.max(0, Math.min(sec, this.end - 0.05));
+        this.start.set(Math.max(0, Math.min(sec, this.end() - 0.05)));
         this.dragMode = 'start';
       } else {
-        this.end = Math.max(this.start + 0.05, Math.min(sec, this.duration));
+        this.end.set(Math.max(this.start() + 0.05, Math.min(sec, this.duration())));
         this.dragMode = 'end';
       }
       this.draw();
@@ -181,26 +184,26 @@ export class AudioCropOverlayComponent implements AfterViewInit, OnDestroy {
   }
 
   onPointerMove(event: PointerEvent): void {
-    if (this.dragMode === 'none' || this.duration <= 0) return;
+    if (this.dragMode === 'none' || this.duration() <= 0) return;
     const canvas = this.canvasRef().nativeElement;
     const rect = canvas.getBoundingClientRect();
     const px = event.clientX - rect.left;
-    const sec = Math.max(0, Math.min((px / rect.width) * this.duration, this.duration));
+    const sec = Math.max(0, Math.min((px / rect.width) * this.duration(), this.duration()));
 
     switch (this.dragMode) {
       case 'start':
-        this.start = Math.max(0, Math.min(sec, this.end - 0.05));
+        this.start.set(Math.max(0, Math.min(sec, this.end() - 0.05)));
         break;
       case 'end':
-        this.end = Math.max(this.start + 0.05, Math.min(sec, this.duration));
+        this.end.set(Math.max(this.start() + 0.05, Math.min(sec, this.duration())));
         break;
       case 'move': {
-        const width = this.end - this.start;
+        const width = this.end() - this.start();
         let newStart = sec - this.dragOffsetSec;
         if (newStart < 0) newStart = 0;
-        if (newStart + width > this.duration) newStart = this.duration - width;
-        this.start = newStart;
-        this.end = newStart + width;
+        if (newStart + width > this.duration()) newStart = this.duration() - width;
+        this.start.set(newStart);
+        this.end.set(newStart + width);
         break;
       }
     }
@@ -214,8 +217,8 @@ export class AudioCropOverlayComponent implements AfterViewInit, OnDestroy {
   }
 
   apply(): void {
-    if (this.duration <= 0 || this.end <= this.start) return;
-    this.applied.emit({ start: this.start, end: this.end });
+    if (this.duration() <= 0 || this.end() <= this.start()) return;
+    this.applied.emit({ start: this.start(), end: this.end() });
   }
 
   cancel(): void {

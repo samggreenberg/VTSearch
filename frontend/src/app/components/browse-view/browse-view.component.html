@@ -220,7 +220,7 @@
             [volume]="volume()"
             (nowPlaying)="onNowPlaying($event)"
           />
-          @if (contextMenuOpen && !detailsDocked()) {
+          @if (contextMenuOpen() && !detailsDocked()) {
             <vt-browse-bin-popup
               [x]="contextMenuX"
               [y]="contextMenuY"

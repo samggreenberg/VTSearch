@@ -556,8 +556,10 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
   /** Bin-popup state: open flag, the viewport anchor it opens at, and the
    *  member ids of the bin the user right-clicked. Right-clicking a bin pops a
    *  scrollable list of its items (hear on hover, click to select) instead of an
-   *  action menu; right-clicking empty space closes it. */
-  contextMenuOpen = false;
+   *  action menu; right-clicking empty space closes it. The open flag is a
+   *  signal: verifying a selection closes the popup from an HTTP callback
+   *  ({@link pruneDetailsPanel}). */
+  readonly contextMenuOpen = signal(false);
   contextMenuX = 0;
   contextMenuY = 0;
   /** Signals, not plain fields: besides the right-click handler they are also
@@ -1302,7 +1304,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
    */
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
-    if (this.status() !== 'ready' || !this.revealed() || this.contextMenuOpen) return;
+    if (this.status() !== 'ready' || !this.revealed() || this.contextMenuOpen()) return;
     if (shortcutsBlocked()) return;
 
     // Ctrl/Cmd-A: fully select every bin whose silhouette sits entirely in view.
@@ -1423,13 +1425,13 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
       // so the chosen bin stays enlarged while it's open in the panel, exactly
       // like the floating window. It's released on dismiss (the panel's X or an
       // empty-space right-click), or re-pinned when another bin is right-clicked.
-      this.contextMenuOpen = false;
+      this.contextMenuOpen.set(false);
       return;
     }
     this.contextMenuX = event.clientX;
     this.contextMenuY = event.clientY;
     this.contextBounds = event.bounds;
-    this.contextMenuOpen = true;
+    this.contextMenuOpen.set(true);
   }
 
   /**
@@ -1448,7 +1450,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
   }
 
   dismissContextMenu(): void {
-    this.contextMenuOpen = false;
+    this.contextMenuOpen.set(false);
     if (this.detailsDocked()) {
       // Docked: dismissal (the panel's X, or an empty-space right-click)
       // clears the shown bin; the panel itself stays, showing its empty hint.
@@ -1464,7 +1466,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
    *  this media type; the open bin carries over into the panel (it reads the
    *  same ``contextMembers``). */
   onDockRequested(): void {
-    this.contextMenuOpen = false;
+    this.contextMenuOpen.set(false);
     // Docking is an explicit ask for the panel, so it clears any earlier
     // dismissal — otherwise the window would vanish into a hidden panel.
     this.detailsPanelHidden.set(false);
@@ -1485,7 +1487,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
     this.contextBounds = rect;
     this.contextMenuX = rect ? rect.left + rect.width / 4 : 100;
     this.contextMenuY = rect ? rect.top + rect.height / 4 : 100;
-    this.contextMenuOpen = true;
+    this.contextMenuOpen.set(true);
   }
 
   /** Persist the docked/floating choice per media type (``bin_details_docked``)
@@ -1729,7 +1731,7 @@ export class BrowseViewComponent implements OnInit, OnDestroy {
     this.contextMembers.set(survivors);
     if (survivors.length === 0) {
       this.contextRepId.set(null);
-      this.contextMenuOpen = false;
+      this.contextMenuOpen.set(false);
       this.canvas()?.unpinCell();
       return;
     }

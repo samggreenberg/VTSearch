@@ -157,10 +157,10 @@
 
 @if (showResortPrompt()) {
   <vt-resort-prompt-modal
-    [currentExampleType]="resortCurrentType"
-    [currentExampleDisplay]="resortCurrentDisplay"
-    [clicksSoFar]="resortSortClicks"
-    [positivesSoFar]="resortSortPositives"
+    [currentExampleType]="resortCurrentType()"
+    [currentExampleDisplay]="resortCurrentDisplay()"
+    [clicksSoFar]="resortSortClicks()"
+    [positivesSoFar]="resortSortPositives()"
     (keepExample)="onResortKeep()"
     (newExample)="onResortNewExample($event)"
     (closed)="onResortClosed()"

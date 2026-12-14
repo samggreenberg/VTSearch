@@ -120,7 +120,9 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly error = signal('');
   showImporterModal = false;
-  showExporterModal = false;
+  // A signal: "Export first…" in the reset confirmation opens it after an
+  // `await` (`resetDefaults()`), where a plain field write repaints nothing.
+  readonly showExporterModal = signal(false);
   readonly version = signal('');
   private readonly buildSkew = inject(BuildSkewService);
   /**
@@ -667,7 +669,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   }
 
   openExporter(): void {
-    this.showExporterModal = true;
+    this.showExporterModal.set(true);
   }
 
   private save(): void {

@@ -1955,19 +1955,19 @@ describe('LabelViewComponent', () => {
 
     expect(autopilot.state.phase).toBe('good');
     expect(component.showResortPrompt()).toBe(true);
-    expect(component.resortSortClicks).toBe(10);
-    expect(component.resortSortPositives).toBe(1);
+    expect(component.resortSortClicks()).toBe(10);
+    expect(component.resortSortPositives()).toBe(1);
 
     // Keeping the sort keeps the tally: the next prompt reports the whole run.
     component.onResortKeep();
     cast(11, 'good');
-    expect(component.resortSortClicks).toBe(11);
-    expect(component.resortSortPositives).toBe(2);
+    expect(component.resortSortClicks()).toBe(11);
+    expect(component.resortSortPositives()).toBe(2);
 
     // A different sort starts a fresh tally.
     component.onResortNewExample({ action: 'new-example', type: 'text', value: 'new query' });
-    expect(component.resortSortClicks).toBe(0);
-    expect(component.resortSortPositives).toBe(0);
+    expect(component.resortSortClicks()).toBe(0);
+    expect(component.resortSortPositives()).toBe(0);
   });
 
   it('opens the prompt once at the click cap, a run still in its opening (#4903)', () => {
@@ -2116,8 +2116,8 @@ describe('LabelViewComponent', () => {
       req.flush({ good: [], bad: [], click_times: {}, learned_scores: {} }),
     );
 
-    expect(component.resortSortClicks).toBe(1);
-    expect(component.resortSortPositives).toBe(0);
+    expect(component.resortSortClicks()).toBe(1);
+    expect(component.resortSortPositives()).toBe(0);
   });
 
   it('should re-select autopilot suggestion on refocus', () => {
