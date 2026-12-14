@@ -84,8 +84,6 @@ below are the validation owed before either becomes the default.
 
 <!-- item-sep -->
 
-- [ ] #5806 — Post-hoc text persistence after a lazy Browse build
-
 <!-- item-sep -->
 
 - [ ] #5798 — Scale run at ~20k items
