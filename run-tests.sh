@@ -805,6 +805,14 @@ _gate_screenshot_wiring() { python scripts/screenshots/wiring-check.py ; }
 # `// style-ok(<rule>): <why>`; a marker that excuses nothing fails too, so
 # the exceptions can't outlive their code. See .claude/skills/style-check/.
 _gate_style_audit() { python .claude/scripts/style-check.py --check ; }
+# Zoneless field writes (#5794): a plain field the template reads, assigned in
+# an async callback (a subscribe, a timer, a promise, the far side of an await)
+# that never calls markForCheck(), renders stale under zoneless change
+# detection, and specs fed synchronous `of(...)` fakes never see it. Node, not
+# Python: it reads the templates with the build's own @angular/compiler, so it
+# needs frontend/node_modules and runs with the frontend gates. A deliberate
+# exception is marked `// zoneless-ok: <why>`; see docs/FRONTEND.md §5.
+_gate_zoneless_fields() { node frontend/scripts/check-zoneless-fields.mjs ; }
 # vtscore package docs: every top-level module / sub-package of vtscore/ is
 # covered by a packages/ doc. (Line-number anchors are check-docs.py's, repo-wide.)
 _gate_vtscore_docs() { python scripts/gates/check-vtscore-docs.py ; }
@@ -842,6 +850,11 @@ if ! $_is_slides_run; then
     _start_lane gate "Dockerfiles" _gate_dockerfiles
     _start_lane gate "user-docs screenshot wiring" _gate_screenshot_wiring
     _start_lane gate "frontend style audit" _gate_style_audit
+    # Wherever the frontend build and npm audit run: it needs node_modules, and
+    # a branch that changes no frontend/ path gives it nothing to judge.
+    if $_run_frontend_check && [ -d frontend/node_modules ]; then
+        _start_lane gate "zoneless field writes" _gate_zoneless_fields
+    fi
     _start_lane gate "vtscore package docs" _gate_vtscore_docs
     _start_lane gate "extension docs" _gate_extension_docs
     _start_lane gate "calibration script index" _gate_calibration_index
@@ -1269,13 +1282,13 @@ elif [[ ${#_skipped_gates[@]} -gt 0 ]]; then
         echo "  - $_g"
     done
     if $_fe_proven_skip; then
-        echo "  (frontend build, npm audit and Vitest skipped: this branch changes no frontend/ path)"
+        echo "  (frontend build, zoneless field writes, npm audit and Vitest skipped: this branch changes no frontend/ path)"
     fi
     echo ""
     echo "Everything that ran is green. This is not the full gate."
 elif $_run_pytest; then
     if $_fe_proven_skip; then
-        echo "RUN PASSED (all gates green; frontend build, npm audit and Vitest skipped:"
+        echo "RUN PASSED (all gates green; frontend build, zoneless field writes, npm audit and Vitest skipped:"
         echo "            this branch changes no frontend/ path, so they had nothing to judge)"
     else
         echo "RUN PASSED (all gates green; pytest summary above)"

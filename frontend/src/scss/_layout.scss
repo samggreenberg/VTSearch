@@ -9,6 +9,15 @@
   overflow: hidden;
 }
 
+// Train's and Tune's three-panel grids animate every "pop tight" snap (the
+// divider release and the icon-size auto-pop, so the two look the same) and a
+// side's fold. `PanelLayoutService` puts this class on for that one transition
+// only, so a live divider drag, which writes `--left-width`/`--right-width` on
+// every mousemove, stays instant.
+.layout.layout--animate-pop {
+  transition: grid-template-columns var(--transition-base);
+}
+
 .panel-left,
 .panel-center,
 .panel-right {

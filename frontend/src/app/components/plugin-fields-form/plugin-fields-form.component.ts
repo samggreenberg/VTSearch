@@ -1,0 +1,238 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+
+import { FormsModule } from '@angular/forms';
+
+import { ImporterField } from '../../models/api.models';
+import { DynamicFieldOptions, FieldOptionsFetcher } from '../../utils/dynamic-field-options';
+import { visibleFields } from '../../utils/plugin-fields';
+import { FieldHintIconComponent } from '../field-hint-icon/field-hint-icon.component';
+import { FileBrowserComponent } from '../file-browser/file-browser.component';
+import { PluginCheckboxComponent } from '../plugin-checkbox/plugin-checkbox.component';
+import { PluginComboboxComponent } from '../plugin-combobox/plugin-combobox.component';
+
+/** What a plugin-fields form holds, as {@link PluginFieldsFormComponent}
+ *  reports it on every change. */
+export interface PluginFieldsState {
+  /** Every declared field's value, hidden and switched-off fields included:
+   *  what the plugin run is sent. */
+  values: Record<string, string>;
+  /** The file a ``file`` field picked, sent beside ``values`` as multipart. */
+  file: File | null;
+  /** The key of the field ``file`` belongs to. */
+  fileFieldKey: string | null;
+  /** The first rendered required field still without a value (``"Path is
+   *  required"``), or ``''`` once every one has one. A host's submit button
+   *  reads it for both its disabled state and its tooltip (#5533). */
+  blocker: string;
+}
+
+/** Field types rendered as a one-line ``<input>`` of that same type. */
+const TEXT_INPUT_TYPES: ReadonlySet<string> = new Set(['password', 'email', 'url']);
+
+/** The state of a form with nothing in it: what a host holds before the form
+ *  first reports. */
+export const EMPTY_PLUGIN_FIELDS_STATE: PluginFieldsState = Object.freeze({
+  values: {},
+  file: null,
+  fileFieldKey: null,
+  blocker: '',
+});
+
+/** The values a freshly shown form starts from: each field's declared
+ *  ``default``, else the first option of a strict static select (a select
+ *  offers no blank row, so the value must be one it shows). A dynamic or
+ *  free-text select starts blank: its options are not known yet, or a blank
+ *  is a legal answer. */
+export function seededFieldValues(fields: readonly ImporterField[]): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const field of fields) {
+    if (field.default) {
+      values[field.key] = field.default;
+    } else if (
+      field.field_type === 'select' &&
+      !field.dynamic_options &&
+      !field.allow_free_text &&
+      (field.options?.length ?? 0) > 0
+    ) {
+      values[field.key] = field.options![0];
+    }
+  }
+  return values;
+}
+
+/** The first field a submit still needs (``"Path is required"``), or ``''``.
+ *  Only rendered fields count: a ``hidden`` one carries its fixed default,
+ *  and one whose ``visible_when`` fails is not required while it is off. */
+export function requiredFieldBlocker(
+  fields: readonly ImporterField[],
+  values: Readonly<Record<string, unknown>>,
+  file: File | null,
+): string {
+  for (const field of visibleFields(fields, values)) {
+    if (!field.required) continue;
+    // A number input's model is a number (or null once cleared), so test the
+    // string form rather than calling `.trim()` on whatever is there.
+    const raw = values[field.key];
+    const missing = field.field_type === 'file' ? !file : raw === undefined || raw === null || String(raw).trim() === '';
+    if (missing) return `${field.label || field.key} is required`;
+  }
+  return '';
+}
+
+/** The state a form for *fields* reports on seeding, for a host that needs
+ *  it the moment it picks a plugin rather than once the form has rendered. */
+export function seededFieldsState(fields: readonly ImporterField[]): PluginFieldsState {
+  const values = seededFieldValues(fields);
+  return { values, file: null, fileFieldKey: null, blocker: requiredFieldBlocker(fields, values, null) };
+}
+
+/** The form a plugin's declared fields render as, shared by every surface
+ *  that runs a plugin from its fields: the Import Labels modal, the New
+ *  Detector modal's Trained tab, and `vt-plugin-import-form` (the New
+ *  Detector example and seed tabs, the re-sort prompt's exemplar swap).
+ *
+ *  It owns everything the fields themselves need: seeding defaults, fetching
+ *  ``dynamic_options`` lists and re-fetching them down a ``depends_on``
+ *  chain, ``visible_when`` and ``hidden``, the free-text combobox versus the
+ *  strict select, and capturing a ``file`` field's upload. A new field type
+ *  lands here once. The host owns the rest: which plugin, where the submit
+ *  button sits, and what a run does.
+ *
+ *  It reports through {@link stateChange} once on seeding and again on every
+ *  change, an option list auto-selecting a value included, so the host's
+ *  copy is always the form's. A new {@link fields} array re-seeds the form;
+ *  bind one whose identity changes only with the plugin. */
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'vt-plugin-fields-form',
+  standalone: true,
+  imports: [FormsModule, FieldHintIconComponent, FileBrowserComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  templateUrl: './plugin-fields-form.component.html',
+  styleUrl: './plugin-fields-form.component.scss',
+})
+export class PluginFieldsFormComponent {
+  /** Every field the plugin declares, the ones the form does not render
+   *  included: a ``hidden`` field is still seeded and submitted. */
+  readonly fields = input.required<readonly ImporterField[]>();
+
+  /** Fetches the option list of one ``dynamic_options`` field, from
+   *  whichever plugin family backs the form. */
+  readonly fetchOptions = input.required<FieldOptionsFetcher>();
+
+  /** Prefix for each control's DOM id (``<prefix><field key>``), so two
+   *  forms on one page cannot collide and a `<label for>` finds its control. */
+  readonly idPrefix = input('pff-');
+
+  /** Shown in place of the fields when none renders; nothing when blank. */
+  readonly emptyText = input('');
+
+  /** The form's state, once on seeding and after every change. */
+  readonly stateChange = output<PluginFieldsState>();
+
+  /** Enter in a one-line field. The host decides whether a submit is
+   *  possible, as it does for its own button. */
+  readonly submitRequested = output<void>();
+
+  /** The values as the template reads them: a copy of
+   *  {@link workingValues}, re-published after every write to it. */
+  readonly values = signal<Record<string, string>>({});
+
+  /** The same values as one stable, mutable object: what
+   *  {@link DynamicFieldOptions} reads its ``depends_on`` snapshot from, and
+   *  writes a blanked or auto-selected value into once a request returns. */
+  private workingValues: Record<string, string> = {};
+  private file: File | null = null;
+  private fileFieldKey: string | null = null;
+
+  /** Option lists for the ``dynamic_options`` fields. A value an option list
+   *  auto-selects is a change like any other, so it is published too. */
+  readonly fieldOptions = new DynamicFieldOptions(
+    (key, values) => this.fetchOptions()(key, values),
+    () => this.publish(),
+  );
+
+  /** The fields the form renders: not ``hidden``, and not switched off by a
+   *  failing ``visible_when``. */
+  readonly renderedFields = computed(() => visibleFields(this.fields(), this.values()));
+
+  constructor() {
+    effect(() => {
+      const fields = this.fields();
+      // Untracked: seeding reads the fetcher and writes `values`, and neither
+      // may re-seed the form.
+      untracked(() => this.seed(fields));
+    });
+    // A list that lands after the form is gone has nobody to tell.
+    inject(DestroyRef).onDestroy(() => this.fieldOptions.reset());
+  }
+
+  private seed(fields: readonly ImporterField[]): void {
+    this.fieldOptions.reset();
+    this.workingValues = seededFieldValues(fields);
+    this.file = null;
+    this.fileFieldKey = null;
+    this.fieldOptions.refreshAll(fields, this.workingValues);
+    this.publish();
+  }
+
+  /** Set one field's value: the write every widget makes as it is edited. */
+  setValue(key: string, value: string): void {
+    this.workingValues[key] = value;
+    this.publish();
+  }
+
+  /** A field's value was committed (picked, ticked, chosen, or typed and
+   *  left): re-fetch the option list of every field that ``depends_on`` it,
+   *  blanking each dependent's stale value first. Every declared field is
+   *  considered, so one a condition hides now cannot come back later with a
+   *  list fetched for the old value. */
+  onFieldChanged(key: string): void {
+    const fields = this.fields();
+    if (!fields.some((f) => f.dynamic_options && (f.depends_on ?? []).includes(key))) return;
+    this.fieldOptions.refreshDependentsOf(key, fields, this.workingValues);
+    this.publish();
+  }
+
+  onFileSelected(event: Event, key: string): void {
+    const picked = (event.target as HTMLInputElement).files?.[0];
+    if (!picked) return;
+    this.file = picked;
+    this.fileFieldKey = key;
+    this.setValue(key, picked.name);
+    this.onFieldChanged(key);
+  }
+
+  /** The browser input type of a one-line field: its own for the types the
+   *  browser knows, ``text`` for anything else. */
+  textInputType(field: ImporterField): string {
+    return TEXT_INPUT_TYPES.has(field.field_type) ? field.field_type : 'text';
+  }
+
+  onEnter(event: Event): void {
+    // No implicit form submission behind the host's back.
+    event.preventDefault();
+    this.submitRequested.emit();
+  }
+
+  private publish(): void {
+    const values = { ...this.workingValues };
+    this.values.set(values);
+    this.stateChange.emit({
+      values: { ...values },
+      file: this.file,
+      fileFieldKey: this.fileFieldKey,
+      blocker: requiredFieldBlocker(this.fields(), values, this.file),
+    });
+  }
+}

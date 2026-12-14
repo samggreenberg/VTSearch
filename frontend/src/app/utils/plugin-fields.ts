@@ -16,12 +16,14 @@
  * typed, and the server drops whatever is submitted for it — so the form
  * need not.
  *
- * Shared rather than re-filtered per component because nine different forms
- * render plugin fields (export, settings import/export, label import,
- * AutoFind, autodetect results, the dataset-importer pickers, new-detector).
- * A `hidden` honoured by eight of them is the failure this single-sources
- * away: the author sees a value they fixed still offered for editing on
- * whichever surface was missed.
+ * Shared rather than re-filtered per component because several forms still
+ * render plugin fields their own way (export, settings import/export,
+ * AutoFind, autodetect results, the dataset-importer pickers, the labelset
+ * source fields), beside the shared `vt-plugin-fields-form` (label import,
+ * the New Detector modal's Trained tab, `vt-plugin-import-form`). A `hidden`
+ * honoured by all but one of them is the failure this single-sources away:
+ * the author sees a value they fixed still offered for editing on whichever
+ * surface was missed.
  */
 
 import { isChecked } from './plugin-checkbox';

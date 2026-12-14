@@ -1,0 +1,120 @@
+@for (field of renderedFields(); track field.key) {
+  <div class="form-group">
+    <label class="form-label" [for]="idPrefix() + field.key"
+      [title]="field.description || field.label || field.key">
+      @if (field.field_type === 'checkbox') {
+        <vt-plugin-checkbox
+          [inputId]="idPrefix() + field.key"
+          [value]="values()[field.key]"
+          (valueChange)="setValue(field.key, $event); onFieldChanged(field.key)"
+          [title]="field.description || field.label || field.key"
+        ></vt-plugin-checkbox>
+      }
+      {{ field.label || field.key }}{{ field.field_type === 'checkbox' ? '' : ':' }}
+      @if (field.required) {
+        <span class="required">*</span>
+      }
+      @if (field.hint) {
+        <vt-field-hint-icon [hint]="field.hint"></vt-field-hint-icon>
+      }
+    </label>
+
+    @if (field.field_type === 'server_path') {
+      <vt-file-browser
+        [inputId]="idPrefix() + field.key"
+        [value]="values()[field.key] || ''"
+        [extensions]="field.accept || ''"
+        [placeholder]="field.placeholder || field.description || field.label || field.key"
+        [required]="!!field.required"
+        (pathSelected)="setValue(field.key, $event); onFieldChanged(field.key)"
+        (entered)="submitRequested.emit()"
+      ></vt-file-browser>
+    } @else if (field.field_type === 'file') {
+      <input
+        [id]="idPrefix() + field.key"
+        type="file"
+        class="form-input"
+        [required]="!!field.required"
+        [accept]="field.accept || ''"
+        [title]="field.description || field.label || field.key"
+        (change)="onFileSelected($event, field.key)"
+      />
+    } @else if (field.field_type === 'select' && field.allow_free_text) {
+      <vt-plugin-combobox
+        [inputId]="idPrefix() + field.key"
+        [options]="fieldOptions.optionsFor(field)"
+        [value]="values()[field.key]"
+        (valueChange)="setValue(field.key, $event); onFieldChanged(field.key)"
+        [required]="!!field.required"
+        [disabled]="!!fieldOptions.loading()[field.key]"
+        [placeholder]="fieldOptions.loading()[field.key] ? 'Loading…' : (field.placeholder || field.description || field.label || field.key)"
+        [title]="field.description || field.label || field.key"
+      ></vt-plugin-combobox>
+      @if (field.dynamic_options && fieldOptions.error()[field.key]) {
+        <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
+      }
+    } @else if (field.field_type === 'select') {
+      <select
+        [id]="idPrefix() + field.key"
+        class="form-select"
+        [required]="!!field.required"
+        [ngModel]="values()[field.key]"
+        (ngModelChange)="setValue(field.key, $event); onFieldChanged(field.key)"
+        [name]="idPrefix() + field.key"
+        [title]="field.description || field.label || field.key"
+        [disabled]="!!fieldOptions.loading()[field.key] || (!!field.dynamic_options && fieldOptions.optionsFor(field).length === 0)"
+      >
+        @if (field.dynamic_options && fieldOptions.loading()[field.key]) {
+          <option value="">Loading…</option>
+        } @else if (field.dynamic_options && fieldOptions.optionsFor(field).length === 0 && !fieldOptions.error()[field.key]) {
+          <option value="">No options available</option>
+        }
+        @for (opt of fieldOptions.optionsFor(field); track opt.value) {
+          <option [value]="opt.value">{{ opt.label }}</option>
+        }
+      </select>
+      @if (field.dynamic_options && fieldOptions.error()[field.key]) {
+        <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
+      }
+    } @else if (field.field_type === 'number') {
+      <!-- Its own branch: a static type="number" is what gives it Angular's
+           number accessor, so the value stays a number on the wire. -->
+      <input
+        [id]="idPrefix() + field.key"
+        type="number"
+        class="form-input"
+        [required]="!!field.required"
+        [ngModel]="values()[field.key]"
+        (ngModelChange)="setValue(field.key, $event)"
+        (change)="onFieldChanged(field.key)"
+        (keydown.enter)="onEnter($event)"
+        [name]="idPrefix() + field.key"
+        [placeholder]="field.placeholder || field.description || field.label || field.key"
+        [title]="field.description || field.label || field.key"
+        [attr.min]="field.min || null"
+        [attr.max]="field.max || null"
+        [attr.step]="field.step || null"
+      />
+    } @else if (field.field_type !== 'checkbox') {
+      <!-- text, the fallback for a type this form does not know, and the
+           types that differ from it only in the browser's input type. -->
+      <input
+        [id]="idPrefix() + field.key"
+        [type]="textInputType(field)"
+        class="form-input"
+        [required]="!!field.required"
+        [ngModel]="values()[field.key]"
+        (ngModelChange)="setValue(field.key, $event)"
+        (change)="onFieldChanged(field.key)"
+        (keydown.enter)="onEnter($event)"
+        [name]="idPrefix() + field.key"
+        [placeholder]="field.placeholder || field.description || field.label || field.key"
+        [title]="field.description || field.label || field.key"
+      />
+    }
+  </div>
+} @empty {
+  @if (emptyText()) {
+    <p class="info-text">{{ emptyText() }}</p>
+  }
+}

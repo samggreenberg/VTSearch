@@ -23,14 +23,6 @@
     }
   }
 
-  // Smoothly animate every "pop tight" snap — both the divider drag-release pop
-  // and the icon-size auto-pop — so they look identical, and a side's fold. The
-  // component toggles this class on only for the one transition that follows, so live
-  // divider dragging (which writes --left-width/--right-width every mousemove)
-  // stays instant.
-  &.layout--animate-pop {
-    transition: grid-template-columns var(--transition-base);
-  }
 }
 
 .panel-left {
@@ -41,7 +33,8 @@
 }
 
 // The draggable pane rules use the shared `.pane-divider` primitive
-// (`scss/_components.scss`); `vtPanelResize` adds `.dragging` while dragging.
+// (`scss/_components.scss`); `vtPanelResize` adds `.dragging` while dragging,
+// and the pop animation is `.layout--animate-pop` (`scss/_layout.scss`).
 
 // LAYOUT INTENT: The center panel child (vt-center-panel) must stretch to fill
 // the entire grid cell. Do NOT add align-items: center or justify-content: center

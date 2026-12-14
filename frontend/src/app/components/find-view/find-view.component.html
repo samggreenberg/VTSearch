@@ -22,7 +22,7 @@
       [sortStepEnd]="sortState.sortStepEnd"
       [sortEtaSeconds]="sortState.sortEtaSeconds"
       [labelingStatus]="null"
-      [gridGoalWidth]="gridGoalWidthLeft()"
+      [gridGoalWidth]="panels.gridGoalWidthLeft()"
       [focusMode]="focusModeLeft()"
       [loadSortLabel]="sortState.loadSortLabel"
       [textQuery]="sortState.textQuery"
@@ -59,7 +59,14 @@
   </div>
   <div
     class="pane-divider"
-    (mousedown)="onDividerMouseDown($event)"
+    vtPanelResize="left"
+    [layoutEl]="layoutRef().nativeElement"
+    [minWidth]="panels.leftMin()"
+    [opposingWidth]="panels.rightExtent()"
+    [centerMin]="panels.CENTER_MIN"
+    [dividerTotal]="panels.DIVIDER_TOTAL"
+    (widthChange)="panels.onWidthChange('left', $event)"
+    (resizeEnd)="panels.onResizeEnd('left', $event)"
   ></div>
   <div class="panel-center">
     @if (sortState.sortBusy) {
@@ -158,7 +165,14 @@
   </div>
   <div
     class="pane-divider"
-    (mousedown)="onRightDividerMouseDown($event)"
+    vtPanelResize="right"
+    [layoutEl]="layoutRef().nativeElement"
+    [minWidth]="panels.rightMin()"
+    [opposingWidth]="panels.leftExtent()"
+    [centerMin]="panels.CENTER_MIN"
+    [dividerTotal]="panels.DIVIDER_TOTAL"
+    (widthChange)="panels.onWidthChange('right', $event)"
+    (resizeEnd)="panels.onResizeEnd('right', $event)"
   ></div>
   <div class="panel-right">
     <vt-side-panel-toggle

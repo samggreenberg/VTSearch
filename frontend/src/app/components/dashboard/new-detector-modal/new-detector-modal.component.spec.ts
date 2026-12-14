@@ -795,103 +795,63 @@ describe('NewDetectorModalComponent', () => {
     expect(component.seedNotice()).toBe('');
   });
 
-  // --- Trained tab: label-importer plugin field parity (issue #2597) ---
+  // --- Trained tab: the shared plugin-fields form (#2597, #5793) ---
+  // The field mechanics (seeding, dynamic options, depends_on, the required
+  // check) are pinned once, in plugin-fields-form.component.spec.ts; these
+  // tests cover what the Trained tab does with what the form reports.
 
-  it('fetches dynamic options when a Trained-tab importer is selected', () => {
-    const field = { key: 'sheet', field_type: 'select', dynamic_options: true, required: true } as any;
-    component.selectLabelImporter({ name: 'gsheets', fields: [field] } as any);
+  it('renders the selected label importer\'s fields through the shared form', async () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const trainedTab = [...el.querySelectorAll('.tab-bar .tab')].find((b) => b.textContent?.includes('Trained'));
+    (trainedTab as HTMLButtonElement).click();
+    httpMock.expectOne('/api/label-importers').flush([
+      { name: 'gsheets', display_name: 'Google Sheets', fields: [{ key: 'sheet', field_type: 'select', dynamic_options: true, required: true }] },
+    ]);
+    await settleZoneless(fixture);
+    (el.querySelector('.picker-card') as HTMLButtonElement).click();
+    await settleZoneless(fixture);
 
+    expect(el.querySelector('#nmm-sheet')).not.toBeNull();
+    // Options come from the label importers, and the form's auto-pick lands
+    // in the state the tab submits.
     const req = httpMock.expectOne('/api/label-importers/field-options/gsheets');
-    expect(req.request.method).toBe('POST');
     expect(req.request.body.field_key).toBe('sheet');
     req.flush({ options: [{ value: 's1', label: 'Sheet 1' }] });
-
-    expect(component.labelImporterFieldOptions.optionsFor(field)).toEqual([{ value: 's1', label: 'Sheet 1' }]);
-    // A required dynamic select auto-selects the first option.
-    expect(component.labelImporterValues['sheet']).toBe('s1');
+    expect(component.labelImporterState().values).toEqual({ sheet: 's1' });
+    // The importer is asked to name the detector the form describes.
+    await vi.waitFor(() => httpMock.expectOne('/api/label-importers/suggested-name/gsheets')).then((r) =>
+      r.flush({ detector_name: '' }),
+    );
   });
 
-  it('does not auto-select the first option for a required free-text combobox', () => {
-    const field = {
-      key: 'sheet',
-      field_type: 'select',
-      dynamic_options: true,
-      required: true,
-      allow_free_text: true,
-    } as any;
-    component.selectLabelImporter({ name: 'gsheets', fields: [field] } as any);
+  // #5793: Create & Import used to be live with a required field empty, so a
+  // missing file failed only on the server.
+  it('keeps Create & Import disabled while a required field is empty, and says why', () => {
+    component.setTab('trained');
+    component.selectLabelImporter({
+      name: 'server_json_file',
+      fields: [{ key: 'filepath', field_type: 'text', label: 'File Path', required: true }],
+    } as any);
+    expect(component.canSubmitTrained).toBe(false);
+    expect(component.trainedSubmitTitle).toBe('File Path is required');
 
-    httpMock
-      .expectOne('/api/label-importers/field-options/gsheets')
-      .flush({ options: [{ value: 's1', label: 'Sheet 1' }] });
+    // Enter in a field, or in the name box, can't get past it either.
+    component.onTrainedFieldEnter();
+    component.onNameEnter(new Event('keydown'));
+    httpMock.expectNone('/api/detectors/registry/from-labelset/server_json_file');
 
-    expect(component.labelImporterValues['sheet']).toBeUndefined();
-  });
+    component.onLabelImporterStateChange({
+      values: { filepath: '/data/labels.json' },
+      file: null,
+      fileFieldKey: null,
+      blocker: '',
+    });
+    expect(component.canSubmitTrained).toBe(true);
+    expect(component.trainedSubmitTitle).toBe('Create the detector and import labels from the selected source');
 
-  it('does not auto-select the first static option for a free-text combobox', () => {
-    const field = { key: 's', field_type: 'select', options: ['x', 'y'], allow_free_text: true } as any;
-    component.selectLabelImporter({ name: 'imp', fields: [field] } as any);
-
-    expect(component.labelImporterValues['s']).toBeUndefined();
-  });
-
-  it('coerces static string options into {value,label} pairs on the Trained tab', () => {
-    const staticSelect = { key: 's', field_type: 'select', options: ['x', 'y'] } as any;
-    expect(component.labelImporterFieldOptions.optionsFor(staticSelect)).toEqual([
-      { value: 'x', label: 'x' },
-      { value: 'y', label: 'y' },
-    ]);
-  });
-
-  it('re-fetches a dependent field when its dependency changes', () => {
-    const parent = { key: 'doc', field_type: 'select', dynamic_options: true } as any;
-    const child = { key: 'tab', field_type: 'select', dynamic_options: true, depends_on: ['doc'] } as any;
-    component.selectLabelImporter({ name: 'gsheets', fields: [parent, child] } as any);
-
-    // Both dynamic fields fetch on select.
-    httpMock.match('/api/label-importers/field-options/gsheets').forEach((r) => r.flush({ options: [] }));
-
-    component.labelImporterValues['doc'] = 'doc-1';
-    component.onLabelImporterFieldChanged('doc');
-
-    // Only the dependent child re-fetches; its stale value is blanked first.
-    expect(component.labelImporterValues['tab']).toBe('');
-    const req = httpMock.expectOne('/api/label-importers/field-options/gsheets');
-    expect(req.request.body.field_key).toBe('tab');
-    req.flush({ options: [{ value: 't1', label: 'Tab 1' }] });
-  });
-
-  it('keeps a typed free-text value the refreshed options omit on the Trained tab', () => {
-    const field = { key: 'q', field_type: 'select', dynamic_options: true, allow_free_text: true } as any;
-    component.selectedLabelImporter = { name: 'imp', fields: [field] } as any;
-    component.labelImporterValues['q'] = 'hand-typed';
-    component.labelImporterFieldOptions.refresh(field, component.labelImporterValues);
-    httpMock
-      .expectOne('/api/label-importers/field-options/imp')
-      .flush({ options: [{ value: 'a', label: 'A' }] });
-    expect(component.labelImporterValues['q']).toBe('hand-typed');
-  });
-
-  it('clears a strict-select value the refreshed options omit on the Trained tab', () => {
-    const field = { key: 'q', field_type: 'select', dynamic_options: true } as any;
-    component.selectedLabelImporter = { name: 'imp', fields: [field] } as any;
-    component.labelImporterValues['q'] = 'stale';
-    component.labelImporterFieldOptions.refresh(field, component.labelImporterValues);
-    httpMock
-      .expectOne('/api/label-importers/field-options/imp')
-      .flush({ options: [{ value: 'a', label: 'A' }] });
-    expect(component.labelImporterValues['q']).toBe('');
-  });
-
-  it('surfaces a dynamic-option fetch error on the Trained tab', () => {
-    const field = { key: 'q', field_type: 'select', dynamic_options: true } as any;
-    component.selectedLabelImporter = { name: 'imp', fields: [field] } as any;
-    component.labelImporterFieldOptions.refresh(field, component.labelImporterValues);
-    httpMock
-      .expectOne('/api/label-importers/field-options/imp')
-      .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
-    expect(component.labelImporterFieldOptions.error()['q']).toBe('boom');
-    expect(component.labelImporterFieldOptions.optionsFor(field)).toEqual([]);
+    component.onTrainedFieldEnter();
+    const req = httpMock.expectOne('/api/detectors/registry/from-labelset/server_json_file');
+    expect(req.request.body.filepath).toBe('/data/labels.json');
   });
 
   // --- Trained tab: the importer names the detector (#5342) ---
@@ -941,7 +901,13 @@ describe('NewDetectorModalComponent', () => {
       expect(component.name()).toBe('Saved Query detector');
 
       const file = new File(['{}'], 'barking dogs.json');
-      component.onLabelImporterFileSelected({ target: { files: [file] } } as any, 'file');
+      // What the shared form reports when the user chooses a file.
+      component.onLabelImporterStateChange({
+        values: { file: 'barking dogs.json' },
+        file,
+        fileFieldKey: 'file',
+        blocker: '',
+      });
       const req = expectSuggestion();
       expect(req.request.body.values).toEqual({ file: 'barking dogs.json' });
       req.flush({ detector_name: 'barking dogs' });
@@ -951,9 +917,13 @@ describe('NewDetectorModalComponent', () => {
     it('re-asks once a dynamic select resolves, so an opaque id can become a name', () => {
       const field = { key: 'query_id', field_type: 'select', dynamic_options: true, required: true } as any;
       pickImporter([field]);
-      httpMock
-        .expectOne('/api/label-importers/field-options/saved_query')
-        .flush({ options: [{ value: 'q-8f31', label: 'Q1 Field Survey' }] });
+      // What the shared form reports once its option list auto-picks.
+      component.onLabelImporterStateChange({
+        values: { query_id: 'q-8f31' },
+        file: null,
+        fileFieldKey: null,
+        blocker: '',
+      });
 
       const req = expectSuggestion();
       expect(req.request.body.values).toEqual({ query_id: 'q-8f31' });
@@ -1040,7 +1010,12 @@ describe('NewDetectorModalComponent', () => {
     component.onNameInput('');
     expect(component.canSubmitTrained).toBe(true);
     expect(component.effectiveName).toBe('JSON file detector');
-    component.labelImporterFile = new File(['{}'], 'barking dogs.json');
+    component.labelImporterState.set({
+      values: { file: 'barking dogs.json' },
+      file: new File(['{}'], 'barking dogs.json'),
+      fileFieldKey: 'file',
+      blocker: '',
+    });
     expect(component.effectiveName).toBe('barking dogs');
   });
 

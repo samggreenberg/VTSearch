@@ -212,7 +212,7 @@ when the dialog is opened from Label, and the request would be lost (#5498).
 The training loop. A three-panel layout (`vt-left-panel`, `vt-center-panel`,
 `vt-right-panel`) with draggable dividers (the shared
 `directives/panel-resize.directive.ts`). The three panels are shared with the
-Tune view:
+Tune view, and so is what sizes the side ones, `PanelLayoutService`:
 
 - **Left** — media list (virtual scroller), sort bar, the Threshold
   (`vt-balance`), stripe overview, select mode, and the **Autopilot panel**
@@ -231,7 +231,11 @@ name (see the note on `SortStateService` in `PairScopeService.seedBeta`).
   balance's write path, and the typed query's hold (#4736).
 - `SpotCheckRunnerService` — Autopilot's Spot Check step, run inside the
   ordinary vote flow (#5136).
-- `LabelViewPanelStateService` — per-media-type panel preferences.
+- `LabelViewPanelStateService` — the media type, and the focus modes kept
+  per media type.
+- `PanelLayoutService` — the side panels' widths, shared with Tune (#5795):
+  the divider drag, the pop tight to the grid's columns on release, on load
+  and after an icon-size change, and the widths saved per media type.
 
 The component keeps one-line forwarders for the handlers its template binds,
 so what is left in `label-view.component.ts` is panel chrome, Autopilot's
@@ -318,7 +322,8 @@ pick is drawn from a band, and the list would show its rank (#4267).
 
 **Component-provided services:** `PairScopeService` and
 `LineTestSessionService` (the last `/api/line-test` response plus the round as
-dealt), so the test lives exactly as long as the pair.
+dealt), so the test lives exactly as long as the pair, and
+`PanelLayoutService`, the side panels' widths, as in the Label view.
 
 **Ordering rules:**
 
@@ -646,6 +651,7 @@ The ones worth knowing before changing anything:
 | `AutoFindService` | The end of a background AutoFind: opens the results of a Find this tab started (the Dashboard's big **Find** button, one run per ticked dataset) unless the dialog already shows another, toasts any other run of the user's (an import's, a dataset's ⋯ **Run AutoFind**, or a Find that landed while the dialog was open) with a **View Results** action, and holds the run the app-root Find Results dialog shows. AutoFind is the unattended path and never opens the dialog on its own (#4615) |
 | `MediaMetadataCacheService` | Lazy batched fetch of full metadata for whatever is in the viewport |
 | `PairScopeService` | **Component-provided** (`find-view`, `label-view`): the active pair's lifetime, the `scoped()` teardown operator, and the pair-change reset in its one correct order |
+| `PanelLayoutService` | **Component-provided** (`find-view`, `label-view`): the side panels' widths. Drives both views' `vtPanelResize` dividers, pops a panel tight to its grid's columns (on release, on load, after an icon-size change, and once a grid that was missing mounts), and restores and saves the widths per media type, so the two views share them |
 | `SortRunnerService` | **Component-provided** (`label-view`): runs the sorts — text, learned (with its job poll), detector, example — and advances the selection they end on. Lives beside the view rather than on the root-singleton `SortStateService` because every call in it is torn down by `pairScope.scoped()` |
 | `MetricsService` | Usage events (#5475): `logEvent()`, the `data-metric` click listener, and the `METRICS_PROVIDER` token that decides where events go ([Usage metrics](#usage-metrics)) |
 | `KeyboardService`, `ThemeService`, `AchievementsService`, `AuthService` | App-wide concerns wired in `AppComponent` |
@@ -734,9 +740,9 @@ this codebase, and it is silent.
   that replaced the dict would wipe every other media type's preference. It takes a plain key, or a *signal* of a key where
   the key itself varies (`vt-view-controls` picks `focus_mode_left` /
   `_right` / `_popup` from its `side` input). `LabelViewPanelStateService` is
-  the reference use; `find-view`, `browse-view`, `browse-bin-popup`,
-  `browse-selection-panel`, `right-panel` and `view-controls` are the other
-  consumers.
+  the reference use; `PanelLayoutService`, `find-view`, `browse-view`,
+  `browse-bin-popup`, `browse-selection-panel`, `right-panel` and
+  `view-controls` are the other consumers.
 
   Two notes on where the seams are. **The Settings modal is deliberately not a
   consumer**: it edits a *draft* settings signal across *every* media type via
@@ -789,6 +795,38 @@ this codebase, and it is silent.
 
 `AsyncPipe`, `toSignal`, and `toObservable` are all in use and all fine. What
 is never fine is a rendered value with no notification path.
+
+### The gate: zoneless field writes
+
+`frontend/scripts/check-zoneless-fields.mjs` (the `zoneless field writes` lane
+of `./run-tests.sh`, which runs with the frontend gates) enforces the first
+rule above for the common shape of the bug. It fails on a write to a member a
+component's template reads (`this.x = …`, `+=`, `++`) inside an async callback
+that never notifies. In detail:
+
+- **Template reads** come from Angular's own template parser, plus host
+  bindings and `@HostBinding` members, and are closed over the class: a getter,
+  method or initializer the template reads makes every `this.y` it reads
+  template-read too. Event handlers are writes and do not count.
+- **Async callbacks** are functions handed to `subscribe` (observer objects
+  included), `then` / `catch` / `finally`, timers, `requestAnimationFrame`,
+  `queueMicrotask`, `addEventListener`, an RxJS operator inside `.pipe(…)`, a
+  `new …Observer`, or an `x.onfoo =` handler; a method passed by reference to any
+  of those; and the rest of an `async` function after its first `await`. A
+  write made by a method the callback calls is reported at the call.
+- **Notifying** means the callback calls `markForCheck()` or `detectChanges()`,
+  directly or through a method it calls. A signal is still the fix to reach
+  for. A plain field that happens to repaint because a signal is written beside
+  it fails the gate, because `set()` with an unchanged value notifies nobody.
+
+A deliberate exception (a callback that genuinely runs inside this view's own
+event, say) is marked on its line or the line above with
+`// zoneless-ok: <why>`. A marker with no reason, or one that excuses nothing,
+fails the gate too. The checker tests itself against inline fixtures before
+every scan, so a parser upgrade that stops it seeing reads fails loudly.
+What it cannot see is a stale view reached some other way: a write through
+another object (`this.state.x = …`), an in-place mutation (`this.items.push`),
+or a callback a service runs. The rules still apply there.
 
 ---
 
@@ -1486,10 +1524,25 @@ use. [`hints.md`](hints.md) charts every hint: its face, its text and when it fi
 a new hint adds a row there. `directives/no-focus-steal.directive.ts` stops toolbar buttons
 next to the Browse canvas from swallowing keyboard focus on mousedown.
 
+`plugin-fields-form/` renders a plugin's declared fields (#5793): seeding
+defaults, `dynamic_options` lists and their `depends_on` re-fetches (through
+`utils/dynamic-field-options.ts`), `visible_when` and `hidden` (through
+`utils/plugin-fields.ts`), the free-text combobox against the strict select,
+and a `file` field's upload. The host binds `fields` and a `fetchOptions`
+function for its plugin family. It keeps what `stateChange` reports: `values`,
+`file`, `fileFieldKey`, and `blocker`, the first required field still empty,
+which its submit button reads for both `[disabled]` and its tooltip (#5533).
+It also decides what Enter in a field (`submitRequested`) does. A new `fields`
+array re-seeds the form, so bind one whose identity changes only with the
+plugin. The Import Labels modal, the New Detector modal's Trained tab and
+`plugin-import-form/` use it, so a new field type lands once. The forms that
+still render their own are listed in `utils/plugin-fields.ts` (#5816).
+
 Services are root-provided by default; provide one on a component only when
 per-instance state or a component-bound lifetime is the point.  The complete
 list today: `LabelViewPanelStateService`, `SortRunnerService` and
-`SpotCheckRunnerService` (`label-view`), `PairScopeService` (`label-view`, `find-view`),
+`SpotCheckRunnerService` (`label-view`), `PairScopeService` and
+`PanelLayoutService` (`label-view`, `find-view`),
 `LineTestSessionService` (`find-view`), `BrowseViewportService` /
 `BrowseSelectionService` (`browse-view`), `PeopleViewStateService`
 (`people-view`), and `SiblingLoadService` (`photo-grid`,
@@ -1560,6 +1613,13 @@ signal, dispatch the bound event), (4) `await settleZoneless(fixture)`, and
 (5) assert on rendered DOM, not component fields. The `*.zoneless.spec.ts`
 files on the main views are the worked examples.
 
+A spec that asserts rendered output from an async path should feed it an async
+fake (a `Subject` emitted after the render, or `of(x).pipe(delay(0))`) rather
+than a synchronous `of(x)`: a synchronous fake runs the callback inside a
+change-detection pass that is already happening, which hides exactly the
+missing notification. The static gate in §5 catches most of these anyway; the
+decoding block in `audio-crop-overlay.component.spec.ts` is a worked example.
+
 ### `rxResource` timing
 
 The loader is effect-scheduled and promise-based, which changes test timing
@@ -1621,7 +1681,8 @@ The short list of things that break silently if violated:
 - **No `zone.js`.** Not in the app, not in the test build, not in
   `package.json`.
 - **Rendered state has a notification path** — signal write, bound event, or
-  async-pipe emission. A plain field written from a callback is a stale view.
+  async-pipe emission. A plain field written from a callback is a stale view;
+  the `zoneless field writes` gate catches the direct cases (§5).
 - **Only `ContextSwitchService` changes the active pair.** Promoting a pair the
   backend has not loaded reopens the 409 cascade.
 - **Native `src` URLs go through `mediaUrl()`.** Interceptors do not run for

@@ -1490,4 +1490,35 @@ describe('FindViewComponent folding the side panels (#4673)', () => {
     document.dispatchEvent(new MouseEvent('mouseup'));
     expect(layoutEl.style.getPropertyValue('--right-width')).toBe('300px');
   });
+
+  // #5795: Tune's panels are `PanelLayoutService`'s, as Train's are, so they
+  // restore, save and snap the way Train's do.
+  it('restores the width Train saved, and saves the one its divider is released at', async () => {
+    await flushInit({ ...PANELS_OPEN, panel_pct_left: { image: 320, audio: 410 } });
+    const layoutEl = el().querySelector('.layout') as HTMLElement;
+    expect(layoutEl.style.getPropertyValue('--left-width')).toBe('320px');
+
+    vi.spyOn(layoutEl, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 1200, width: 1200 } as DOMRect);
+    const divider = el().querySelectorAll<HTMLElement>('.pane-divider')[0];
+    divider.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 320 }));
+    await settleZoneless(fixture);
+    expect(divider.classList).toContain('dragging');
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400 }));
+    expect(layoutEl.style.getPropertyValue('--left-width')).toBe('400px');
+    document.dispatchEvent(new MouseEvent('mouseup'));
+    expect(settingsPuts()).toEqual([{ panel_pct_left: { image: 400, audio: 410 } }]);
+    await settleZoneless(fixture);
+    expect(divider.classList).not.toContain('dragging');
+  });
+
+  it('snaps both panels tight once its medias land', async () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
+    const snap = vi.spyOn(
+      fixture.componentInstance.panels as unknown as { snapWhenGridReady: (side: 'left' | 'right', attempt?: number) => void },
+      'snapWhenGridReady',
+    );
+    await flushInit();
+    const started = snap.mock.calls.filter(([, attempt]) => !attempt).map(([side]) => side);
+    expect(started.sort()).toEqual(['left', 'right']);
+  });
 });

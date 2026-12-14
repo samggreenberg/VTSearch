@@ -1,5 +1,6 @@
 
 import { HttpTestingController } from '@angular/common/http/testing';
+import type { WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { CenterPanelComponent } from './center-panel.component';
@@ -431,9 +432,9 @@ describe('CenterPanelComponent', () => {
 
     it('offers no region drawing on a face, whose embedder would drop the box', () => {
       fixture.componentRef.setInput('media', faceMedia);
-      (component as unknown as { embedderInfos: EmbedderInfo[] }).embedderInfos = [
+      (component as unknown as { embedderInfos: WritableSignal<EmbedderInfo[]> }).embedderInfos.set([
         { name: 'face', media_type_id: 'face', supports_patch_regions: false },
-      ];
+      ]);
       TestBed.tick();
       expect(component.regionDrawOffered).toBe(false);
       expect(component.imageViewer()!.regionDraw()).toBe(false);
@@ -444,9 +445,9 @@ describe('CenterPanelComponent', () => {
 
     it('offers it on a still type whose embedder reads regions', () => {
       fixture.componentRef.setInput('media', faceMedia);
-      (component as unknown as { embedderInfos: EmbedderInfo[] }).embedderInfos = [
+      (component as unknown as { embedderInfos: WritableSignal<EmbedderInfo[]> }).embedderInfos.set([
         { name: 'face', media_type_id: 'face', supports_patch_regions: true },
-      ];
+      ]);
       expect(component.regionDrawOffered).toBe(true);
     });
 
@@ -843,7 +844,7 @@ describe('CenterPanelComponent', () => {
     const imageMedia: Media = { ...mockMedia, media_type: 'image', filename: 'pic.png', embedder: 'enc' };
 
     function withEmbedders(infos: EmbedderInfo[]): void {
-      (component as unknown as { embedderInfos: EmbedderInfo[] }).embedderInfos = infos;
+      (component as unknown as { embedderInfos: WritableSignal<EmbedderInfo[]> }).embedderInfos.set(infos);
     }
 
     function info(over: Partial<EmbedderInfo>): EmbedderInfo {

@@ -67,7 +67,7 @@ describe('AppComponent', () => {
 
   it('should start with menu closed', () => {
     const fixture = TestBed.createComponent(AppComponent);
-    expect(fixture.componentInstance.menuOpen).toBe(false);
+    expect(fixture.componentInstance.menuOpen()).toBe(false);
   });
 
   it('should toggle menu open on burger button click', () => {
@@ -75,7 +75,7 @@ describe('AppComponent', () => {
     TestBed.tick();
     const btn = fixture.nativeElement.querySelector('.burger-btn') as HTMLElement;
     btn.click();
-    expect(fixture.componentInstance.menuOpen).toBe(true);
+    expect(fixture.componentInstance.menuOpen()).toBe(true);
   });
 
   it('should toggle menu closed on second burger button click', () => {
@@ -84,15 +84,15 @@ describe('AppComponent', () => {
     const btn = fixture.nativeElement.querySelector('.burger-btn') as HTMLElement;
     btn.click();
     btn.click();
-    expect(fixture.componentInstance.menuOpen).toBe(false);
+    expect(fixture.componentInstance.menuOpen()).toBe(false);
   });
 
   it('should close menu on document click', () => {
     const fixture = TestBed.createComponent(AppComponent);
     TestBed.tick();
-    fixture.componentInstance.menuOpen = true;
+    fixture.componentInstance.menuOpen.set(true);
     fixture.componentInstance.onDocumentClick(new Event('click'));
-    expect(fixture.componentInstance.menuOpen).toBe(false);
+    expect(fixture.componentInstance.menuOpen()).toBe(false);
   });
 
   it('should show the Recent sessions burger with an empty state when none exist', () => {
@@ -211,7 +211,7 @@ describe('AppComponent', () => {
     fixture.componentInstance.isOffDashboard.set(true);
     fixture.componentInstance.onDashboard();
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
-    expect(fixture.componentInstance.menuOpen).toBe(false);
+    expect(fixture.componentInstance.menuOpen()).toBe(false);
   });
 
   it('logs a view metrics event per distinct view, naming the /label route "train"', async () => {
@@ -229,19 +229,19 @@ describe('AppComponent', () => {
   it('should close menu on Escape keydown', () => {
     const fixture = TestBed.createComponent(AppComponent);
     TestBed.tick();
-    fixture.componentInstance.menuOpen = true;
+    fixture.componentInstance.menuOpen.set(true);
     const dropdown = fixture.nativeElement.querySelector('.burger-dropdown') as HTMLElement;
     const event = new KeyboardEvent('keydown', { key: 'Escape' });
     dropdown.dispatchEvent(event);
-    expect(fixture.componentInstance.menuOpen).toBe(false);
+    expect(fixture.componentInstance.menuOpen()).toBe(false);
   });
 
   it('should open Settings modal when Settings clicked', () => {
     const fixture = TestBed.createComponent(AppComponent);
-    fixture.componentInstance.menuOpen = true;
+    fixture.componentInstance.menuOpen.set(true);
     fixture.componentInstance.onSettings();
     expect(fixture.componentInstance.showSettings()).toBe(true);
-    expect(fixture.componentInstance.menuOpen).toBe(false);
+    expect(fixture.componentInstance.menuOpen()).toBe(false);
   });
 
   it('should set settingsViewTab from labeling media type', () => {

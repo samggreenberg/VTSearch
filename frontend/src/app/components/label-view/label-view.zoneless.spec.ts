@@ -663,13 +663,14 @@ describe('LabelViewComponent', () => {
     // can't without a real layout engine.
     vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
     const snapSpy = vi.spyOn(
-      component as unknown as { snapPanelsOnLoad: () => void },
-      'snapPanelsOnLoad',
+      component.panels as unknown as { snapWhenGridReady: (side: 'left' | 'right', attempt?: number) => void },
+      'snapWhenGridReady',
     );
     flushInitialRequests();
     await settleResource();
     TestBed.tick();
-    expect(snapSpy).toHaveBeenCalledTimes(1);
+    const started = snapSpy.mock.calls.filter(([, attempt]) => !attempt).map(([side]) => side);
+    expect(started.sort()).toEqual(['left', 'right']);
   });
 
   describe('a left snap the Autopilot tab leaves owed (#4347)', () => {
@@ -684,7 +685,7 @@ describe('LabelViewComponent', () => {
       frames = [];
       raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
       const snap = vi.spyOn(
-        component as unknown as { snapWhenGridReady: (side: 'left' | 'right', attempt?: number) => void },
+        component.panels as unknown as { snapWhenGridReady: (side: 'left' | 'right', attempt?: number) => void },
         'snapWhenGridReady',
       );
       leftPolls = () => snap.mock.calls.filter(([side, attempt]) => side === 'left' && !attempt).length;
@@ -697,6 +698,14 @@ describe('LabelViewComponent', () => {
     };
 
     async function openOnAutopilot(): Promise<LeftPanelComponent> {
+      // The settings first, so the left is open when the medias land: a side
+      // still folded then owes its snap without polling for it.
+      TestBed.tick();
+      TestBed.tick();
+      httpMock
+        .match((req) => req.url === '/api/settings' && req.method === 'GET')
+        .forEach((req) => req.flush({ volume: 0.8, ...PANELS_OPEN }));
+      await settleResource();
       flushInitialRequests();
       await settleResource();
       TestBed.tick();
@@ -778,25 +787,26 @@ describe('LabelViewComponent', () => {
     it('folds a side open in the settings from its own arrow, keeping its width for later', async () => {
       await open({ hide_left_panel: false, hide_right_panel: false });
       expect(layout()).not.toContain('layout--right-collapsed');
-      component.onRightWidthChange(260);
+      component.panels.onWidthChange('right', 260);
       el().querySelector<HTMLButtonElement>('.panel-right .side-bar button')!.click();
       await settleResource();
       expect(layout()).toContain('layout--right-collapsed');
       expect(settingsPuts()).toEqual([{ hide_right_panel: true }]);
-      expect(component.rightWidth()).toBe(260);
-      expect(component.rightExtent()).toBe(component.COLLAPSED_WIDTH);
+      expect(component.panels.rightWidth()).toBe(260);
+      expect(component.panels.rightExtent()).toBe(component.panels.COLLAPSED_WIDTH);
     });
 
     it('opens a folded side only once its divider is dragged past the panel minimum', async () => {
       await open();
-      component.onRightWidthChange(component.RIGHT_MIN - 50);
-      component.onRightResizeEnd(component.RIGHT_MIN - 50);
+      const panels = component.panels;
+      panels.onWidthChange('right', panels.RIGHT_MIN - 50);
+      panels.onResizeEnd('right', panels.RIGHT_MIN - 50);
       expect(component.rightCollapsed()).toBe(true);
       expect(settingsPuts()).toEqual([]);
 
-      component.onRightWidthChange(component.RIGHT_MIN + 30);
+      panels.onWidthChange('right', panels.RIGHT_MIN + 30);
       expect(component.rightCollapsed()).toBe(false);
-      expect(component.rightWidth()).toBe(component.RIGHT_MIN + 30);
+      expect(panels.rightWidth()).toBe(panels.RIGHT_MIN + 30);
       expect(settingsPuts()).toEqual([{ hide_right_panel: false }]);
     });
 
@@ -1955,19 +1965,19 @@ describe('LabelViewComponent', () => {
 
     expect(autopilot.state.phase).toBe('good');
     expect(component.showResortPrompt()).toBe(true);
-    expect(component.resortSortClicks).toBe(10);
-    expect(component.resortSortPositives).toBe(1);
+    expect(component.resortSortClicks()).toBe(10);
+    expect(component.resortSortPositives()).toBe(1);
 
     // Keeping the sort keeps the tally: the next prompt reports the whole run.
     component.onResortKeep();
     cast(11, 'good');
-    expect(component.resortSortClicks).toBe(11);
-    expect(component.resortSortPositives).toBe(2);
+    expect(component.resortSortClicks()).toBe(11);
+    expect(component.resortSortPositives()).toBe(2);
 
     // A different sort starts a fresh tally.
     component.onResortNewExample({ action: 'new-example', type: 'text', value: 'new query' });
-    expect(component.resortSortClicks).toBe(0);
-    expect(component.resortSortPositives).toBe(0);
+    expect(component.resortSortClicks()).toBe(0);
+    expect(component.resortSortPositives()).toBe(0);
   });
 
   it('opens the prompt once at the click cap, a run still in its opening (#4903)', () => {
@@ -2116,8 +2126,8 @@ describe('LabelViewComponent', () => {
       req.flush({ good: [], bad: [], click_times: {}, learned_scores: {} }),
     );
 
-    expect(component.resortSortClicks).toBe(1);
-    expect(component.resortSortPositives).toBe(0);
+    expect(component.resortSortClicks()).toBe(1);
+    expect(component.resortSortPositives()).toBe(0);
   });
 
   it('should re-select autopilot suggestion on refocus', () => {

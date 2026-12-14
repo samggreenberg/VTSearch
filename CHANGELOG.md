@@ -41,6 +41,12 @@ what is on `dev` but not yet on `main`; each release dates that section
   once per item. Vote credits now collect in memory and are written once, at most 5 seconds after the first vote
   (and at shutdown), so fast labelling no longer queues behind settings writes. The Achievements panel and its
   unlock toasts still update at once; a crash can lose up to 5 seconds of vote credit.
+- **Import Labels and New Detector › Trained share one form, and check required fields** (issue #5793). The two
+  forms, and the small importer form on New Detector's example and seed tabs, now render a plugin's fields from one
+  shared form, so they behave alike: **Import** and **Create & Import** stay disabled, naming the field still owed,
+  until every required field has a value, where a missing value used to fail only once the server saw it. A server
+  path on Import Labels or the Trained tab now has a **Browse** button beside the path box, as Add Dataset's does,
+  and Enter in a one-line field runs the import once the button would.
 - **Autopilot stops at Done** (issue #5774). Reaching **Done!** used to change a step on the left panel and raise a
   hint from Toasty that the next vote sent away, while Autopilot went on serving items, so a fast run of clicks
   carried straight past it. Now the middle of the Train view says **Your detector is trained** in place of the next
@@ -76,6 +82,12 @@ what is on `dev` but not yet on `main`; each release dates that section
   dataset it was trained on stays loaded. A dataset bound to a different embedder, even one of the same kind,
   still re-embeds.
 
+- **Tune sizes its side panels the way Train does** (issue #5795). The two views share their saved panel widths,
+  but only Train fitted a panel to its grid when it opened and after an icon-size change. Tune left a gap after the
+  last column of thumbnails until you touched the divider. Tune now fits both panels when it opens, again a moment
+  after you change an icon size, and when a panel that had no grid shows one (the **Labels** panel on **Review**).
+  Releasing a divider and folding a side now animate there too, as they do on Train.
+
 ### Fixed
 
 - **Signpost texts made on a dataset's first Browse survive a restart** (issue #5806). A dataset that was not
@@ -83,6 +95,13 @@ what is on `dev` but not yet on `main`; each release dates that section
   the map's regions) when it is first browsed. They were kept only until the server restarted, so after a restart
   every Find→Browse ran the tag or caption models over its items again (minutes per thousand items with a
   captioner on), and the item's "AI Tags" / "AI Caption" row was gone. They are now saved with the dataset.
+- **Views that waited for a click to repaint** (issue #5794). A few screens changed state from a background reply
+  without telling the page to redraw, so the change showed only at the next click or keypress: the audio crop overlay
+  kept saying "Decoding audio…" after the waveform had loaded, and choosing **Export first…** when resetting settings
+  to defaults opened nothing until the next click. Five more spots that redrew only because something else redrew
+  at the same moment now redraw on their own: the Highlight toggle (once the embedder list loads), the
+  Recent-sessions menu and settings gear, the Browse bin popup after verifying its items, and the re-sort prompt's
+  counts. A new test gate keeps the pattern from coming back.
 - **Creating, renaming, combining and deleting a detector check who may** (issue #5791). A second, name-keyed set
   of detector routes (`/api/detectors`) let any signed-in user list every detector on the server, read one's file,
   rename or delete it, or combine it into their own, whoever owned it; a detector it created or deleted also fell out
