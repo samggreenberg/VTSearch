@@ -562,27 +562,33 @@ def ensure_signpost_texts(
         row_of = {mid: i for i, mid in enumerate(ids)}
         sub = matrix[[row_of[mid] for mid in missing]] if matrix.size else matrix
         built = build_kinded_texts(provider, missing, medias, sub, embedder, on_progress)
-        stamped: list[int] = []
-        for mid, (text, kind) in built.items():
-            media = medias.get(mid)
-            if media is None or not text:
-                continue
-            media[TEXT_FIELD] = text
-            media[SOURCE_FIELD] = signature
-            if kind:
-                # A third-party provider that declares no kind leaves the field
-                # off rather than stamping a blank; ``_infer_kind`` still gets a
-                # shot at recovering one from the signature at display time.
-                media[KIND_FIELD] = kind
-            else:
-                # Never leave the replaced text's kind on the new one.
-                media.pop(KIND_FIELD, None)
-            texts[mid] = text
-            stamped.append(mid)
+        stamped = _stamp_texts(medias, built, signature)
+        texts.update((mid, medias[mid][TEXT_FIELD]) for mid in stamped)
         if stamped and on_stamped is not None:
             on_stamped(stamped)
 
     return texts or None
+
+
+def _stamp_texts(medias: dict[int, dict[str, Any]], built: dict[int, tuple[str, str]], signature: str) -> list[int]:
+    """Stamp each built ``(text, kind)`` onto its media; return the ids stamped."""
+    stamped: list[int] = []
+    for mid, (text, kind) in built.items():
+        media = medias.get(mid)
+        if media is None or not text:
+            continue
+        media[TEXT_FIELD] = text
+        media[SOURCE_FIELD] = signature
+        if kind:
+            media[KIND_FIELD] = kind
+        else:
+            # A third-party provider that declares no kind leaves the field
+            # off rather than stamping a blank, so ``_infer_kind`` still gets a
+            # shot at recovering one from the signature at display time.  That
+            # includes dropping the kind of the text this one replaces.
+            media.pop(KIND_FIELD, None)
+        stamped.append(mid)
+    return stamped
 
 
 def _infer_kind(source: Any) -> str:

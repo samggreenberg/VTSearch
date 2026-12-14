@@ -73,6 +73,11 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **Signpost texts made on a dataset's first Browse survive a restart** (issue #5806). A dataset that was not
+  prepared for Browse when it was imported gets its per-item signpost texts (the tag lists or captions that name
+  the map's regions) when it is first browsed. They were kept only until the server restarted, so after a restart
+  every Find→Browse ran the tag or caption models over its items again (minutes per thousand items with a
+  captioner on), and the item's "AI Tags" / "AI Caption" row was gone. They are now saved with the dataset.
 - **The LabBench image compose file has its own data volume** (issue #5785). `docker-compose.labbench.yml` mounted
   `vtsearch-data`, the same volume as the full-image compose files, and Docker seeds only a fresh volume, so a
   LabBench image started on a volume the full image had already created never got its embedder lock or its hidden

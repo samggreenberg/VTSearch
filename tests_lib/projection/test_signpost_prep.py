@@ -205,7 +205,8 @@ class TestTextsOutliveTheProcess:
         from vtscore.datasets.container import read_signpost_texts
 
         ids = sorted(ctx.medias)
-        first, second = ids[: _N // 2], ids[_N // 2 :]
+        size = _N // 2 + 10  # above the smallest layout signs are fit on
+        first, second = ids[:size], ids[-size:]
         assert sp.prep_signposts(ctx, _proj(ctx, ids=first, projection_id="s1"), subset=True) is not None
         assert sp.prep_signposts(ctx, _proj(ctx, ids=second, projection_id="s2"), subset=True) is not None
         records = read_signpost_texts(registered)
