@@ -2610,257 +2610,6 @@
         ],
         "type": "object"
       },
-      "DetectorCombineRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "conflict_policy": {
-            "default": "drop",
-            "type": "string"
-          },
-          "names": {
-            "items": {
-              "type": "string"
-            },
-            "minItems": 2,
-            "type": "array"
-          },
-          "new_name": {
-            "maxLength": 128,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "names",
-          "new_name"
-        ],
-        "type": "object"
-      },
-      "DetectorCombineResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "combined_from": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "examples": {
-            "items": {
-              "additionalProperties": {},
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "media_type": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "num_labels": {
-            "type": "integer"
-          },
-          "source_label_counts": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "success": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "combined_from",
-          "examples",
-          "media_type",
-          "name",
-          "num_labels",
-          "source_label_counts",
-          "success"
-        ],
-        "type": "object"
-      },
-      "DetectorCreateRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "embedder_type": {
-            "default": "",
-            "type": "string"
-          },
-          "examples": {
-            "default": null,
-            "items": {
-              "additionalProperties": {},
-              "type": "object"
-            },
-            "nullable": true,
-            "type": "array"
-          },
-          "media_example": {
-            "default": "",
-            "type": "string"
-          },
-          "media_type": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 128,
-            "minLength": 1,
-            "type": "string"
-          },
-          "text_query": {
-            "default": "",
-            "type": "string"
-          }
-        },
-        "required": [
-          "media_type",
-          "name"
-        ],
-        "type": "object"
-      },
-      "DetectorCreateResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "examples": {
-            "items": {
-              "additionalProperties": {},
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "media_example": {
-            "type": "string"
-          },
-          "media_type": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "num_labels": {
-            "type": "integer"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "text_query": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "examples",
-          "media_example",
-          "media_type",
-          "name",
-          "num_labels",
-          "success",
-          "text_query"
-        ],
-        "type": "object"
-      },
-      "DetectorDeleteResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name",
-          "success"
-        ],
-        "type": "object"
-      },
-      "DetectorDetail": {
-        "additionalProperties": true,
-        "properties": {
-          "combined_from": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "created_at": {
-            "type": "number"
-          },
-          "embedder_type": {
-            "type": "string"
-          },
-          "examples": {
-            "items": {
-              "additionalProperties": {},
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "labelset": {
-            "$ref": "#/components/schemas/_LabelSet"
-          },
-          "media_example": {
-            "type": "string"
-          },
-          "media_type": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "text_query": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "DetectorExamplesRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "examples": {
-            "items": {
-              "additionalProperties": {},
-              "type": "object"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "examples"
-        ],
-        "type": "object"
-      },
-      "DetectorExamplesResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "examples": {
-            "items": {
-              "additionalProperties": {},
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "name": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "examples",
-          "name",
-          "success"
-        ],
-        "type": "object"
-      },
       "DetectorForkRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3076,6 +2825,56 @@
         ],
         "type": "object"
       },
+      "DetectorRegistryCombineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "conflict_policy": {
+            "default": "drop",
+            "type": "string"
+          },
+          "detector_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "detector_ids",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DetectorRegistryCombineResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "detector": {
+            "$ref": "#/components/schemas/DetectorRegistryEntry"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "source_label_counts": {
+            "description": "Each source's label count, in ``detector_ids`` order",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "detector",
+          "ok",
+          "source_label_counts"
+        ],
+        "type": "object"
+      },
       "DetectorRegistryCreateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3146,6 +2945,53 @@
         },
         "required": [
           "ok"
+        ],
+        "type": "object"
+      },
+      "DetectorRegistryDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "combined_from": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "embedder_type": {
+            "type": "string"
+          },
+          "examples": {
+            "items": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "labelset": {
+            "$ref": "#/components/schemas/_DetectorLabelSet"
+          },
+          "media_example": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text_query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -3257,6 +3103,42 @@
           "id",
           "media_type",
           "name"
+        ],
+        "type": "object"
+      },
+      "DetectorRegistryExamplesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "examples": {
+            "items": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "examples"
+        ],
+        "type": "object"
+      },
+      "DetectorRegistryExamplesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "examples": {
+            "items": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "examples",
+          "ok"
         ],
         "type": "object"
       },
@@ -3494,40 +3376,6 @@
         },
         "required": [
           "ok"
-        ],
-        "type": "object"
-      },
-      "DetectorRenameRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "new_name": {
-            "maxLength": 128,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "new_name"
-        ],
-        "type": "object"
-      },
-      "DetectorRenameResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "new_name": {
-            "type": "string"
-          },
-          "old_name": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "new_name",
-          "old_name",
-          "success"
         ],
         "type": "object"
       },
@@ -4028,21 +3876,6 @@
           "detector",
           "message",
           "ok"
-        ],
-        "type": "object"
-      },
-      "DetectorsListResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "detectors": {
-            "items": {
-              "$ref": "#/components/schemas/_DetectorSummary"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "detectors"
         ],
         "type": "object"
       },
@@ -9439,6 +9272,21 @@
         ],
         "type": "object"
       },
+      "_DetectorLabelSet": {
+        "additionalProperties": true,
+        "properties": {
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/LabeledElement"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "labels"
+        ],
+        "type": "object"
+      },
       "_DetectorLabelView": {
         "additionalProperties": false,
         "properties": {
@@ -9500,48 +9348,6 @@
           "origin_name",
           "score",
           "time"
-        ],
-        "type": "object"
-      },
-      "_DetectorSummary": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "type": "number"
-          },
-          "embedder_type": {
-            "type": "string"
-          },
-          "examples": {
-            "items": {
-              "additionalProperties": {},
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "media_example": {
-            "type": "string"
-          },
-          "media_type": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "num_labels": {
-            "type": "integer"
-          },
-          "text_query": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "created_at",
-          "media_example",
-          "media_type",
-          "name",
-          "num_labels",
-          "text_query"
         ],
         "type": "object"
       },
@@ -9783,21 +9589,6 @@
         "required": [
           "hour",
           "seen"
-        ],
-        "type": "object"
-      },
-      "_LabelSet": {
-        "additionalProperties": true,
-        "properties": {
-          "labels": {
-            "items": {
-              "$ref": "#/components/schemas/LabeledElement"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "labels"
         ],
         "type": "object"
       },
@@ -12487,72 +12278,6 @@
         ]
       }
     },
-    "/api/detectors": {
-      "get": {
-        "operationId": "list_detectors",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetectorsListResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Return all detectors (summary only, no full labelset).",
-        "tags": [
-          "detectors_crud"
-        ]
-      },
-      "post": {
-        "description": "Requires ``name`` and ``media_type``; at least one of ``text_query``,\n``media_example``, or ``examples`` must be provided.",
-        "operationId": "create_detector",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DetectorCreateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetectorCreateResponse"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "400": {
-            "description": "Missing example/query, or media_type is 'any'."
-          },
-          "409": {
-            "description": "A detector with this name already exists."
-          },
-          "422": {
-            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Create a new detector.",
-        "tags": [
-          "detectors_crud"
-        ]
-      }
-    },
     "/api/detectors/cancel/{task_id}": {
       "parameters": [
         {
@@ -12588,53 +12313,6 @@
         "summary": "Cancel a specific detector loading task.",
         "tags": [
           "detectors_registry"
-        ]
-      }
-    },
-    "/api/detectors/combine": {
-      "post": {
-        "description": "All source detectors must share the same ``media_type``.  The new\ndetector's labelset is the merge of all source labelsets, keyed by\n``Origin`` (importer + params + origin_name) and falling back to\n``md5`` for legacy entries.  Per ``conflict_policy=\"drop\"`` (the only\nsupported policy today), any element key that appears with disagreeing\nlabels across the sources is removed entirely.\n\nThe combined detector is *purely a labelset entry*; no source's\nlabelset-source binding carries over (it follows the deployment default,\nif any), and the threshold/head\nare computed later when the detector is activated against a dataset.",
-        "operationId": "combine_detectors",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DetectorCombineRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetectorCombineResponse"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "400": {
-            "description": "Validation error (unsupported policy, mixed media types, etc.)."
-          },
-          "404": {
-            "description": "A source detector was not found."
-          },
-          "409": {
-            "description": "A detector with the new name already exists."
-          },
-          "422": {
-            "description": "Combined labelset is empty after applying the conflict policy."
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Combine the labelsets of two or more detectors into a new detector.",
-        "tags": [
-          "detectors_crud"
         ]
       }
     },
@@ -12698,7 +12376,57 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Register a new detector in the detector registry.",
+        "summary": "Create a new detector: its labelset file and its registry entry.",
+        "tags": [
+          "detectors_registry"
+        ]
+      }
+    },
+    "/api/detectors/registry/combine": {
+      "post": {
+        "description": "The sources are named by registry id, and the caller must be able to\naccess each one (its creator, or a reader); the new detector is the\ncaller's own.  All sources must share the same ``media_type``.  The new\ndetector's labelset is the merge of all source labelsets, keyed by\n``Origin`` (importer + params + origin_name) and falling back to ``md5``\nfor legacy entries.  Per ``conflict_policy=\"drop\"`` (the only supported\npolicy today), any element key that appears with disagreeing labels across\nthe sources is removed entirely.\n\nThe combined detector is *purely a labelset entry*; no source's\nlabelset-source binding carries over (it follows the deployment default,\nif any), and the threshold/head are computed later when the detector is\nactivated against a dataset.  A received (read-only) detector may be a\nsource: combine only ever creates a new detector.",
+        "operationId": "combine_detectors",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectorRegistryCombineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectorRegistryCombineResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "description": "Validation error (unsupported policy, mixed media types, etc.)."
+          },
+          "403": {
+            "description": "The caller cannot access a source detector."
+          },
+          "404": {
+            "description": "A source detector, or its labelset file, was not found."
+          },
+          "409": {
+            "description": "A detector with the new name already exists."
+          },
+          "422": {
+            "description": "Combined labelset is empty after applying the conflict policy."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Combine the labelsets of two or more detectors into a new detector.",
         "tags": [
           "detectors_registry"
         ]
@@ -12813,7 +12541,36 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Remove a detector from the registry, including its labelset file.",
+        "summary": "Delete a detector: its registry entry, its labelset file, its loaded context and its AutoFind flag.",
+        "tags": [
+          "detectors_registry"
+        ]
+      },
+      "get": {
+        "description": "The listing's entry is the registry's summary; this is the detector\nitself, for a client that exports or inspects its labels.  The caller\nmust be able to access the detector.",
+        "operationId": "get_registered_detector",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectorRegistryDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "description": "Access denied for the current user."
+          },
+          "404": {
+            "description": "Detector not found, or its labelset file is missing."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return one detector as its labelset file holds it: name, query, examples and the full labelset.",
         "tags": [
           "detectors_registry"
         ]
@@ -12964,6 +12721,64 @@
           }
         },
         "summary": "Free the ephemeral positives-browse context for *detector_id*.",
+        "tags": [
+          "detectors_registry"
+        ]
+      }
+    },
+    "/api/detectors/registry/{detector_id}/examples": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "detector_id",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "description": "The Train view's re-sort prompt saves its new example here (#4801).  The\ndetector's ``text_query`` and ``media_example`` follow the new list - its\nfirst text example and its first media example, each ``\"\"`` when there is\nnone - in the detector file and the registry entry alike: under the label\nquota a typed-query detector gives its query's own set (#4758), and the\nnext Train session opens on the registry entry's.  A re-sort to a media\nexample therefore drops the query.\n\nTraining a detector takes access to it, not ownership, so a reader may\nsave a re-sort as they may vote.",
+        "operationId": "set_detector_examples",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectorRegistryExamplesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectorRegistryExamplesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "description": "Access denied for the current user."
+          },
+          "404": {
+            "description": "Detector not found, or its labelset file is missing."
+          },
+          "409": {
+            "description": "The detector is a received, read-only copy (``error_code: detector_read_only``); fork it to change it."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Set/replace the examples for a detector.",
         "tags": [
           "detectors_registry"
         ]
@@ -13794,124 +13609,6 @@
         ]
       }
     },
-    "/api/detectors/{name}": {
-      "delete": {
-        "operationId": "delete_detector",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetectorDeleteResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "404": {
-            "description": "Detector not found."
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Delete a detector.",
-        "tags": [
-          "detectors_crud"
-        ]
-      },
-      "get": {
-        "operationId": "get_detector",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetectorDetail"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "404": {
-            "description": "Detector not found."
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Retrieve a single detector with its full labelset.",
-        "tags": [
-          "detectors_crud"
-        ]
-      },
-      "parameters": [
-        {
-          "in": "path",
-          "name": "name",
-          "required": true,
-          "schema": {
-            "minLength": 1,
-            "type": "string"
-          }
-        }
-      ]
-    },
-    "/api/detectors/{name}/examples": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "name",
-          "required": true,
-          "schema": {
-            "minLength": 1,
-            "type": "string"
-          }
-        }
-      ],
-      "put": {
-        "description": "The Train view's re-sort prompt saves its new example here (#4801).  The\ndetector's ``text_query`` and ``media_example`` follow the new list - its\nfirst text example and its first media example, each ``\"\"`` when there is\nnone - in the detector file and the registry entry alike: under the label\nquota a typed-query detector gives its query's own set (#4758), and the\nnext Train session opens on the registry entry's.  A re-sort to a media\nexample therefore drops the query.",
-        "operationId": "set_detector_examples",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DetectorExamplesRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetectorExamplesResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "404": {
-            "description": "Detector not found."
-          },
-          "409": {
-            "description": "The detector is a received, read-only copy (``error_code: detector_read_only``); fork it to change it."
-          },
-          "422": {
-            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Set/replace the examples for a detector.",
-        "tags": [
-          "detectors_crud"
-        ]
-      }
-    },
     "/api/detectors/{name}/import-labels/{importer_name}": {
       "parameters": [
         {
@@ -14189,63 +13886,6 @@
         "summary": "Set a saved labelset element's label to an absolute target.",
         "tags": [
           "detectors_labels"
-        ]
-      }
-    },
-    "/api/detectors/{name}/rename": {
-      "parameters": [
-        {
-          "in": "path",
-          "name": "name",
-          "required": true,
-          "schema": {
-            "minLength": 1,
-            "type": "string"
-          }
-        }
-      ],
-      "put": {
-        "operationId": "rename_detector",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DetectorRenameRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetectorRenameResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "description": "Empty name after stripping."
-          },
-          "404": {
-            "description": "Detector not found."
-          },
-          "409": {
-            "description": "A detector with the new name already exists, or the detector is a received, read-only copy (``error_code: detector_read_only``)."
-          },
-          "422": {
-            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        },
-        "summary": "Rename a detector.",
-        "tags": [
-          "detectors_crud"
         ]
       }
     },
@@ -19200,15 +18840,11 @@
       "name": "sync_sources"
     },
     {
-      "description": "Create, list, rename, delete, and combine detectors.",
-      "name": "detectors_crud"
-    },
-    {
       "description": "Persist, list, preview, and vote on a detector's labelset.",
       "name": "detectors_labels"
     },
     {
-      "description": "Register, load, unload, rename, and toggle AutoFind on detectors.",
+      "description": "Create, combine, load, unload, rename, delete, and toggle AutoFind on detectors.",
       "name": "detectors_registry"
     },
     {

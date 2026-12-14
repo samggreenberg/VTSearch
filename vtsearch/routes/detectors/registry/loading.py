@@ -26,7 +26,7 @@ from vtscore.detectors.labelset_ops import (
     sync_labels_to_loaded_detector,
 )
 from vtscore.detectors.media_seeding import seed_good_votes_from_examples as _seed_good_votes_from_examples
-from vtsearch.routes.detectors.registry._common import detectors_registry_bp
+from vtsearch.routes.detectors.registry._common import _entry_or_404, _require_owner, detectors_registry_bp
 from vtsearch.schemas.detectors import (
     DetectorCancelResponseSchema,
     DetectorRegistryDeleteResponseSchema,
@@ -454,14 +454,11 @@ def unload_detector_route(detector_id: str):
 @detectors_registry_bp.alt_response(403, description="Only the detector creator can delete it.")
 @detectors_registry_bp.alt_response(404, description="Detector not found.")
 def delete_registered_detector(detector_id: str):
-    """Remove a detector from the registry, including its labelset file."""
-    from vtscore.detectors.registry import get_detector, is_detector_owner, unregister_detector
+    """Delete a detector: its registry entry, its labelset file, its loaded context and its AutoFind flag."""
+    from vtscore.detectors.registry import unregister_detector
 
-    entry = get_detector(detector_id)
-    if entry is None:
-        abort(404, message="Detector not found")
-    if not is_detector_owner(detector_id, get_current_user()):
-        abort(403, message="Only the detector creator can delete it")
+    entry = _entry_or_404(detector_id)
+    _require_owner(entry, "delete it")
 
     try:
         det_name = entry.get("name", "")
