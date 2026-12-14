@@ -19,7 +19,9 @@ Split of work between the stages (what must be computed when):
 * **Per-media texts** are the only full-corpus model cost — Toponymy's
   keyphrase mining reads *every* object's text, not just sampled exemplars —
   and they are clustering-independent, so they are computed once and cached
-  on the media dicts (:mod:`vtscore.projection.signpost_texts`).
+  on the media dicts (:mod:`vtscore.projection.signpost_texts`).  Texts
+  computed once the dataset is registered (any build after ingest) are also
+  written into its container, so the next process reuses them too.
 * **Clustering + naming** are layout-scoped and cheap (a ~5-D UMAP + the
   fit), so they run fresh per layout, full or subset.
 
@@ -39,6 +41,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Callable
 
+from vtscore.projection import store
 from vtscore.projection.signpost_build import (
     _MIN_POINTS,
     build_region_labels,
@@ -142,7 +145,7 @@ def ensure_texts_for_dataset(ctx: Any, on_progress: ProgressFn | None = None) ->
         return
     if matrix.size == 0:
         return
-    ensure_signpost_texts(ctx.medias, ids, matrix, embedder, on_progress)
+    _ensure_texts(ctx, ids, matrix, embedder, on_progress)
 
 
 def prep_signposts(
@@ -158,7 +161,9 @@ def prep_signposts(
     ``ctx._subset_region_labels`` or ``ctx._region_labels``), or ``None``
     when signposting isn't available for this dataset.  Full-dataset sets are
     also persisted into the dataset container next to the projection; subset
-    sets are in-memory only, like the subset layout itself.
+    sets are in-memory only, like the subset layout itself.  Per-media texts
+    this run had to compute are persisted either way: they belong to the
+    items, not to the layout.
 
     Raises nothing in normal operation — callers still wrap it best-effort so
     a labeling failure can never take down the build that produced the layout.
@@ -175,7 +180,7 @@ def prep_signposts(
 
     if on_progress is not None:
         on_progress(0, 0, "Preparing signpost texts…")
-    texts_map = ensure_signpost_texts(ctx.medias, ids, embed_matrix, embedder, on_progress)
+    texts_map = _ensure_texts(ctx, ids, embed_matrix, embedder, on_progress)
     if not texts_map or len(texts_map) < _MIN_TEXT_COVERAGE * len(ids):
         return None
     texts = [texts_map.get(mid, "") for mid in ids]
@@ -204,6 +209,43 @@ def prep_signposts(
         ctx._region_labels = label_set
         _persist_region_labels(ctx, label_set)
     return label_set
+
+
+def _ensure_texts(
+    ctx: Any,
+    ids: list[int],
+    matrix: Any,
+    embedder: Any,
+    on_progress: ProgressFn | None,
+) -> dict[int, str] | None:
+    """:func:`ensure_signpost_texts` over *ctx*'s medias, saving any it computes.
+
+    The texts are the costly half of the pipeline (minutes per thousand items
+    with a captioner on), so a text computed after the dataset pickle was
+    written must not die with the process (#5806).
+    """
+    stamped: list[int] = []
+    texts = ensure_signpost_texts(ctx.medias, ids, matrix, embedder, on_progress, on_stamped=stamped.extend)
+    if stamped:
+        _persist_signpost_texts(ctx)
+    return texts
+
+
+def _persist_signpost_texts(ctx: Any) -> None:
+    """Best-effort save of *ctx*'s signpost texts into its dataset container.
+
+    A no-op before the dataset is registered: during ingest the texts are
+    computed before the pickle is written, and ride inside it.
+    """
+    try:
+        pkl_path = store.pkl_path_for(ctx.dataset_id)
+        if pkl_path is None:
+            return
+        from vtscore.datasets.container import append_signpost_texts  # noqa: PLC0415
+
+        append_signpost_texts(pkl_path, ctx.medias)
+    except Exception:
+        logger.warning("Failed to persist signpost texts for %s", ctx.dataset_id, exc_info=True)
 
 
 def _prep_prerequisites(ctx: Any, proj: "Projection") -> tuple[list[int], str, Any] | None:

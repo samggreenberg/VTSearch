@@ -285,6 +285,40 @@ class TestEnsureSignpostTexts:
         assert seen == [[1, 3, 4]]
         assert texts is not None and texts[2] == "pre-cached"
 
+    def test_on_stamped_reports_only_the_texts_it_computed(self):
+        st.register_signpost_text_provider("fake", CountingProvider())
+        medias = self._medias()
+        medias[2][st.TEXT_FIELD] = "pre-cached"
+        medias[2][st.SOURCE_FIELD] = "counting:v1"
+
+        calls: list[list[int]] = []
+        st.ensure_signpost_texts(
+            medias, sorted(medias), np.zeros((4, 2), dtype=np.float32), None, on_stamped=calls.append
+        )
+        assert calls == [[1, 3, 4]]
+
+    def test_on_stamped_is_not_called_when_everything_was_cached(self):
+        st.register_signpost_text_provider("fake", CountingProvider())
+        medias = self._medias()
+        ids = sorted(medias)
+        matrix = np.zeros((4, 2), dtype=np.float32)
+        st.ensure_signpost_texts(medias, ids, matrix, None)
+
+        calls: list[list[int]] = []
+        st.ensure_signpost_texts(medias, ids, matrix, None, on_stamped=calls.append)
+        assert calls == []
+
+    def test_a_kindless_text_drops_the_kind_of_the_text_it_replaces(self):
+        # A caption's "caption" kind must not stay on the kindless text that
+        # replaces it, or the item's row would call that text a caption.
+        st.register_signpost_text_provider("fake", CountingProvider())
+        medias = self._medias()
+        medias[1].update({st.TEXT_FIELD: "old", st.SOURCE_FIELD: "caption:old", st.KIND_FIELD: st.KIND_CAPTION})
+
+        st.ensure_signpost_texts(medias, sorted(medias), np.zeros((4, 2), dtype=np.float32), None)
+        assert medias[1][st.TEXT_FIELD] == "text-1"
+        assert st.KIND_FIELD not in medias[1]
+
     def test_no_provider_returns_none(self):
         medias = self._medias(media_type="no_such_type")
         assert st.ensure_signpost_texts(medias, sorted(medias), np.zeros((4, 2)), None) is None

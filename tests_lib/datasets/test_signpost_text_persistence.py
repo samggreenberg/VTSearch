@@ -77,3 +77,30 @@ class TestSignpostTextSurvivesPickleRoundTrip:
     def test_unprepped_media_gains_no_fields(self, tmp_path: Path):
         out = _round_trip(_media(), tmp_path)
         assert not [field for field in st.PERSISTED_FIELDS if field in out]
+
+
+class TestTextsComputedAfterTheSaveSurviveAReload:
+    """A lazy Browse build's texts reach the next load through the container (#5806)."""
+
+    def test_appended_texts_and_their_metadata_row_come_back(self, tmp_path: Path):
+        from vtscore.datasets.container import append_signpost_texts
+
+        media = _media()
+        pkl = tmp_path / "ds.pkl"
+        pkl.write_bytes(export_dataset_to_file({1: media}, embedder="clap", media_type="audio"))
+        # What a lazy build leaves on the live media once the pickle exists.
+        media.update(
+            {
+                st.TEXT_FIELD: "Rain, Thunderstorm, Wind",
+                st.SOURCE_FIELD: "tags:audioset527:clap",
+                st.KIND_FIELD: st.KIND_TAGS,
+            }
+        )
+        append_signpost_texts(pkl, {1: media})
+
+        loaded: dict = {}
+        load_dataset_from_pickle(pkl, loaded)
+        out = loaded[1]
+        assert out[st.TEXT_FIELD] == "Rain, Thunderstorm, Wind"
+        assert out[st.SOURCE_FIELD] == "tags:audioset527:clap"
+        assert AudioMediaType().display_metadata(out)["AI Tags"] == "Rain, Thunderstorm, Wind"

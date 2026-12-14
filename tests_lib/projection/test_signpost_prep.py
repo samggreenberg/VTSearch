@@ -3,7 +3,8 @@
 Covers ``vtscore.projection.signpost_prep`` end-to-end with the toponymy fit
 stubbed at the ``_fit_topic_layers`` seam: prerequisite gating, matrix/text
 alignment, context-slot assignment (full vs subset), container persistence +
-signature stamping, and the ingest-time ``ensure_texts_for_dataset`` stage.
+signature stamping, the per-media texts' persistence, and the ingest-time
+``ensure_texts_for_dataset`` stage.
 No Flask; the "embedder" is a local fake resolved through a patched registry.
 """
 
@@ -80,6 +81,20 @@ def stub_pipeline(monkeypatch):
     monkeypatch.setattr(sb, "_fit_topic_layers", fake_fit)
 
 
+@pytest.fixture
+def registered(tmp_path, monkeypatch):
+    """Register the context's dataset at an empty container; return its path."""
+    import zipfile
+
+    pkl = tmp_path / "container.pkl"
+    with zipfile.ZipFile(pkl, "w") as zf:
+        zf.writestr("placeholder", b"")
+    import vtscore.datasets.registry as registry
+
+    monkeypatch.setattr(registry, "get_dataset", lambda dataset_id: {"pkl_path": str(pkl)})
+    return pkl
+
+
 def _proj(ctx, ids=None, projection_id="prep-proj"):
     ids = sorted(ctx.medias) if ids is None else sorted(ids)
     rng = np.random.default_rng(3)
@@ -109,16 +124,8 @@ class TestPrepSignposts:
         assert ctx._subset_region_labels is label_set
         assert ctx._region_labels is None
 
-    def test_persists_full_set_with_signature(self, ctx, stub_pipeline, tmp_path, monkeypatch):
-        pkl = tmp_path / "container.pkl"
-        import zipfile
-
-        with zipfile.ZipFile(pkl, "w") as zf:
-            zf.writestr("placeholder", b"")
-        import vtscore.datasets.registry as registry
-
-        monkeypatch.setattr(registry, "get_dataset", lambda dataset_id: {"pkl_path": str(pkl)})
-
+    def test_persists_full_set_with_signature(self, ctx, stub_pipeline, registered):
+        pkl = registered
         proj = _proj(ctx)
         label_set = sp.prep_signposts(ctx, proj, subset=False)
         assert label_set is not None
@@ -132,14 +139,14 @@ class TestPrepSignposts:
         assert stored_set.labels == label_set.labels
         assert stored_signature == sp.labeler_signature(ctx)
 
-    def test_subset_never_persists(self, ctx, stub_pipeline, monkeypatch):
-        import vtscore.datasets.registry as registry
+    def test_subset_never_persists_its_signs(self, ctx, stub_pipeline, registered):
+        # The subset's signs are anchored in an ephemeral layout, so only the
+        # per-media texts (which belong to the items) reach the container.
+        from vtscore.datasets.container import read_region_labels, read_signpost_texts
 
-        def boom(dataset_id):
-            raise AssertionError("subset prep must not touch the registry")
-
-        monkeypatch.setattr(registry, "get_dataset", boom)
         assert sp.prep_signposts(ctx, _proj(ctx), subset=True) is not None
+        assert read_region_labels(registered) is None
+        assert read_signpost_texts(registered) is not None
 
     def test_empty_fit_leaves_slot_untouched(self, ctx, stub_pipeline, monkeypatch):
         # An empty result must not pin an empty set — that would suppress the
@@ -177,6 +184,72 @@ class TestPrepSignposts:
         for media in ctx.medias.values():
             media["media_type"] = "no_provider_type"
         assert sp.prep_signposts(ctx, _proj(ctx), subset=False) is None
+
+
+class TestTextsOutliveTheProcess:
+    """Texts a build computes after the pickle was written reach the container (#5806)."""
+
+    def test_full_build_writes_the_texts_it_computed(self, ctx, stub_pipeline, registered):
+        from vtscore.datasets.container import read_signpost_texts
+
+        assert sp.prep_signposts(ctx, _proj(ctx), subset=False) is not None
+        records = read_signpost_texts(registered)
+        assert records is not None and set(records) == set(ctx.medias)
+        for mid, record in records.items():
+            assert record[st.TEXT_FIELD] == ctx.medias[mid][st.TEXT_FIELD]
+            assert record[st.SOURCE_FIELD] == "tags:audioset527:fake_clap"
+
+    def test_subset_build_writes_every_text_the_dataset_has(self, ctx, stub_pipeline, registered):
+        # The entry is replaced on each write, so the second subset's write
+        # must still carry the first subset's texts.
+        from vtscore.datasets.container import read_signpost_texts
+
+        ids = sorted(ctx.medias)
+        first, second = ids[: _N // 2], ids[_N // 2 :]
+        assert sp.prep_signposts(ctx, _proj(ctx, ids=first, projection_id="s1"), subset=True) is not None
+        assert sp.prep_signposts(ctx, _proj(ctx, ids=second, projection_id="s2"), subset=True) is not None
+        records = read_signpost_texts(registered)
+        assert records is not None and set(records) == set(ids)
+
+    def test_nothing_is_written_when_every_text_was_cached(self, ctx, stub_pipeline, registered, monkeypatch):
+        import vtscore.datasets.container as container
+
+        sp.prep_signposts(ctx, _proj(ctx), subset=False)
+
+        def boom(*args, **kwargs):
+            raise AssertionError("no new texts, so no rewrite of the container")
+
+        monkeypatch.setattr(container, "append_signpost_texts", boom)
+        assert sp.prep_signposts(ctx, _proj(ctx, projection_id="again"), subset=True) is not None
+
+    def test_a_failed_write_still_letters_the_map(self, ctx, stub_pipeline, registered, monkeypatch):
+        import vtscore.datasets.container as container
+
+        def boom(*args, **kwargs):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(container, "append_signpost_texts", boom)
+        assert sp.prep_signposts(ctx, _proj(ctx), subset=False) is not None
+
+    def test_an_unregistered_dataset_writes_nothing(self, ctx, stub_pipeline, monkeypatch):
+        # Ingest computes texts before the pickle exists: they ride inside it.
+        import vtscore.datasets.container as container
+        import vtscore.datasets.registry as registry
+
+        def boom(*args, **kwargs):
+            raise AssertionError("nothing to write into before registration")
+
+        monkeypatch.setattr(registry, "get_dataset", lambda dataset_id: None)
+        monkeypatch.setattr(container, "append_signpost_texts", boom)
+        sp.ensure_texts_for_dataset(ctx)
+        assert all(st.TEXT_FIELD in m for m in ctx.medias.values())
+
+    def test_ensure_texts_for_a_registered_dataset_writes_them(self, ctx, stub_pipeline, registered):
+        from vtscore.datasets.container import read_signpost_texts
+
+        sp.ensure_texts_for_dataset(ctx)
+        records = read_signpost_texts(registered)
+        assert records is not None and set(records) == set(ctx.medias)
 
 
 class TestLabelerSignature:
