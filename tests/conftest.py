@@ -366,10 +366,18 @@ def isolated_settings(tmp_path, monkeypatch):
     det_store_mod.set_detector_write_mode("sync")
     det_store_mod.reset_detector_write_queue_for_tests()
 
+    # Vote credits wait in a process-wide buffer for a timed flush (issue
+    # #5792).  Drop them on both sides of the test: a flush landing after the
+    # override below is cleared would write into the real data directory.
+    from vtsearch import achievements as achievements_mod
+
+    achievements_mod.discard_pending_votes_for_tests()
+
     ds_reg_mod.reset_for_tests()
     det_reg_mod.reset_for_tests()
 
     yield _MergedSettingsPath(test_settings_path, user_default_path)
+    achievements_mod.discard_pending_votes_for_tests()
     settings_mod.reset()
     settings_mod.set_user_data_dir_override(None)
     ds_reg_mod.reset_for_tests()
