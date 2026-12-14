@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 
 import { HttpTestingController } from '@angular/common/http/testing';
 import { SettingsImporterModalComponent } from './settings-importer-modal.component';
+import { PluginFieldsFormComponent } from '../../plugin-fields-form/plugin-fields-form.component';
 import { configureZoneless } from '../../../testing/zoneless-testbed';
 import { settleResource, settleZoneless } from '../../../testing/settle-resource';
 import { provideHttpTesting } from '../../../testing/test-providers';
@@ -49,12 +51,19 @@ describe('SettingsImporterModalComponent', () => {
   /** `flushInit` with a caller-supplied importer list, then a real click on the
    *  first picker card. Going through the bound event (rather than calling
    *  `selectImporter()` directly) is what schedules change detection under
-   *  zoneless, so the form view actually renders for DOM assertions. */
+   *  zoneless, so the form view actually renders, and seeds (fetching its
+   *  ``dynamic_options`` lists), before the test looks. */
   async function openFirstImporter(importers: unknown[]): Promise<void> {
     TestBed.tick();
     httpMock.expectOne('/api/settings-importers').flush(importers);
     await settleResource();
     (fixture.nativeElement.querySelector('.picker-card') as HTMLButtonElement).click();
+    await settleZoneless(fixture);
+  }
+
+  /** The shared fields form the open importer renders. */
+  function fieldsForm(): PluginFieldsFormComponent {
+    return fixture.debugElement.query(By.directive(PluginFieldsFormComponent)).componentInstance;
   }
 
   it('should create and render importer cards', async () => {
@@ -68,20 +77,46 @@ describe('SettingsImporterModalComponent', () => {
   // content), so the buttons scrolled with the body instead of staying pinned.
   it('projects the action buttons into the modal footer', async () => {
     await openFirstImporter(mockImporters);
-    await settleZoneless(fixture);
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.modal-footer .form-actions .btn--primary')?.textContent).toContain('Import');
     expect(el.querySelector('.modal-body .form-actions')).toBeNull();
   });
 
-  it('does not auto-select the first option for a free-text combobox', async () => {
-    await flushInit();
-    const freeTextImporter = {
-      name: 'free_text_importer',
-      fields: [{ key: 'q', field_type: 'select', options: ['a', 'b'], allow_free_text: true }],
-    } as any;
-    component.selectImporter(freeTextImporter);
-    expect(component.formValues['q']).toBeUndefined();
+  // #5816: Import used to be live with a required field empty, so the import
+  // failed only once it reached the server.
+  it('keeps Import disabled until every required field has a value, and says why', async () => {
+    await openFirstImporter(mockImporters);
+    const button = fixture.nativeElement.querySelector('.modal-footer .btn--primary') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe('File Path is required');
+
+    // Enter in a field can't get past it either.
+    fieldsForm().submitRequested.emit();
+    httpMock.expectNone('/api/settings-importers/import/server_json_file');
+
+    fieldsForm().setValue('filepath', '/data/settings.json');
+    await settleZoneless(fixture);
+    expect(button.disabled).toBe(false);
+    expect(button.title).toBe('Import settings from JSON File');
+
+    fieldsForm().submitRequested.emit();
+    const req = httpMock.expectOne('/api/settings-importers/import/server_json_file');
+    expect(req.request.body).toEqual({ filepath: '/data/settings.json' });
+    req.flush({ message: 'ok' });
+    component.close();
+  });
+
+  // An importer reads a file that exists, so its server path can be browsed for.
+  it('offers Browse for a server path', async () => {
+    await openFirstImporter([{ name: 'srv', fields: [{ key: 'filepath', field_type: 'server_path' }] }]);
+    expect((fixture.nativeElement as HTMLElement).querySelector('#sif-filepath')?.closest('vt-file-browser')).not.toBeNull();
+  });
+
+  it('says so when an importer takes no configuration', async () => {
+    await openFirstImporter([{ name: 'bare', fields: [] }]);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.importer-form .info-text')?.textContent).toContain(
+      'This importer requires no additional configuration.',
+    );
   });
 
   // Zoneless staleness canary: the success message lands in an HTTP subscribe (an
@@ -89,9 +124,8 @@ describe('SettingsImporterModalComponent', () => {
   // read in the template. Drive a successful import and assert it renders with no
   // manual `detectChanges`.
   it('repaints the success message after a successful import (zoneless canary)', async () => {
-    await flushInit();
-    component.selectImporter(mockImporters[0] as any);
-    await settleZoneless(fixture);
+    await openFirstImporter(mockImporters);
+    fieldsForm().setValue('filepath', '/data/settings.json');
 
     component.submit();
     httpMock
@@ -108,9 +142,8 @@ describe('SettingsImporterModalComponent', () => {
   });
 
   it('repaints the error text after a failed import (zoneless canary)', async () => {
-    await flushInit();
-    component.selectImporter(mockImporters[0] as any);
-    await settleZoneless(fixture);
+    await openFirstImporter(mockImporters);
+    fieldsForm().setValue('filepath', '/data/settings.json');
 
     component.submit();
     httpMock.expectOne('/api/settings-importers/import/server_json_file').flush(
@@ -139,11 +172,11 @@ describe('SettingsImporterModalComponent', () => {
       .flush({ options: [{ value: 'p1', label: 'Profile One' }] });
     await settleZoneless(fixture);
 
-    expect(component.fieldOptions.optionsFor(dynamicImporter.fields[0])).toEqual([
+    expect(fieldsForm().fieldOptions.optionsFor(dynamicImporter.fields[0])).toEqual([
       { value: 'p1', label: 'Profile One' },
     ]);
     // A required strict select auto-selects the first fetched option.
-    expect(component.formValues['profile']).toBe('p1');
+    expect(component.fieldsState().values['profile']).toBe('p1');
 
     const options = fixture.nativeElement.querySelectorAll('select option');
     expect([...options].map((o: any) => o.textContent.trim())).toContain('Profile One');
@@ -162,8 +195,9 @@ describe('SettingsImporterModalComponent', () => {
       .expectOne((req) => req.url.endsWith('/api/settings-importers/field-options/dyn'))
       .flush({ options: [] });
 
-    component.formValues['kind'] = 'image';
-    component.onFormFieldChanged('kind');
+    await settleZoneless(fixture);
+    fieldsForm().setValue('kind', 'image');
+    fieldsForm().onFieldChanged('kind');
     const req = httpMock.expectOne((r) => r.url.endsWith('/api/settings-importers/field-options/dyn'));
     expect(req.request.body).toEqual({ field_key: 'profile', values: { kind: 'image', profile: '' } });
     req.flush({ options: [] });

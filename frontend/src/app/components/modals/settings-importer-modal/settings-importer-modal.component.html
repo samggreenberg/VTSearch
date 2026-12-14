@@ -29,107 +29,14 @@
     <div class="importer-form">
       <button class="btn btn--secondary btn--sm back-btn" (click)="back()" title="Return to importer list">&larr; Back</button>
 
-      @if (selectedImporterFields.length > 0) {
-        @for (field of selectedImporterFields; track field.key) {
-          <div class="form-group">
-            <label class="form-label" [for]="'sif-' + field.key"
-              [title]="field.description || field.label || field.key">
-              @if (field.field_type === 'checkbox') {
-                <vt-plugin-checkbox
-                  [inputId]="'sif-' + field.key"
-                  [value]="formValues[field.key]"
-                  (valueChange)="formValues[field.key] = $event"
-                  [title]="field.description || field.label || field.key"
-                ></vt-plugin-checkbox>
-              }
-              {{ field.label || field.key }}{{ field.field_type === 'checkbox' ? '' : ':' }}
-              @if (field.required) {
-                <span class="required">*</span>
-              }
-              @if (field.hint) {
-                <vt-field-hint-icon [hint]="field.hint"></vt-field-hint-icon>
-              }
-            </label>
-
-            @if (field.field_type === 'server_path') {
-              <input
-                [id]="'sif-' + field.key"
-                type="text"
-                class="form-input"
-                [required]="!!field.required"
-                [(ngModel)]="formValues[field.key]"
-                [placeholder]="field.placeholder || field.description || field.label || field.key"
-              />
-            } @else if (field.field_type === 'file') {
-              <input
-                [id]="'sif-' + field.key"
-                type="file"
-                class="form-input"
-                [required]="!!field.required"
-                [accept]="field.accept || ''"
-                (change)="onFileSelected($event, field.key)"
-              />
-            } @else if (field.field_type === 'select' && field.allow_free_text) {
-              <vt-plugin-combobox
-                [inputId]="'sif-' + field.key"
-                [options]="fieldOptions.optionsFor(field)"
-                [value]="formValues[field.key]"
-                (valueChange)="formValues[field.key] = $event; onFormFieldChanged(field.key)"
-                [required]="!!field.required"
-                [disabled]="!!fieldOptions.loading()[field.key]"
-                [placeholder]="fieldOptions.loading()[field.key] ? 'Loading…' : (field.placeholder || field.description || field.label || field.key)"
-              ></vt-plugin-combobox>
-              @if (field.dynamic_options && fieldOptions.error()[field.key]) {
-                <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
-              }
-            } @else if (field.field_type === 'select') {
-              <select
-                [id]="'sif-' + field.key"
-                class="form-select"
-                [required]="!!field.required"
-                [(ngModel)]="formValues[field.key]"
-                (ngModelChange)="onFormFieldChanged(field.key)"
-                [disabled]="!!fieldOptions.loading()[field.key] || (!!field.dynamic_options && fieldOptions.optionsFor(field).length === 0)"
-              >
-                @if (field.dynamic_options && fieldOptions.loading()[field.key]) {
-                  <option value="">Loading…</option>
-                } @else if (field.dynamic_options && fieldOptions.optionsFor(field).length === 0 && !fieldOptions.error()[field.key]) {
-                  <option value="">No options available</option>
-                }
-                @for (opt of fieldOptions.optionsFor(field); track opt.value) {
-                  <option [value]="opt.value">{{ opt.label }}</option>
-                }
-              </select>
-              @if (field.dynamic_options && fieldOptions.error()[field.key]) {
-                <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
-              }
-            } @else if (field.field_type === 'number') {
-              <input
-                [id]="'sif-' + field.key"
-                type="number"
-                class="form-input"
-                [required]="!!field.required"
-                [(ngModel)]="formValues[field.key]"
-                [placeholder]="field.placeholder || field.description || field.label || field.key"
-                [attr.min]="field.min || null"
-                [attr.max]="field.max || null"
-                [attr.step]="field.step || null"
-              />
-            } @else if (field.field_type !== 'checkbox') {
-              <input
-                [id]="'sif-' + field.key"
-                [type]="field.field_type === 'password' ? 'password' : field.field_type === 'email' ? 'email' : field.field_type === 'url' ? 'url' : 'text'"
-                class="form-input"
-                [required]="!!field.required"
-                [(ngModel)]="formValues[field.key]"
-                [placeholder]="field.placeholder || field.description || field.label || field.key"
-              />
-            }
-          </div>
-        }
-      } @else {
-        <p class="info-text">This importer requires no additional configuration.</p>
-      }
+      <vt-plugin-fields-form
+        [fields]="selectedImporterFields"
+        [fetchOptions]="fetchFieldOptions"
+        idPrefix="sif-"
+        emptyText="This importer requires no additional configuration."
+        (stateChange)="fieldsState.set($event)"
+        (submitRequested)="submit()"
+      ></vt-plugin-fields-form>
 
       @if (error()) {
         <p class="error-text">{{ error() }}</p>
@@ -143,7 +50,8 @@
   @if (view === 'form' && selectedImporter) {
     <div class="form-actions" modal-footer>
       <button class="btn btn--secondary" (click)="close()">Cancel</button>
-      <button class="btn btn--primary" (click)="submit()" [disabled]="submitting()">
+      <button class="btn btn--primary" (click)="submit()" [disabled]="!canSubmit"
+        [title]="submitBlocker || 'Import settings from ' + (selectedImporter.display_name || selectedImporter.name)">
         <svg aria-hidden="true" [class.icon-waggle]="submitting()" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         @if (submitting()) {
           Importing…

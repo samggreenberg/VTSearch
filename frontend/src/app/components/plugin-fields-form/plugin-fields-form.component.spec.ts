@@ -100,6 +100,57 @@ describe('PluginFieldsFormComponent', () => {
     expect(lastState().values).toEqual({ y: 'd' });
   });
 
+  // --- Host-supplied values ---
+
+  it('starts from the host\'s initial values, a blank one falling back to the default (#3874)', () => {
+    fixture.componentRef.setInput('initialValues', { to: 'me@example.com', subject: '', stale: 'gone' });
+    setFields([
+      { key: 'to', field_type: 'email', default: 'nobody@example.com' },
+      { key: 'subject', field_type: 'text', default: 'Results' },
+      { key: 'mode', field_type: 'select', options: ['a', 'b'] },
+    ]);
+
+    // `stale` names no declared field, so it is not reported.
+    expect(lastState().values).toEqual({ to: 'me@example.com', subject: 'Results', mode: 'a' });
+  });
+
+  it('reads initial values only when it seeds, never over what the user typed', () => {
+    fixture.componentRef.setInput('initialValues', { name: 'saved' });
+    setFields([{ key: 'name', field_type: 'text' }]);
+    component.setValue('name', 'typed');
+
+    fixture.componentRef.setInput('initialValues', { name: 'saved again' });
+    TestBed.tick();
+
+    expect(lastState().values).toEqual({ name: 'typed' });
+  });
+
+  it('writes a patched value as an edit: reported, and its dependents re-fetched', () => {
+    setFields([
+      { key: 'path', field_type: 'text', default: 'a.csv' },
+      { key: 'sheet', field_type: 'select', dynamic_options: true, depends_on: ['path'] },
+    ]);
+    answer('sheet', []);
+
+    component.patchValues({ path: 'b.csv', nope: 'x' });
+
+    expect(lastState().values).toEqual({ path: 'b.csv', sheet: '' });
+    expect(requests.length).toBe(2);
+    expect(requests[1].values['path']).toBe('b.csv');
+  });
+
+  it('offers a dynamic field its declared options when the family has no options endpoint', () => {
+    fixture.componentRef.setInput('fetchOptions', null);
+    const field = { key: 'bucket', field_type: 'select', dynamic_options: true, options: ['x', 'y'], required: true };
+    setFields([field]);
+
+    expect(component.fieldOptions.optionsFor(field as never)).toEqual([
+      { value: 'x', label: 'x' },
+      { value: 'y', label: 'y' },
+    ]);
+    expect(lastState().values).toEqual({ bucket: 'x' });
+  });
+
   // --- Dynamic options ---
 
   it('fetches dynamic options on seeding and auto-picks for a required strict select', () => {
@@ -335,6 +386,20 @@ describe('PluginFieldsFormComponent', () => {
 
     expect(lastState().values['path']).toBe('/data/labels.csv');
     expect(requests[requests.length - 1].values['path']).toBe('/data/labels.csv');
+  });
+
+  it('gives a save path a plain box: Browse picks only a file that exists', async () => {
+    fixture.componentRef.setInput('serverPathMode', 'save');
+    setFields([{ key: 'filepath', field_type: 'server_path', default: 'data/out.csv' }]);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector('#t-filepath') as HTMLInputElement;
+
+    expect(el.querySelector('vt-file-browser')).toBeNull();
+    expect(input.value).toBe('data/out.csv');
+    input.value = 'data/new.csv';
+    input.dispatchEvent(new Event('input'));
+    expect(lastState().values['filepath']).toBe('data/new.csv');
   });
 
   it('keeps a number field\'s value a number', async () => {
