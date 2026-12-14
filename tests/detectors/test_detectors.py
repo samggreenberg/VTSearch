@@ -2077,7 +2077,7 @@ class TestVoteSyncsToLoadedModel:
         entry = get_detector(detector_id)
         assert entry is not None
         assert entry["trained_on"] == [dataset_id]
-        listed = _detail(client, "registry")["detectors"]
+        listed = client.get("/api/detectors/registry").get_json()["detectors"]
         assert next(d for d in listed if d["id"] == detector_id)["trained_on"] == [dataset_id]
 
         client.post(f"/api/medias/{first_id}/vote", json={"target": "none"})
