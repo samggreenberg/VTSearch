@@ -175,12 +175,15 @@
             so a copy outside VTSearch stays current.
           </p>
         </div>
-        <vt-labelset-source-fields
-          idPrefix="nd-autoexport"
+        <!-- Labelset sources have no field-options endpoint, and their
+             paths name somewhere to write. -->
+        <vt-plugin-fields-form
+          idPrefix="nd-autoexport-"
           [fields]="autoExportFields()"
-          [values]="autoExportValues()"
-          (valuesChange)="autoExportValues.set($event)"
-        />
+          [fetchOptions]="null"
+          serverPathMode="save"
+          (stateChange)="autoExportState.set($event)"
+        ></vt-plugin-fields-form>
       }
 
       <!-- Opened from the footer's "Advanced" toggle (#4305), so the options

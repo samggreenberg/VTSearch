@@ -160,129 +160,23 @@
         </div>
       } @else if (activeTabExporter) {
         <div class="tab-pane">
-          @if (activeTabExporterFields.length > 0) {
-            @for (field of activeTabExporterFields; track field.key) {
-              <div class="tab-field">
-                <label class="form-label" [for]="'field-' + field.key"
-                  [title]="field.description || field.label || field.key">
-                  @if (field.field_type === 'checkbox') {
-                    <vt-plugin-checkbox
-                      [inputId]="'field-' + field.key"
-                      [value]="formValues[field.key]"
-                      (valueChange)="formValues[field.key] = $event"
-                      [title]="field.description || field.label || field.key"
-                    ></vt-plugin-checkbox>
-                  }
-                  {{ field.label || field.key }}{{ field.field_type === 'checkbox' ? '' : ':' }}
-                  @if (field.required) {
-                    <span class="required">*</span>
-                  }
-                  @if (field.hint) {
-                    <vt-field-hint-icon [hint]="field.hint"></vt-field-hint-icon>
-                  }
-                </label>
-
-                @if (field.field_type === 'server_path') {
-                  <input
-                    [id]="'field-' + field.key"
-                    type="text"
-                    class="form-input"
-                    [required]="!!field.required"
-                    [(ngModel)]="formValues[field.key]"
-                    [placeholder]="field.placeholder || field.description || field.label || field.key"
-                  />
-                } @else if (field.field_type === 'password') {
-                  <input
-                    [id]="'field-' + field.key"
-                    type="password"
-                    class="form-input"
-                    [required]="!!field.required"
-                    [(ngModel)]="formValues[field.key]"
-                    [placeholder]="field.placeholder || field.description || field.label || field.key"
-                  />
-                } @else if (field.field_type === 'email') {
-                  <input
-                    [id]="'field-' + field.key"
-                    type="email"
-                    class="form-input"
-                    [required]="!!field.required"
-                    [(ngModel)]="formValues[field.key]"
-                    [placeholder]="field.placeholder || field.description || field.label || field.key"
-                  />
-                } @else if (field.field_type === 'url') {
-                  <input
-                    [id]="'field-' + field.key"
-                    type="url"
-                    class="form-input"
-                    [required]="!!field.required"
-                    [(ngModel)]="formValues[field.key]"
-                    [placeholder]="field.placeholder || field.description || field.label || field.key"
-                  />
-                } @else if (field.field_type === 'number') {
-                  <input
-                    [id]="'field-' + field.key"
-                    type="number"
-                    class="form-input"
-                    [required]="!!field.required"
-                    [(ngModel)]="formValues[field.key]"
-                    [placeholder]="field.placeholder || field.description || field.label || field.key"
-                    [attr.min]="field.min || null"
-                    [attr.max]="field.max || null"
-                    [attr.step]="field.step || null"
-                  />
-                } @else if (field.field_type === 'select' && field.allow_free_text) {
-                  <vt-plugin-combobox
-                    [inputId]="'field-' + field.key"
-                    [options]="fieldOptions.optionsFor(field)"
-                    [value]="formValues[field.key]"
-                    (valueChange)="formValues[field.key] = $event; onFieldChanged(field.key)"
-                    [required]="!!field.required"
-                    [disabled]="!!fieldOptions.loading()[field.key]"
-                    [placeholder]="fieldOptions.loading()[field.key] ? 'Loading…' : (field.placeholder || field.description || field.label || field.key)"
-                  ></vt-plugin-combobox>
-                  @if (field.dynamic_options && fieldOptions.error()[field.key]) {
-                    <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
-                  }
-                } @else if (field.field_type === 'select') {
-                  <select
-                    [id]="'field-' + field.key"
-                    class="form-select"
-                    [required]="!!field.required"
-                    [(ngModel)]="formValues[field.key]"
-                    (ngModelChange)="onFieldChanged(field.key)"
-                    [disabled]="!!fieldOptions.loading()[field.key] || (!!field.dynamic_options && fieldOptions.optionsFor(field).length === 0)"
-                  >
-                    @if (field.dynamic_options && fieldOptions.loading()[field.key]) {
-                      <option value="">Loading…</option>
-                    } @else if (field.dynamic_options && fieldOptions.optionsFor(field).length === 0 && !fieldOptions.error()[field.key]) {
-                      <option value="">No options available</option>
-                    }
-                    @for (opt of fieldOptions.optionsFor(field); track opt.value) {
-                      <option [value]="opt.value">{{ opt.label }}</option>
-                    }
-                  </select>
-                  @if (field.dynamic_options && fieldOptions.error()[field.key]) {
-                    <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
-                  }
-                } @else if (field.field_type !== 'checkbox') {
-                  <input
-                    [id]="'field-' + field.key"
-                    type="text"
-                    class="form-input"
-                    [required]="!!field.required"
-                    [(ngModel)]="formValues[field.key]"
-                    [placeholder]="field.placeholder || field.description || field.label || field.key"
-                  />
-                }
-              </div>
-            }
-          }
+          <vt-plugin-fields-form
+            #fieldsForm
+            [fields]="activeFields()"
+            [fetchOptions]="fetchFieldOptions"
+            [initialValues]="activeInitialValues()"
+            idPrefix="field-"
+            serverPathMode="save"
+            layout="row"
+            (stateChange)="onFieldsState($event, fieldsForm.fields())"
+            (submitRequested)="submitExporterTab()"
+          ></vt-plugin-fields-form>
 
           <button
             class="btn btn--primary"
             (click)="submitExporterTab()"
-            [disabled]="!hasLabels || submitting()"
-            [title]="hasLabels ? 'Send exported data to the selected destination' : noItemsReason"
+            [disabled]="submitting() || !!exporterTabBlocker"
+            [title]="exporterTabBlocker || 'Send exported data to the selected destination'"
           >
             <vt-icon type="export" [size]="16" [class.icon-waggle]="submitting()"></vt-icon>
             @if (submitting()) {

@@ -16,14 +16,26 @@
  * typed, and the server drops whatever is submitted for it — so the form
  * need not.
  *
- * Shared rather than re-filtered per component because several forms still
- * render plugin fields their own way (export, settings import/export,
- * AutoFind, autodetect results, the dataset-importer pickers, the labelset
- * source fields), beside the shared `vt-plugin-fields-form` (label import,
- * the New Detector modal's Trained tab, `vt-plugin-import-form`). A `hidden`
- * honoured by all but one of them is the failure this single-sources away:
- * the author sees a value they fixed still offered for editing on whichever
- * surface was missed.
+ * Shared rather than re-filtered per component because two forms still
+ * render plugin fields their own way, beside the shared
+ * `vt-plugin-fields-form` that every other plugin-field form uses. Each
+ * needs more special-casing than the shared component should carry for one
+ * host (#5816):
+ *
+ * - `vt-generic-form-picker` (Add Dataset's importer forms) renders
+ *   `media_type` as the import-config control, keeps `dataset_name` on the
+ *   importer's suggested name until the user types one, exempts fields from
+ *   its required check by Multi-Dataset mode, and reads `file` fields through
+ *   `loadFile`.
+ * - `vt-source-specs-picker` edits converter params in an inline Details
+ *   panel, keeps a draft per source type that outlives the panel and leaves
+ *   as `SourceSpec`s rather than a submit, and treats a blank as meaningful:
+ *   a `clears` peer (video2image's `n_clips` / `seconds_per_frame`) blanked on
+ *   purpose, which the shared form would re-seed from its default.
+ *
+ * A `hidden` honoured by all but one of them is the failure this
+ * single-sources away: the author sees a value they fixed still offered for
+ * editing on whichever surface was missed.
  */
 
 import { isChecked } from './plugin-checkbox';

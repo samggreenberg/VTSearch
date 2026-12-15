@@ -9,6 +9,8 @@ import {
   OnInit,
   output,
   signal,
+  untracked,
+  viewChild,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -16,7 +18,6 @@ import { FormsModule } from '@angular/forms';
 import { ModalComponent } from '../../modal/modal.component';
 import { ToastyHintComponent } from '../../toasty-hint/toasty-hint.component';
 import { ColumnChooserComponent } from '../../column-chooser/column-chooser.component';
-import { FieldHintIconComponent } from '../../field-hint-icon/field-hint-icon.component';
 import { IconComponent } from '../../icon/icon.component';
 import {
   ClipboardColumn,
@@ -31,9 +32,8 @@ import { SortingApiService } from '../../../services/sorting-api.service';
 import type { LabelFilter } from '../../../services/sorting-api.service';
 import { ToastService } from '../../../services/toast.service';
 import { ImporterField } from '../../../models/api.models';
-import { visibleFields } from '../../../utils/plugin-fields';
 import { exporterIconKind } from '../../../utils/exporter-icon';
-import { DynamicFieldOptions } from '../../../utils/dynamic-field-options';
+import type { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
 import {
   openBlankTab,
   openExternalUrl,
@@ -41,8 +41,11 @@ import {
 } from '../../../utils/external-url';
 import type { ExporterEntry } from '../../../generated/api-client/models/exporter-entry';
 import type { LabeledElement } from '../../../generated/api-client/models/labeled-element';
-import { PluginCheckboxComponent } from '../../plugin-checkbox/plugin-checkbox.component';
-import { PluginComboboxComponent } from '../../plugin-combobox/plugin-combobox.component';
+import {
+  PluginFieldsFormComponent,
+  PluginFieldsState,
+  seededFieldsState,
+} from '../../plugin-fields-form/plugin-fields-form.component';
 
 export interface ColumnDef {
   key: string;
@@ -51,11 +54,15 @@ export interface ColumnDef {
   isMetadata?: boolean;
 }
 
+/** The fields of an exporter that declares none: one array, so the shared
+ *  form is not re-seeded for nothing. */
+const NO_FIELDS: readonly ImporterField[] = Object.freeze([]);
+
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-export-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, ModalComponent, ToastyHintComponent, FieldHintIconComponent, ClipboardCopyComponent, ColumnChooserComponent, IconComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [CommonModule, FormsModule, ModalComponent, ToastyHintComponent, ClipboardCopyComponent, ColumnChooserComponent, IconComponent, PluginFieldsFormComponent],
   templateUrl: './export-modal.component.html',
   styleUrl: './export-modal.component.scss',
 })
@@ -201,23 +208,34 @@ export class ExportModalComponent implements OnInit {
   /** Active export tab: 'clipboard' or an exporter name. */
   activeTab = 'clipboard';
 
-  /** Exporter form state. */
-  selectedExporter: ExporterEntry | null = null;
-  formValues: Record<string, string> = {};
   readonly submitting = signal(false);
+
+  /** The exporter whose fields the active tab's form shows: the one
+   *  {@link selectExporterTab} last picked. */
+  private formExporter: ExporterEntry | null = null;
+
+  /** Every field {@link formExporter} declares, `hidden` ones included (a
+   *  hidden field still carries its default into the export). One array per
+   *  exporter, so the shared form re-seeds only when the tab changes. */
+  readonly activeFields = signal<readonly ImporterField[]>(NO_FIELDS);
+
+  /** What the form seeds from in place of the declared defaults: each
+   *  templated default resolved for display, and the generated `filepath`. */
+  readonly activeInitialValues = signal<Record<string, string>>({});
+
+  /** The active tab's form values, and why its action cannot run yet. */
+  readonly fieldsState = signal<PluginFieldsState>(seededFieldsState([]));
+
+  /** The rendered form, for writing a late-resolved default into it. */
+  private readonly liveForm = viewChild(PluginFieldsFormComponent);
 
   /** Option lists for the active exporter's ``dynamic_options`` fields. An
    *  exporter whose destinations are only knowable at runtime (mailboxes,
    *  buckets, remote queues) fills its select from
    *  ``POST /api/exporters/field-options/<name>`` rather than from a list
    *  frozen at plugin-definition time (issue #3360). */
-  readonly fieldOptions = new DynamicFieldOptions((key, values) =>
-    this.exportersApi.getFieldOptions(this.activeExporterName, key, values),
-  );
-
-  /** Exporter the in-flight option fetches belong to. Read by the fetcher
-   *  above at subscribe time, so it must be set before any refresh. */
-  private activeExporterName = '';
+  readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
+    this.exportersApi.getFieldOptions(this.formExporter?.name ?? '', key, values);
 
   /** Dataset display name for default filenames. */
   private readonly datasetName = computed(
@@ -282,24 +300,23 @@ export class ExportModalComponent implements OnInit {
     });
 
     // Re-apply the default filename when a name it is built from arrives late.
-    // `applyDefaultFilename` runs once, at exporter-select time; the detector
-    // registry and the dataset-status read can both settle after that, which
-    // used to leave the filename permanently missing the piece that wasn't
-    // loaded yet (issue #2819). Both sources are signals, so this effect
-    // re-runs when either resolves — and only rewrites the field while it
-    // still holds the value we generated, so a user edit is never clobbered.
+    // The form is seeded once, at exporter-select time; the detector registry
+    // and the dataset-status read can both settle after that, which used to
+    // leave the filename permanently missing the piece that wasn't loaded yet
+    // (issue #2819). Both sources are signals, so this effect re-runs when
+    // either resolves — and only rewrites a field while it still holds the
+    // value we generated, so a user edit is never clobbered. The same goes
+    // for any *other* field whose default is templated on the detector name
+    // (issue #3199). The form's values are read untracked: a keystroke is
+    // not a reason to re-run this.
     effect(() => {
       const detectorName = this.effectiveDetectorName();
       const datasetName = this.datasetName();
-      const exporter = this.selectedExporter ?? this.activeTabExporter;
-      if (!exporter) return;
       if (!detectorName && !datasetName) return;
-      if (this.formValues['filepath'] === this.lastAutoFilename) {
-        this.applyDefaultFilename(exporter);
-      }
-      // Same late-arrival story for any *other* field whose default is
-      // templated on the detector name (issue #3199).
-      this.reapplyTemplateDefaults(exporter);
+      untracked(() => {
+        const exporter = this.formExporter;
+        if (exporter) this.refreshAutoValues(exporter, 'if-ours');
+      });
     });
   }
 
@@ -498,10 +515,6 @@ export class ExportModalComponent implements OnInit {
   /** The disabled Export / Copy tooltip while {@link hasLabels} is false (#5533). */
   readonly noItemsReason = 'No labeled items in this category; pick another under Categories';
 
-  get hasExporterForm(): boolean {
-    return this.selectedExporter !== null;
-  }
-
   getCellValue(entry: LabeledElement, col: ColumnDef): string {
     if (col.isMetadata) {
       const meta = entry.custom_metadata;
@@ -562,55 +575,28 @@ export class ExportModalComponent implements OnInit {
   /** The exporter's plugin-defined fields, narrowed to the legacy
    *  ImporterField shape (the OpenAPI spec types it as an open dict
    *  because plugin field schemas aren't part of the generated client).
-   *
-   *  Every declared field, `hidden` ones included — this is the list the
-   *  form is *seeded* from, and a hidden field still carries its default
-   *  into the submitted values. Use `visibleExporterFieldsOf` for anything
-   *  the user sees. */
-  private exporterFieldsOf(exporter: ExporterEntry): ImporterField[] {
-    return (exporter.fields ?? []) as ImporterField[];
+   *  Every declared field, `hidden` ones included. */
+  private exporterFieldsOf(exporter: ExporterEntry): readonly ImporterField[] {
+    return (exporter.fields as ImporterField[] | undefined) ?? NO_FIELDS;
   }
 
-  /** The subset of `exporterFieldsOf` a form should render: a `hidden`
-   *  field's value is fixed by the plugin author, so there is nothing to
-   *  ask the user for, and a field whose `visible_when` fails on the current
-   *  `formValues` does not apply. An exporter whose fields are *all* hidden
-   *  therefore presents as a bare action button (issue #4078). */
-  private visibleExporterFieldsOf(exporter: ExporterEntry): ImporterField[] {
-    return visibleFields(this.exporterFieldsOf(exporter), this.formValues);
-  }
-
-  /** Initial form value for *field*: its declared default, or the first
-   *  option when a select field has no default (so the form is never sitting
-   *  on a blank pulldown that the user has to actively populate). */
-  private defaultFor(field: ImporterField): string {
-    if (field.default) {
-      // A default that uses the field's declared `template_vars` is resolved
-      // for display, so `"{detector_name}"` opens as the detector's actual
-      // name rather than the raw placeholder (issue #3199). The server
-      // substitutes again on submit - idempotently, since the placeholder is
-      // already gone - and anything this client can't resolve (no detector
-      // loaded yet) stays templated for the server to fill in, exactly as
-      // before.
-      return this.templateVars.resolveDefault(field, {
-        detectorName: this.effectiveDetectorName(),
-        detectorId: this.effectiveDetectorId(),
-      });
-    }
-    if (
-      field.field_type === 'select' &&
-      !field.dynamic_options &&
-      !field.allow_free_text &&
-      (field.options?.length ?? 0) > 0
-    ) {
-      return field.options![0];
-    }
-    return '';
+  /** *field*'s declared default as the form should open on it. A default that
+   *  uses the field's declared `template_vars` is resolved for display, so
+   *  `"{detector_name}"` opens as the detector's actual name rather than the
+   *  raw placeholder (issue #3199). The server substitutes again on submit -
+   *  idempotently, since the placeholder is already gone - and anything this
+   *  client can't resolve (no detector loaded yet) stays templated for the
+   *  server to fill in. */
+  private resolvedDefault(field: ImporterField): string {
+    return this.templateVars.resolveDefault(field, {
+      detectorName: this.effectiveDetectorName(),
+      detectorId: this.effectiveDetectorId(),
+    });
   }
 
   /** The filename this component last auto-filled into `filepath`. Compared
    *  against the live field value to tell "still ours" from "user-edited"
-   *  before the constructor effect regenerates it. */
+   *  before a late-arriving name regenerates it. */
   private lastAutoFilename = '';
 
   /** Per-field values this component last auto-filled from a templated
@@ -619,103 +605,108 @@ export class ExportModalComponent implements OnInit {
    *  never overwrite something the user typed. */
   private lastAutoValues: Record<string, string> = {};
 
-  /** Seed `formValues` from *exporter*'s field defaults, recording what was
-   *  auto-filled so a late-resolving template var can refresh it. */
-  private initFormValues(exporter: ExporterEntry): void {
-    this.formValues = {};
+  /** The values *exporter*'s form opens on in place of its declared
+   *  defaults (the shared form supplies the rest), recording what was
+   *  auto-filled so a late-resolving name can refresh it. */
+  private autoValuesFor(exporter: ExporterEntry): Record<string, string> {
+    const values: Record<string, string> = {};
     this.lastAutoValues = {};
     for (const f of this.exporterFieldsOf(exporter)) {
-      const value = this.defaultFor(f);
-      this.formValues[f.key] = value;
+      if (f.key === 'filepath' || !f.default) continue;
+      const value = this.resolvedDefault(f);
+      values[f.key] = value;
       this.lastAutoValues[f.key] = value;
     }
-    // Drop the previous exporter's lists (and invalidate anything still in
-    // flight for it) before fetching this one's.
-    this.fieldOptions.reset();
-    this.activeExporterName = exporter.name;
-    this.fieldOptions.refreshAll(this.exporterFieldsOf(exporter), this.formValues);
+    const filename = this.defaultFilenameFor(exporter);
+    if (filename !== null) {
+      values['filepath'] = filename;
+      this.lastAutoFilename = filename;
+    }
+    return values;
   }
 
-  /** Re-fetch the option lists of every field that depends on the one the
-   *  user just edited. */
-  onFieldChanged(changedKey: string): void {
-    const exporter = this.activeTabExporter ?? this.selectedExporter;
-    if (!exporter) return;
-    this.fieldOptions.refreshDependentsOf(
-      changedKey,
-      this.exporterFieldsOf(exporter),
-      this.formValues,
-    );
-  }
-
-  /** Re-resolve templated defaults once a variable they need arrives.
-   *
-   *  `detector_name` is the case that bites: the detector registry can settle
-   *  after the modal opened, which used to leave a `{detector_name}` default
-   *  showing its placeholder forever. Only fields still holding exactly what
-   *  we auto-filled are rewritten, so a user edit is never clobbered.
-   *  `filepath` is skipped — `applyDefaultFilename` owns that one and builds a
-   *  richer name (filter + detector + dataset) than the plugin's template. */
-  private reapplyTemplateDefaults(exporter: ExporterEntry): void {
+  /** Bring the auto-filled values up to date with the names and the
+   *  category they are built from. A templated field is rewritten only while
+   *  it still holds what we filled in; so is `filepath` unless *filename* is
+   *  `always` (a category change renames the file whatever it held, as it
+   *  always has). `filepath` is not run through its template — the name built
+   *  here (filter + detector + dataset) is richer than the plugin's. */
+  private refreshAutoValues(exporter: ExporterEntry, filename: 'if-ours' | 'always'): void {
+    const current = this.fieldsState().values;
+    const patch: Record<string, string> = {};
+    const name = this.defaultFilenameFor(exporter);
+    if (
+      name !== null &&
+      (filename === 'always' || current['filepath'] === this.lastAutoFilename)
+    ) {
+      this.lastAutoFilename = name;
+      if (current['filepath'] !== name) patch['filepath'] = name;
+    }
     for (const f of this.exporterFieldsOf(exporter)) {
       if (f.key === 'filepath') continue;
       if (!f.default || !f.template_vars?.length) continue;
-      if (this.formValues[f.key] !== this.lastAutoValues[f.key]) continue;
-      const value = this.defaultFor(f);
-      this.formValues[f.key] = value;
+      if (current[f.key] !== this.lastAutoValues[f.key]) continue;
+      const value = this.resolvedDefault(f);
       this.lastAutoValues[f.key] = value;
+      if (current[f.key] !== value) patch[f.key] = value;
+    }
+    if (Object.keys(patch).length === 0) return;
+    // A form that has yet to seed for these fields (it renders on the next
+    // pass) starts from the new values; one already showing them takes the
+    // patch and reports it back through `onFieldsState`.
+    this.activeInitialValues.update((v) => ({ ...v, ...patch }));
+    const form = this.liveForm();
+    if (form && form.fields() === this.activeFields()) {
+      form.patchValues(patch);
+    } else {
+      this.fieldsState.set(
+        seededFieldsState(this.activeFields(), this.activeInitialValues()),
+      );
     }
   }
 
-  /** Apply the dynamic default filename to the filepath form field if present. */
-  private applyDefaultFilename(exporter: ExporterEntry): void {
+  /** The generated default for *exporter*'s `filepath` field, or `null`
+   *  when it has none. */
+  private defaultFilenameFor(exporter: ExporterEntry): string | null {
     const filepathField = this.exporterFieldsOf(exporter).find(
       (f) => f.key === 'filepath',
     );
-    if (filepathField) {
-      const staticDefault = filepathField.default || '';
-      // Derive extension from the static default (e.g. ".json", ".csv") or fall back
-      const extMatch = staticDefault.match(/\.(\w+)$/);
-      const ext = extMatch ? extMatch[1] : 'json';
-      const filename = `data/${this.buildDefaultFilename(ext)}`;
-      this.formValues['filepath'] = filename;
-      this.lastAutoFilename = filename;
-    }
+    if (!filepathField) return null;
+    const staticDefault = filepathField.default || '';
+    // Derive extension from the static default (e.g. ".json", ".csv") or fall back
+    const extMatch = staticDefault.match(/\.(\w+)$/);
+    const ext = extMatch ? extMatch[1] : 'json';
+    return `data/${this.buildDefaultFilename(ext)}`;
   }
 
-  /** Start exporter flow: if there is nothing to ask the user, export
-   *  immediately. Hidden fields still need seeding first — their defaults
-   *  are what the export runs on — so the values go through
-   *  `initFormValues` rather than being skipped as `{}`, and seeding comes
-   *  before the check because a `visible_when` field is judged on them. */
-  startExporter(exporter: ExporterEntry): void {
-    this.initFormValues(exporter);
-    this.applyDefaultFilename(exporter);
-    if (this.visibleExporterFieldsOf(exporter).length === 0) {
-      this.exportLabelsWith(exporter, { ...this.formValues });
-      return;
-    }
-    this.selectedExporter = exporter;
-    this.actionError.set('');
-    this.status.set('');
-  }
-
-  /** Select an exporter tab and initialise its form values. */
+  /** Select an exporter tab and seed its form. Clicking the tab already
+   *  open keeps what the user has typed. */
   selectExporterTab(exporter: ExporterEntry): void {
+    const alreadyOpen =
+      this.activeTab === exporter.name && this.formExporter === exporter;
     this.activeTab = exporter.name;
-    this.selectedExporter = exporter;
-    this.initFormValues(exporter);
-    this.applyDefaultFilename(exporter);
     this.actionError.set('');
     this.status.set('');
+    if (alreadyOpen) return;
+    const fields = this.exporterFieldsOf(exporter);
+    const initial = this.autoValuesFor(exporter);
+    this.formExporter = exporter;
+    this.activeInitialValues.set(initial);
+    this.activeFields.set(fields);
+    this.fieldsState.set(seededFieldsState(fields, initial));
+  }
+
+  /** The form's report, unless it describes an exporter the tab has since
+   *  left (its re-seed for the new one follows). */
+  onFieldsState(state: PluginFieldsState, formFields: readonly ImporterField[]): void {
+    if (formFields !== this.activeFields()) return;
+    this.fieldsState.set(state);
   }
 
   /** Re-generate the default filename when the label filter changes. */
   onLabelFilterChange(): void {
-    const exp = this.activeTabExporter;
-    if (exp) {
-      this.applyDefaultFilename(exp);
-    }
+    if (this.activeTab === 'clipboard' || !this.formExporter) return;
+    this.refreshAutoValues(this.formExporter, 'always');
   }
 
   /** The exporter object for the currently active tab (null if clipboard). */
@@ -724,12 +715,11 @@ export class ExportModalComponent implements OnInit {
     return this.exporters().find((e) => e.name === this.activeTab) || null;
   }
 
-  /** Typed view of the active tab's plugin fields for the template (the
-   *  generated ExporterEntry types `fields` as an open dict because plugin
-   *  field schemas aren't part of the OpenAPI client). */
-  get activeTabExporterFields(): ImporterField[] {
-    const exp = this.activeTabExporter;
-    return exp ? this.visibleExporterFieldsOf(exp) : [];
+  /** Why the active exporter tab's action cannot run yet — nothing in the
+   *  chosen category, or a required field left blank (#5533) — or `''`. */
+  get exporterTabBlocker(): string {
+    if (!this.hasLabels) return this.noItemsReason;
+    return this.fieldsState().blocker;
   }
 
   /** Label for the action button on the active exporter tab. */
@@ -752,20 +742,10 @@ export class ExportModalComponent implements OnInit {
 
   /** Submit the currently active exporter tab. */
   submitExporterTab(): void {
-    const exp = this.activeTabExporter;
-    if (!exp) return;
-    this.exportLabelsWith(exp, { ...this.formValues });
-  }
-
-  cancelExporterForm(): void {
-    this.selectedExporter = null;
-    this.actionError.set('');
-    this.status.set('');
-  }
-
-  submitForm(): void {
-    if (!this.selectedExporter) return;
-    this.exportLabelsWith(this.selectedExporter, { ...this.formValues });
+    const exp = this.formExporter;
+    if (this.activeTab === 'clipboard' || !exp) return;
+    if (this.submitting() || this.exporterTabBlocker) return;
+    this.exportLabelsWith(exp, { ...this.fieldsState().values });
   }
 
   exportLabelsWith(
@@ -810,7 +790,6 @@ export class ExportModalComponent implements OnInit {
             this.scope() === 'detector' ? 'Labels exported.' : 'Results exported.',
           );
           this.submitting.set(false);
-          this.selectedExporter = null;
           // An exporter can hand back a URL for the browser to open instead of
           // (or as well as) delivering the labelset somewhere — that's how a
           // third-party site with no ingest API gets the selection (#2855).

@@ -29,100 +29,17 @@
     <div class="exporter-form">
       <button class="btn btn--secondary btn--sm back-btn" (click)="back()" title="Return to exporter list">&larr; Back</button>
 
-      @if (selectedExporterFields.length > 0) {
-        @for (field of selectedExporterFields; track field.key) {
-          <div class="form-group">
-            <label class="form-label" [for]="'sef-' + field.key"
-              [title]="field.description || field.label || field.key">
-              @if (field.field_type === 'checkbox') {
-                <vt-plugin-checkbox
-                  [inputId]="'sef-' + field.key"
-                  [value]="formValues[field.key]"
-                  (valueChange)="formValues[field.key] = $event"
-                  [title]="field.description || field.label || field.key"
-                ></vt-plugin-checkbox>
-              }
-              {{ field.label || field.key }}{{ field.field_type === 'checkbox' ? '' : ':' }}
-              @if (field.required) {
-                <span class="required">*</span>
-              }
-              @if (field.hint) {
-                <vt-field-hint-icon [hint]="field.hint"></vt-field-hint-icon>
-              }
-            </label>
-
-            @if (field.field_type === 'server_path') {
-              <input
-                [id]="'sef-' + field.key"
-                type="text"
-                class="form-input"
-                [required]="!!field.required"
-                [(ngModel)]="formValues[field.key]"
-                [placeholder]="field.placeholder || field.description || field.label || field.key"
-              />
-            } @else if (field.field_type === 'select' && field.allow_free_text) {
-              <vt-plugin-combobox
-                [inputId]="'sef-' + field.key"
-                [options]="fieldOptions.optionsFor(field)"
-                [value]="formValues[field.key]"
-                (valueChange)="formValues[field.key] = $event; onFormFieldChanged(field.key)"
-                [required]="!!field.required"
-                [disabled]="!!fieldOptions.loading()[field.key]"
-                [placeholder]="fieldOptions.loading()[field.key] ? 'Loading…' : (field.placeholder || field.description || field.label || field.key)"
-              ></vt-plugin-combobox>
-              @if (field.dynamic_options && fieldOptions.error()[field.key]) {
-                <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
-              }
-            } @else if (field.field_type === 'select') {
-              <select
-                [id]="'sef-' + field.key"
-                class="form-select"
-                [required]="!!field.required"
-                [(ngModel)]="formValues[field.key]"
-                (ngModelChange)="onFormFieldChanged(field.key)"
-                [disabled]="!!fieldOptions.loading()[field.key] || (!!field.dynamic_options && fieldOptions.optionsFor(field).length === 0)"
-              >
-                @if (field.dynamic_options && fieldOptions.loading()[field.key]) {
-                  <option value="">Loading…</option>
-                } @else if (field.dynamic_options && fieldOptions.optionsFor(field).length === 0 && !fieldOptions.error()[field.key]) {
-                  <option value="">No options available</option>
-                }
-                @for (opt of fieldOptions.optionsFor(field); track opt.value) {
-                  <option [value]="opt.value">{{ opt.label }}</option>
-                }
-              </select>
-              @if (field.dynamic_options && fieldOptions.error()[field.key]) {
-                <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
-              }
-            } @else if (field.field_type === 'number') {
-              <input
-                [id]="'sef-' + field.key"
-                type="number"
-                class="form-input"
-                [required]="!!field.required"
-                [(ngModel)]="formValues[field.key]"
-                [placeholder]="field.placeholder || field.description || field.label || field.key"
-                [attr.min]="field.min || null"
-                [attr.max]="field.max || null"
-                [attr.step]="field.step || null"
-              />
-            } @else if (field.field_type !== 'checkbox') {
-              <input
-                [id]="'sef-' + field.key"
-                [type]="field.field_type === 'password' ? 'password' : field.field_type === 'email' ? 'email' : field.field_type === 'url' ? 'url' : 'text'"
-                class="form-input"
-                [required]="!!field.required"
-                [(ngModel)]="formValues[field.key]"
-                [placeholder]="field.placeholder || field.description || field.label || field.key"
-              />
-            }
-          </div>
-        }
-      } @else {
-        @if (!submitting() && !successMessage()) {
-          <p class="info-text">This exporter requires no additional configuration.</p>
-        }
-      }
+      <!-- An exporter's server path names a file to write, which need not
+           exist yet, so it gets a plain path box rather than Browse. -->
+      <vt-plugin-fields-form
+        [fields]="selectedExporterFields"
+        [fetchOptions]="fetchFieldOptions"
+        idPrefix="sef-"
+        serverPathMode="save"
+        [emptyText]="submitting() || successMessage() ? '' : 'This exporter requires no additional configuration.'"
+        (stateChange)="fieldsState.set($event)"
+        (submitRequested)="submit()"
+      ></vt-plugin-fields-form>
 
       @if (error()) {
         <p class="error-text">{{ error() }}</p>
@@ -136,7 +53,8 @@
   @if (view === 'form' && selectedExporter) {
     <div class="form-actions" modal-footer>
       <button class="btn btn--secondary" (click)="close()">Cancel</button>
-      <button class="btn btn--primary" (click)="submit()" [disabled]="submitting()">
+      <button class="btn btn--primary" (click)="submit()" [disabled]="!canSubmit"
+        [title]="submitBlocker || 'Export settings to ' + (selectedExporter.display_name || selectedExporter.name)">
         <vt-icon type="export" [size]="16" [class.icon-waggle]="submitting()"></vt-icon>
         @if (submitting()) {
           Exporting…

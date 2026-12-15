@@ -189,14 +189,6 @@
   gap: var(--space-lg);
 }
 
-.tab-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
 // --- Form elements ---
 //
 // `.form-group`, `.info-text`, `.error-text`, `.status-text` come from

@@ -4,3 +4,10 @@
 :host {
   display: contents;
 }
+
+// `layout="row"`: the fields are items of the host's wrapping flex row, each
+// taking an even share of its width rather than shrinking to its label.
+:host(.row-layout) .form-group {
+  flex: 1 1 200px;
+  min-width: 0;
+}
