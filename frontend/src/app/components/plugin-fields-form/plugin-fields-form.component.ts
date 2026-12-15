@@ -58,6 +58,9 @@ const TEXT_INPUT_TYPES: ReadonlySet<string> = new Set(['password', 'email', 'url
  *  sets it. */
 export type ServerPathMode = 'open' | 'save';
 
+/** See {@link PluginFieldsFormComponent.layout}. */
+export type PluginFieldsLayout = 'stack' | 'row';
+
 /** The state of a form with nothing in it: what a host holds before the form
  *  first reports. */
 export const EMPTY_PLUGIN_FIELDS_STATE: PluginFieldsState = Object.freeze({
@@ -160,6 +163,7 @@ export function seededFieldsState(
   imports: [FormsModule, FieldHintIconComponent, FileBrowserComponent, PluginCheckboxComponent, PluginComboboxComponent],
   templateUrl: './plugin-fields-form.component.html',
   styleUrl: './plugin-fields-form.component.scss',
+  host: { '[class.row-layout]': "layout() === 'row'" },
 })
 export class PluginFieldsFormComponent {
   /** Every field the plugin declares, the ones the form does not render
@@ -189,6 +193,13 @@ export class PluginFieldsFormComponent {
 
   /** Shown in place of the fields when none renders; nothing when blank. */
   readonly emptyText = input('');
+
+  /** How the fields sit in the host's container. ``stack`` (the default)
+   *  leaves each field's ``.form-group`` to a column container; ``row`` makes
+   *  them items of a wrapping flex row that share its width, as a tabbed
+   *  exporter pane lays its fields out beside the action button. The rule
+   *  lives here because a host's own styles cannot reach this template. */
+  readonly layout = input<PluginFieldsLayout>('stack');
 
   /** The form's state, once on seeding and after every change. */
   readonly stateChange = output<PluginFieldsState>();

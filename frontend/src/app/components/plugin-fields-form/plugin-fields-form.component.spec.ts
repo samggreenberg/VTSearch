@@ -416,6 +416,19 @@ describe('PluginFieldsFormComponent', () => {
     expect(lastState().values['filepath']).toBe('data/new.csv');
   });
 
+  // A host's own styles cannot reach this template, so the row layout a
+  // tabbed exporter pane needs is a flag on the form, off unless asked for.
+  it('marks itself for a row layout only when asked', async () => {
+    setFields([{ key: 'a', field_type: 'text' }]);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.classList.contains('row-layout')).toBe(false);
+
+    fixture.componentRef.setInput('layout', 'row');
+    await settleZoneless(fixture);
+    expect(el.classList.contains('row-layout')).toBe(true);
+  });
+
   it('keeps a number field\'s value a number', async () => {
     setFields([{ key: 'n', field_type: 'number' }]);
     await settleZoneless(fixture);

@@ -371,6 +371,7 @@
         [initialValues]="exporterInitialValues"
         idPrefix="adr-"
         serverPathMode="save"
+        layout="row"
         [emptyText]="'Nothing to fill in: Export sends the listed rows straight to ' + (activeExporter.display_name || activeExporter.name) + '.'"
         (stateChange)="exportFieldsState.set($event)"
       ></vt-plugin-fields-form>
