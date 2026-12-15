@@ -3,9 +3,10 @@ import { forkJoin } from 'rxjs';
 
 import { ModalComponent } from '../../modal/modal.component';
 import {
-  fieldsComplete,
-  LabelsetSourceFieldsComponent,
-} from '../../labelset-source-fields/labelset-source-fields.component';
+  PluginFieldsFormComponent,
+  PluginFieldsState,
+  seededFieldsState,
+} from '../../plugin-fields-form/plugin-fields-form.component';
 import { LabelsetSourcesApiService } from '../../../services/labelset-sources-api.service';
 import { ToastService } from '../../../services/toast.service';
 import { ImporterField } from '../../../models/api.models';
@@ -28,7 +29,7 @@ import type { DetectorLabelsetSource } from '../../../generated/api-client/model
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-auto-export-modal',
   standalone: true,
-  imports: [ModalComponent, LabelsetSourceFieldsComponent],
+  imports: [ModalComponent, PluginFieldsFormComponent],
   templateUrl: './auto-export-modal.component.html',
   // The same stacked spacing as the other plugin-field forms.
   styles: ['.auto-export-body { display: flex; flex-direction: column; gap: var(--space-lg); }'],
@@ -49,8 +50,13 @@ export class AutoExportModalComponent implements OnInit {
   readonly binding = signal<DetectorLabelsetSource | null>(null);
   /** The fields the user fills in: the source's, minus the admin-fixed ones. */
   readonly fields = signal<ImporterField[]>([]);
-  readonly values = signal<Record<string, string>>({});
-  readonly ready = computed(() => fieldsComplete(this.fields(), this.values()));
+  /** The detector's own saved values, which the form starts from. */
+  readonly savedValues = signal<Record<string, unknown>>({});
+  /** What the fields hold, as the form last reported it. */
+  readonly fieldsState = signal<PluginFieldsState>(seededFieldsState([]));
+  /** The first field still owed a value, or ``''`` once Save can run. */
+  readonly blocker = computed(() => this.fieldsState().blocker);
+  readonly ready = computed(() => !this.blocker());
 
   ngOnInit(): void {
     forkJoin({
@@ -63,14 +69,12 @@ export class AutoExportModalComponent implements OnInit {
           const source = sources.find((s) => s.name === binding.source_name);
           const fixed = new Set(binding.fixed_keys ?? []);
           const fields = visibleFields((source?.fields ?? []) as ImporterField[]).filter((f) => !fixed.has(f.key));
-          this.fields.set(fields);
           const own = (binding.field_values ?? {}) as Record<string, unknown>;
-          const values: Record<string, string> = {};
-          for (const f of fields) {
-            const v = own[f.key];
-            values[f.key] = v === undefined || v === null ? f.default ?? '' : String(v);
-          }
-          this.values.set(values);
+          this.savedValues.set(own);
+          // What the form will report once it renders, so Save is never live
+          // for an instant with a field it needs empty.
+          this.fieldsState.set(seededFieldsState(fields, own));
+          this.fields.set(fields);
         }
         this.loading.set(false);
       },
@@ -86,7 +90,7 @@ export class AutoExportModalComponent implements OnInit {
     if (!binding || !this.ready() || this.saving()) return;
     this.saving.set(true);
     this.error.set('');
-    this.labelsetSourcesApi.setDetectorSource(this.detectorId(), binding.source_name, this.values()).subscribe({
+    this.labelsetSourcesApi.setDetectorSource(this.detectorId(), binding.source_name, this.fieldsState().values).subscribe({
       next: (res) => {
         this.saving.set(false);
         this.toast.success({ message: res.message || 'Auto-export saved' });
