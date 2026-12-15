@@ -25,6 +25,14 @@ GET  /api/detectors/<name>/labels/<element_id>/thumbnail
 POST /api/detectors/<name>/labels/<element_id>/vote
     Set a saved labelset element's label to an absolute target.
 
+Every route takes the registry's access rule (#5820): the name must be a
+registry entry's (a labelset file no entry names is a 404), and the caller must
+be its creator or one of its readers (else 403), the rule
+``/api/detectors/registry/<id>`` applies.  Training takes access, not
+ownership, so a reader may save, import and vote here as on
+``PUT /api/detectors/registry/<id>/examples``.  A received detector's 409
+``detector_read_only`` (:func:`refuse_linked`) still answers first.
+
 The JSON-shaped routes (save, labels-detail, vote) carry ``flask_smorest``
 schemas. ``import-labels`` is on the same smorest blueprint, so it is in the
 OpenAPI spec, but its body shape depends on the importer plugin and is not
@@ -44,6 +52,7 @@ import io
 import logging
 import time
 from pathlib import Path
+from typing import Any
 
 from flask import jsonify, send_file
 from flask_smorest import Blueprint, abort
@@ -55,9 +64,9 @@ from vtscore.detectors.store import (
     _write_detector,
 )
 from vtscore.detectors.workflow import apply_and_retrain as _apply_and_retrain
-from vtsearch.errors import error_response
 from vtsearch.routes._context import require_dataset_header, require_detector_header
 from vtsearch.routes._media_response import image_thumbnail_response
+from vtsearch.routes.detectors.registry._common import _require_access
 from vtsearch.schemas.detectors import (
     DetectorLabelsDetailResponseSchema,
     DetectorLabelVoteRequestSchema,
@@ -105,6 +114,24 @@ _DEFAULT_MIMETYPE_BY_TYPE = {
 }
 
 
+def _accessible_detector(name: str) -> tuple[dict[str, Any], Path]:
+    """The registry entry *name* names and its labelset path, when the caller may read and train it.
+
+    404 when no registry entry has that name: the registry owns every
+    detector (#5791), so a labelset file no entry names is not one.  403
+    unless the calling user is the detector's creator or one of its readers
+    (:func:`~vtsearch.routes.detectors.registry._common._require_access`),
+    the rule every id-keyed registry route applies (#5820).
+    """
+    from vtscore.detectors.registry import find_by_name  # noqa: PLC0415
+
+    entry = find_by_name(name)
+    if entry is None:
+        abort(404, message=f"Detector '{name}' not found")
+    _require_access(entry)
+    return entry, _detector_path(entry["name"])
+
+
 # ---------------------------------------------------------------------------
 # POST /api/detectors/<name>/labels
 # ---------------------------------------------------------------------------
@@ -113,6 +140,7 @@ _DEFAULT_MIMETYPE_BY_TYPE = {
 @detectors_labels_bp.route("/api/detectors/<name>/labels", methods=["POST"])
 @detectors_labels_bp.response(200, DetectorSaveLabelsResponseSchema)
 @detectors_labels_bp.alt_response(400, description="X-Dataset-Id / X-Detector-Id header missing.")
+@detectors_labels_bp.alt_response(403, description="Access denied for the current user.")
 @detectors_labels_bp.alt_response(404, description="Detector not found.")
 @detectors_labels_bp.alt_response(
     409,
@@ -143,16 +171,20 @@ def save_detector_labels(name: str):
     header-less request that slips past the 409 guard would reconcile *no*
     active-dataset keys and thus leave the persisted labelset untouched, but
     the ``@require_*_header`` decorators reject it up front regardless.
+
+    Training takes access, not ownership, so a reader may save.
     """
     from vtscore.datasets.labelset import LabelSet
     from vtscore.detectors.dataset_sync import validated_vote_snapshot
     from vtscore.detectors.input_spec import extract_input_spec_from_medias
     from vtscore.detectors.labelset_ops import label_sync_write_lock, merge_labelsets_across_datasets
+    from vtscore.detectors.registry import record_detector_training
+
+    entry, path = _accessible_detector(name)
 
     # The read→compose→write below races the loaded-detector label sync (and
     # the other detector-JSON writers), so it runs under the same lock.
     with label_sync_write_lock:
-        path = _detector_path(name)
         data = _read_detector(path)
         if data is None:
             abort(404, message=f"Detector '{name}' not found")
@@ -194,14 +226,9 @@ def save_detector_labels(name: str):
             data.pop("input_spec", None)
         _write_detector(path, data)
 
-    # Also update the detector registry entry if one exists
-    from vtscore.detectors.registry import find_by_name, record_detector_training
-
-    reg_entry = find_by_name(name)
-    if reg_entry:
-        record_detector_training(
-            reg_entry["id"], len(labelset), dataset_id=snap.dataset_id, labeled_in_dataset=len(current_ls) > 0
-        )
+    record_detector_training(
+        entry["id"], len(labelset), dataset_id=snap.dataset_id, labeled_in_dataset=len(current_ls) > 0
+    )
 
     return {
         "success": True,
@@ -280,7 +307,7 @@ def _apply_new_entries_if_loaded(reg_entry, applied: int, new_entries: list[dict
     Returns ``(resolved, trained)``; ``(0, False)`` when nothing was applied
     or the detector has no loaded context.
     """
-    if applied <= 0 or not reg_entry:
+    if applied <= 0:
         return 0, False
     from vtscore.state.core import get_detector_context
 
@@ -326,6 +353,7 @@ def _merge_labels_into_detector_file(path: Path, label_entries: list[dict], dete
 @detectors_labels_bp.alt_response(
     400, description="Invalid request body or field value, or the importer rejected the run."
 )
+@detectors_labels_bp.alt_response(403, description="Access denied for the current user.")
 @detectors_labels_bp.alt_response(404, description="Detector not found, or unknown label importer name.")
 @detectors_labels_bp.alt_response(422, description="A required field is missing, or a field value is invalid.")
 @detectors_labels_bp.alt_response(500, description="The importer failed, or did not return a list of label dicts.")
@@ -350,11 +378,15 @@ def import_labels_into_detector(name: str, importer_name: str):
     static OpenAPI schema.  Fetch them at runtime from
     ``GET /api/label-importers``, whose ``fields`` array carries each key's
     ``field_type``, ``required`` flag, and any ``options`` / bounds.
+
+    Training takes access, not ownership, so a reader may import.  Access is
+    checked before the importer runs, so a refused caller runs no plugin.
     """
-    path = _detector_path(name)
-    data = _read_detector(path)
-    if data is None:
-        return error_response(f"Detector '{name}' not found", 404)
+    from vtscore.detectors.registry import update_detector
+
+    entry, path = _accessible_detector(name)
+    if _read_detector(path) is None:
+        abort(404, message=f"Detector '{name}' not found")
 
     from vtscore.labels.importers import get_label_importer, list_label_importers
     from vtsearch.routes._plugins import get_plugin_or_404, run_label_importer_or_error, validate_plugin_args
@@ -376,20 +408,15 @@ def import_labels_into_detector(name: str, importer_name: str):
     # ------------------------------------------------------------------
     merged = _merge_labels_into_detector_file(path, label_entries, detector_meta)
     if merged is None:
-        return error_response(f"Detector '{name}' not found", 404)
+        abort(404, message=f"Detector '{name}' not found")
     existing_ls, applied, skipped, new_entries = merged
 
-    # Update the detector registry entry
-    from vtscore.detectors.registry import find_by_name, update_detector
-
-    reg_entry = find_by_name(name)
-    if reg_entry:
-        update_detector(reg_entry["id"], num_training=len(existing_ls), last_trained_at=time.time())
+    update_detector(entry["id"], num_training=len(existing_ls), last_trained_at=time.time())
 
     # ------------------------------------------------------------------
     # 2) If the detector is loaded, resolve + apply + retrain in context
     # ------------------------------------------------------------------
-    resolved, trained = _apply_new_entries_if_loaded(reg_entry, applied, new_entries, name)
+    resolved, trained = _apply_new_entries_if_loaded(entry, applied, new_entries, name)
 
     msg = f"Added {applied} label(s) to detector '{name}', skipped {skipped}."
     if resolved > 0:
@@ -415,6 +442,7 @@ def import_labels_into_detector(name: str, importer_name: str):
 
 @detectors_labels_bp.route("/api/detectors/<name>/labels-detail", methods=["GET"])
 @detectors_labels_bp.response(200, DetectorLabelsDetailResponseSchema)
+@detectors_labels_bp.alt_response(403, description="Access denied for the current user.")
 @detectors_labels_bp.alt_response(404, description="Detector not found.")
 def get_detector_labels_detail(name: str):
     """Return the detector's saved labelset elements with right-pane render data.
@@ -433,7 +461,7 @@ def get_detector_labels_detail(name: str):
     from vtscore.detectors.labelset_elements import build_labels_detail
     from vtsearch import settings  # noqa: PLC0415
 
-    path = _detector_path(name)
+    _entry, path = _accessible_detector(name)
     data = _read_detector(path)
     if data is None:
         abort(404, message=f"Detector '{name}' not found")
@@ -452,6 +480,7 @@ def get_detector_labels_detail(name: str):
     "/api/detectors/<name>/labels/<element_id>/preview",
     methods=["GET"],
 )
+@detectors_labels_bp.alt_response(403, description="Access denied for the current user.")
 @detectors_labels_bp.alt_response(404, description="Detector, element, or media file not found.")
 def preview_detector_label(name: str, element_id: str):
     """Stream the underlying media file for a saved labelset element.
@@ -464,7 +493,7 @@ def preview_detector_label(name: str, element_id: str):
     from vtscore.datasets.labelset import LabelSet
     from vtscore.detectors.labelset_elements import find_element_by_id, resolve_element_to_path
 
-    path = _detector_path(name)
+    _entry, path = _accessible_detector(name)
     data = _read_detector(path)
     if data is None:
         abort(404, message=f"Detector '{name}' not found")
@@ -605,6 +634,7 @@ def _origin_thumbnail_response(file_path: Path, media_type: str, elem, crop=None
     "/api/detectors/<name>/labels/<element_id>/thumbnail",
     methods=["GET"],
 )
+@detectors_labels_bp.alt_response(403, description="Access denied for the current user.")
 @detectors_labels_bp.alt_response(404, description="Detector, element, or media file not found.")
 @detectors_labels_bp.alt_response(500, description="Thumbnail could not be generated.")
 def thumbnail_detector_label(name: str, element_id: str):
@@ -625,7 +655,7 @@ def thumbnail_detector_label(name: str, element_id: str):
     )
     from vtsearch.state import get_media
 
-    path = _detector_path(name)
+    _entry, path = _accessible_detector(name)
     data = _read_detector(path)
     if data is None:
         abort(404, message=f"Detector '{name}' not found")
@@ -670,6 +700,7 @@ def thumbnail_detector_label(name: str, element_id: str):
 @detectors_labels_bp.arguments(DetectorLabelVoteRequestSchema)
 @detectors_labels_bp.response(200, DetectorLabelVoteResponseSchema)
 @detectors_labels_bp.alt_response(400, description="provenance is malformed.")
+@detectors_labels_bp.alt_response(403, description="Access denied for the current user.")
 @detectors_labels_bp.alt_response(404, description="Detector or label element not found.")
 @detectors_labels_bp.alt_response(409, description=READ_ONLY_DESCRIPTION)
 @refuse_linked("name")
@@ -690,12 +721,16 @@ def vote_detector_label(body: dict, name: str, element_id: str):
     defaulting to ``{"flow": "labelset_review"}`` - this route is the
     dashboard's review of already-saved labels, not a draw off any ranking.
     It is written only when the label actually flips.
+
+    Training takes access, not ownership, so a reader may vote.
     """
     from vtscore.detectors.labelset_elements import (
         apply_element_vote_in_data,
         resolve_current_dataset_cid,
     )
+    from vtscore.detectors.registry import update_detector
 
+    entry, path = _accessible_detector(name)
     target = body["target"]
 
     try:
@@ -710,7 +745,6 @@ def vote_detector_label(body: dict, name: str, element_id: str):
     # read→apply→write races the loaded-detector label sync (and the other
     # detector-JSON writers), so it runs under the same lock.
     with label_sync_write_lock:
-        path = _detector_path(name)
         data = _read_detector(path)
         if data is None:
             abort(404, message=f"Detector '{name}' not found")
@@ -738,11 +772,7 @@ def vote_detector_label(body: dict, name: str, element_id: str):
 
         set_vote(cid_before, "none" if target == "remove" else target, provenance=provenance)
 
-    from vtscore.detectors.registry import find_by_name, update_detector
-
-    reg_entry = find_by_name(name)
-    if reg_entry:
-        new_count = len(LabelSet.from_dict(data.get("labelset") or {}))
-        update_detector(reg_entry["id"], num_training=new_count, last_trained_at=time.time())
+    new_count = len(LabelSet.from_dict(data.get("labelset") or {}))
+    update_detector(entry["id"], num_training=new_count, last_trained_at=time.time())
 
     return {"ok": True, "action": action}
