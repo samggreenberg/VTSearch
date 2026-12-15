@@ -58,9 +58,10 @@ describe('AutoExportModalComponent', () => {
       fixed_keys: ['filepath'],
       missing_fields: [],
     });
-    const inputs = fixture.nativeElement.querySelectorAll('vt-labelset-source-fields input');
+    const inputs = fixture.nativeElement.querySelectorAll('vt-plugin-fields-form input');
     expect(inputs.length).toBe(1);
-    expect(component.values()).toEqual({ note: 'mine' });
+    expect((fixture.nativeElement.querySelector('#ae-note') as HTMLInputElement).value).toBe('mine');
+    expect(component.fieldsState().values).toEqual({ note: 'mine' });
     expect(fixture.nativeElement.textContent).toContain('Server JSON File');
   });
 
@@ -75,8 +76,13 @@ describe('AutoExportModalComponent', () => {
     });
     const save = (): HTMLButtonElement => fixture.nativeElement.querySelector('.btn--primary');
     expect(save().disabled).toBe(true);
+    expect(save().title).toBe('Save to (server path) is required');
+    // A sync target's path names somewhere to write: a plain box, not Browse.
+    const path = fixture.nativeElement.querySelector('#ae-filepath') as HTMLInputElement;
+    expect(path.closest('vt-file-browser')).toBeNull();
 
-    component.values.set({ filepath: '/backups/barks.json', note: '' });
+    path.value = '/backups/barks.json';
+    path.dispatchEvent(new Event('input'));
     await settleZoneless(fixture);
     expect(save().disabled).toBe(false);
 
@@ -87,7 +93,7 @@ describe('AutoExportModalComponent', () => {
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({
       source_name: 'server_json_file',
-      field_values: { filepath: '/backups/barks.json', note: '' },
+      field_values: { filepath: '/backups/barks.json' },
     });
     req.flush({ ok: true, message: 'Labels will be auto-exported to Server JSON File.' });
     await settleZoneless(fixture);

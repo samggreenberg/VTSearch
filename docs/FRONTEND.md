@@ -1544,9 +1544,21 @@ and a `fetchListing` function for its plugin family. It keeps what
 which its submit button reads for both `[disabled]` and its tooltip (#5533).
 It also decides what Enter in a field (`submitRequested`) does. A new `fields`
 array re-seeds the form, so bind one whose identity changes only with the
-plugin. The Import Labels modal, the New Detector modal's Trained tab and
-`plugin-import-form/` use it, so a new field type lands once. The forms that
-still render their own are listed in `utils/plugin-fields.ts` (#5816).
+plugin. Four inputs cover what differs between hosts (#5816):
+`initialValues` (saved settings being edited, or a default the host resolved,
+such as a `{detector_name}` template or a generated filename; read only when
+the form seeds), `serverPathMode` (`save` gives a path to *write* a plain box
+in place of the Browse picker, which offers only files that exist), a `null`
+`fetchOptions` for a family with no option endpoint (a `dynamic_options`
+field then offers its declared options; a `null` `fetchListing` likewise
+leaves a `plugin_path` field a plain path box), and `layout` (`row` for a tabbed
+exporter pane, whose fields sit in a wrapping row beside the action button).
+A value that arrives after seeding goes in through `patchValues`. Every
+plugin-field form uses it — import and export of labels, settings import and
+export, the AutoFind results dialog and Settings tab, auto-export, the New
+Detector modal, `plugin-import-form/` — so a new field type lands once. The
+two forms that still render their own, and why, are listed in
+`utils/plugin-fields.ts`.
 
 Services are root-provided by default; provide one on a component only when
 per-instance state or a component-bound lifetime is the point.  The complete

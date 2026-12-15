@@ -8,6 +8,7 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   OnInit,
   output,
   signal,
@@ -82,10 +83,6 @@ import {
   PluginFieldsState,
   seededFieldsState,
 } from '../../plugin-fields-form/plugin-fields-form.component';
-import {
-  fieldsComplete,
-  LabelsetSourceFieldsComponent,
-} from '../../labelset-source-fields/labelset-source-fields.component';
 import { LabelsetSourcesApiService } from '../../../services/labelset-sources-api.service';
 import { ToastService } from '../../../services/toast.service';
 import type { DefaultLabelsetSource } from '../../../generated/api-client/models/default-labelset-source';
@@ -140,7 +137,7 @@ interface MediaExampleItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-new-detector-modal',
   standalone: true,
-  imports: [NgTemplateOutlet, FormsModule, ModalComponent, ToastyHintComponent, IconComponent, MediaCropModalComponent, DropZoneComponent, SourcePickerComponent, PluginImportFormComponent, PluginFieldsFormComponent, ProgressBarComponent, BalanceComponent, LabelsetSourceFieldsComponent, DatasetExamplePickerComponent],
+  imports: [NgTemplateOutlet, FormsModule, ModalComponent, ToastyHintComponent, IconComponent, MediaCropModalComponent, DropZoneComponent, SourcePickerComponent, PluginImportFormComponent, PluginFieldsFormComponent, ProgressBarComponent, BalanceComponent, DatasetExamplePickerComponent],
   templateUrl: './new-detector-modal.component.html',
   styleUrl: './new-detector-modal.component.scss',
 })
@@ -219,13 +216,16 @@ export class NewDetectorModalComponent implements OnInit {
    *  null when it has no such target. Its ``fields`` are only the ones the
    *  admin left for the user, which this form asks for. */
   readonly autoExportSource = signal<DefaultLabelsetSource | null>(null);
-  /** The user's values for {@link autoExportSource}'s open fields. */
-  readonly autoExportValues = signal<Record<string, string>>({});
   readonly autoExportFields = computed(() =>
     visibleFields((this.autoExportSource()?.fields ?? []) as ImporterField[]),
   );
+  /** What {@link autoExportSource}'s open fields hold, as their form last
+   *  reported it. Starts from the state the form will seed, re-derived when
+   *  the source changes, so Create is never live for an instant with one of
+   *  them empty. */
+  readonly autoExportState = linkedSignal<PluginFieldsState>(() => seededFieldsState(this.autoExportFields()));
   /** Whether every auto-export field that must be filled in is. */
-  readonly autoExportReady = computed(() => fieldsComplete(this.autoExportFields(), this.autoExportValues()));
+  readonly autoExportReady = computed(() => !this.autoExportState().blocker);
 
   /** The balance the user picked in this form; null until they pick one. */
   private readonly pickedBeta = signal<number | null>(null);
@@ -466,11 +466,6 @@ export class NewDetectorModalComponent implements OnInit {
     this.labelsetSourcesApi.getDefault().subscribe({
       next: (source) => {
         this.autoExportSource.set(source);
-        const seeded: Record<string, string> = {};
-        for (const f of (source?.fields ?? []) as ImporterField[]) {
-          if (f.default) seeded[f.key] = f.default;
-        }
-        this.autoExportValues.set(seeded);
       },
     });
     this.datasetsListingsApi.getMediaTypes().subscribe({
@@ -1565,7 +1560,7 @@ export class NewDetectorModalComponent implements OnInit {
       then();
       return;
     }
-    this.labelsetSourcesApi.setDetectorSource(detectorId, source.name, this.autoExportValues()).subscribe({
+    this.labelsetSourcesApi.setDetectorSource(detectorId, source.name, this.autoExportState().values).subscribe({
       next: () => then(),
       error: (err) => {
         this.toast.warning({

@@ -19,7 +19,23 @@
       }
     </label>
 
-    @if (field.field_type === 'server_path') {
+    @if (field.field_type === 'server_path' && serverPathMode() === 'save') {
+      <!-- Somewhere to write, which may not exist yet: Browse picks only a
+           file that does, so a save path gets a plain box. -->
+      <input
+        [id]="idPrefix() + field.key"
+        type="text"
+        class="form-input"
+        [required]="!!field.required"
+        [ngModel]="values()[field.key]"
+        (ngModelChange)="setValue(field.key, $event)"
+        (change)="onFieldChanged(field.key)"
+        (keydown.enter)="onEnter($event)"
+        [name]="idPrefix() + field.key"
+        [placeholder]="field.placeholder || field.description || field.label || field.key"
+        [title]="field.description || field.label || field.key"
+      />
+    } @else if (field.field_type === 'server_path') {
       <vt-file-browser
         [inputId]="idPrefix() + field.key"
         [value]="values()[field.key] || ''"
@@ -29,11 +45,13 @@
         (pathSelected)="setValue(field.key, $event); onFieldChanged(field.key)"
         (entered)="submitRequested.emit()"
       ></vt-file-browser>
-    } @else if (field.field_type === 'plugin_path') {
+    } @else if (field.field_type === 'plugin_path' && fetchListing()) {
+      <!-- With no listing route for the family (fetchListing null), the
+           field falls through to the plain text box below. -->
       <vt-plugin-path-field
         [inputId]="idPrefix() + field.key"
         [field]="field"
-        [fetchListing]="fetchListing()"
+        [fetchListing]="fetchListing()!"
         [values]="values()"
         [value]="values()[field.key] || ''"
         (pathSelected)="setValue(field.key, $event); onFieldChanged(field.key)"
@@ -106,8 +124,9 @@
         [attr.step]="field.step || null"
       />
     } @else if (field.field_type !== 'checkbox') {
-      <!-- text, the fallback for a type this form does not know, and the
-           types that differ from it only in the browser's input type. -->
+      <!-- text, the fallback for a type this form does not know (and for a
+           plugin_path field with no listing route), and the types that
+           differ from it only in the browser's input type. -->
       <input
         [id]="idPrefix() + field.key"
         [type]="textInputType(field)"

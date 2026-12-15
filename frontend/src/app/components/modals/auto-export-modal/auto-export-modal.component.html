@@ -11,12 +11,18 @@
         }
       </p>
       @if (fields().length) {
-        <vt-labelset-source-fields
-          idPrefix="ae"
+        <!-- Labelset sources have no field-options endpoint, and their
+             paths name somewhere to write. -->
+        <vt-plugin-fields-form
+          idPrefix="ae-"
           [fields]="fields()"
-          [values]="values()"
-          (valuesChange)="values.set($event)"
-        />
+          [fetchOptions]="null"
+          [fetchListing]="null"
+          [initialValues]="savedValues()"
+          serverPathMode="save"
+          (stateChange)="fieldsState.set($event)"
+          (submitRequested)="save()"
+        ></vt-plugin-fields-form>
       } @else {
         <p class="info-text">There is nothing to fill in: this server sets every value.</p>
       }
@@ -35,7 +41,7 @@
         class="btn btn--primary"
         [disabled]="!ready() || saving()"
         (click)="save()"
-        [title]="ready() ? 'Save, then bring the detector and its auto-export level with each other' : 'Fill in every field marked *'"
+        [title]="blocker() || 'Save, then bring the detector and its auto-export level with each other'"
       >
         {{ saving() ? 'Saving…' : 'Save' }}
       </button>
