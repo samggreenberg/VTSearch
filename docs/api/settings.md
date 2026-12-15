@@ -213,6 +213,47 @@ when the deployment has no default.
 }
 ```
 
+### Labelset source field options
+
+```
+POST /api/labelset-sources/field-options/{source_name}
+```
+
+**Body:** `{"field_key": "project", "values": {"workspace": "birds"}}`
+
+Calls the source's `get_field_options(field_key, values)` for one
+`dynamic_options` select, as the other plugin families' options routes do
+(see [Dynamic field
+options](../EXTENDING-plugins.md#dynamic-field-options)). The auto-export
+forms call it. When `source_name` is the deployment default's source, the
+values its admin fixed are laid over `values` first, and win over any the
+body sends for the same key: the forms never hold them.
+
+→ `{"options": [{"value": "p-17", "label": "Robins"}, ...]}`
+
+400 for an unknown or non-dynamic `field_key`, 404 for an unknown source,
+501 when the source does not implement the hook, 502 carrying the source's
+message when it raises, 500 when it returns something other than a list.
+
+### Labelset source field listing
+
+```
+POST /api/labelset-sources/field-listing/{source_name}
+```
+
+**Body:** `{"field_key": "folder", "path": "projects/birds", "values": {...}}`
+
+Lists one folder of a `plugin_path` field's tree through the source's
+`get_field_listing(field_key, path, values)`, with the fixed values laid
+over `values` as above (see [Plugin-served path
+browsers](../EXTENDING-plugins.md#plugin-served-path-browsers)).
+
+→ `{"directories": [{"name", "path", "modified_at"}, ...], "files": [{"name", "path", "modified_at", "size_bytes"}, ...], "current_path": "projects/birds"}`
+
+400 for an unknown or non-`plugin_path` `field_key`, 404 for an unknown
+source, 501 when the source does not implement the hook, 502 carrying its
+message when it raises, 500 for a listing that cannot be read.
+
 ### Get detector's labelset source
 
 ```

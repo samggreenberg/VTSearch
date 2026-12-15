@@ -181,6 +181,13 @@ completely costs users nothing. A required field that is neither fixed,
 filled in, nor defaulted is reported as missing, and the detector is not
 synced until it has a value.
 
+Your fields may use [`dynamic_options`](../packages/plugins.md#dynamic-options-fields)
+and [`"plugin_path"`](../packages/plugins.md#plugin-served-path-fields), as
+any form-driven plugin's can: the app's auto-export forms call your
+`get_field_options()` and `get_field_listing()`. The fixed values are laid
+over the form's `current_values` before either is called, so a field may
+depend on one the admin fixed: a token, say, that never reaches the browser.
+
 ## When your `_do_save` and `_do_load_full` run
 
 The engine is [`vtscore/labels/sync.py`](../../labels/sync.py). You do not

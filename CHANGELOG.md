@@ -33,6 +33,15 @@ what is on `dev` but not yet on `main`; each release dates that section
   `POST /api/dataset/import/<name>/listing`); see
   [Plugin-served path browsers](docs/EXTENDING-plugins.md#plugin-served-path-browsers).
 
+- **Auto-export forms fill in a source's live dropdowns and folder browser** (issue #5840). A labelset source's
+  `dynamic_options` select offered only its declared options, and its `plugin_path` field was a bare text box,
+  because nothing served those hooks for the family. Now `POST /api/labelset-sources/field-options/<name>` and
+  `.../field-listing/<name>` do, and both the New Detector modal's auto-export section and the Dashboard's
+  Auto-export dialog call them. The values an admin fixed in `default_labelset_source` are laid over the form's
+  values on the server, so a field can depend on a fixed token that never reaches the browser. Media converters
+  honour neither feature, now stated in
+  [Writing a `MediaConverter`](vtscore/docs/extending/converters.md#parameters).
+
 ### Fixed
 
 - **The Settings window no longer undoes what the app saved while it was open** (issue #5823). It saved by sending

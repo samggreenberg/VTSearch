@@ -129,8 +129,12 @@ class PluginField:
     in :attr:`depends_on` changes value.  Honoured by dataset importers
     (``POST /api/dataset/import/<name>/options``), label importers
     (``POST /api/label-importers/field-options/<name>``), seed importers,
-    datasource importers, and results exporters
-    (``POST /api/exporters/field-options/<name>``).
+    datasource importers, results exporters
+    (``POST /api/exporters/field-options/<name>``), settings importers and
+    exporters, and labelset sources
+    (``POST /api/labelset-sources/field-options/<name>``).  Media
+    converters do not honour it: a converter's Details panel offers the
+    static :attr:`options` alone.
 
     Plugin-served browsers
     ----------------------
@@ -147,7 +151,8 @@ class PluginField:
     blanking this field's value.  Honoured by the same plugin families as
     dynamic options, each through its own listing route
     (``POST /api/dataset/import/<name>/listing``,
-    ``POST /api/label-importers/field-listing/<name>``, …).
+    ``POST /api/label-importers/field-listing/<name>``, …), and so not by
+    media converters, where it renders as a plain text box.
     """
 
     key: str

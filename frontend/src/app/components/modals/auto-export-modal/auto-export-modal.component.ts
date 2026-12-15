@@ -12,6 +12,8 @@ import { ToastService } from '../../../services/toast.service';
 import { ImporterField } from '../../../models/api.models';
 import { visibleFields } from '../../../utils/plugin-fields';
 import { apiErrorMessage } from '../../../utils/api-error';
+import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import type { DetectorLabelsetSource } from '../../../generated/api-client/models/detector-labelset-source';
 
 /**
@@ -54,6 +56,12 @@ export class AutoExportModalComponent implements OnInit {
   readonly savedValues = signal<Record<string, unknown>>({});
   /** What the fields hold, as the form last reported it. */
   readonly fieldsState = signal<PluginFieldsState>(seededFieldsState([]));
+  /** Fetches one of the bound source's ``dynamic_options`` lists. */
+  readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
+    this.labelsetSourcesApi.getFieldOptions(this.binding()!.source_name, key, values);
+  /** Lists a folder of one of the bound source's ``plugin_path`` trees. */
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.labelsetSourcesApi.getFieldListing(this.binding()!.source_name, key, path, values);
   /** The first field still owed a value, or ``''`` once Save can run. */
   readonly blocker = computed(() => this.fieldsState().blocker);
   readonly ready = computed(() => !this.blocker());
