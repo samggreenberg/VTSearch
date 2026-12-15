@@ -13452,11 +13452,14 @@
         }
       ],
       "post": {
-        "description": "The detector's head is (re)trained from its on-disk labelset in the active\ndataset's embedder space - exactly as Find does - then serialised to an ONNX\nscorer and zipped with a manifest and README.  No embeddings or raw media\nare written; only the trained classifier, the embedder name, and the\nthreshold travel in the bundle.",
+        "description": "The detector's head is (re)trained from its on-disk labelset in the active\ndataset's embedder space - exactly as Find does - then serialised to an ONNX\nscorer and zipped with a manifest and README.  No embeddings or raw media\nare written; only the trained classifier, the embedder name, and the\nthreshold travel in the bundle.\n\nThe caller must be the detector's creator or one of its readers; anyone\nelse gets 403 before the route reads the labelset or trains anything.",
         "operationId": "export_portable_bundle",
         "responses": {
           "400": {
             "description": "No medias loaded, or the detector has no labels for scoring."
+          },
+          "403": {
+            "description": "Access denied for the current user."
           },
           "404": {
             "description": "Detector not found."

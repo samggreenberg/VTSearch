@@ -163,6 +163,10 @@ Retrains the detector from its on-disk labelset in the **active dataset's**
 embedder space and streams a zipped, standalone scoring bundle (ONNX model +
 manifest + README).
 
+The bundle carries the trained head and its threshold, so exporting one takes
+access, as reading or training the detector does (#5831): the caller must be
+its creator or one of its readers.
+
 This route has no GUI affordance and is meant to be called directly: the bundle
 is an expert artifact most users never need. The headless
 equivalent is the `portable_detector` CLI exporter (see
@@ -170,8 +174,9 @@ equivalent is the `portable_detector` CLI exporter (see
 
 → Binary `.zip` download (`<slug-of-name>-detector.zip`).
 
-400 (no medias loaded, or no labels to score), 404 (detector not found), 409
-(active dataset can't supply the detector's embedder type).
+400 (no medias loaded, or no labels to score), 403 (the caller cannot access
+the detector; checked before anything is trained), 404 (detector not found),
+409 (active dataset can't supply the detector's embedder type).
 
 ---
 

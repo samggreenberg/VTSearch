@@ -172,7 +172,16 @@ def make_video_media(media_id: int, embedding_dim: int = 512) -> dict:
     }
 
 
-def setup_trainable_model_in_registry(name, good_ids, bad_ids, snap, media_type="audio", embedder_type=""):
+def setup_trainable_model_in_registry(
+    name,
+    good_ids,
+    bad_ids,
+    snap,
+    media_type="audio",
+    embedder_type="",
+    created_by="default",
+    readers=None,
+):
     """Build a detector on disk + register it.  Returns its registry id.
 
     Writes ``<get_detectors_dir()>/<name>.json`` with a labelset built
@@ -180,6 +189,8 @@ def setup_trainable_model_in_registry(name, good_ids, bad_ids, snap, media_type=
     registers the model so ``/api/detectors/registry`` lists it.  *embedder_type*
     locks the detector's embedder type (``"semantic"``, ``"patch_semantic"``,
     ``"structural"``); left empty (default) for a legacy/typeless detector.
+    *created_by* and *readers* set who may access it; the default creator is
+    the test client's ``"default"`` user.
     """
     from vtscore.datasets.labelset import LabelSet  # noqa: PLC0415
     from vtscore.detectors.registry import register_detector  # noqa: PLC0415
@@ -201,7 +212,13 @@ def setup_trainable_model_in_registry(name, good_ids, bad_ids, snap, media_type=
         data["embedder_type"] = embedder_type
     _write_detector(_detector_path(name), data)
 
-    entry = register_detector(name=name, media_type=media_type, num_training=len(labelset))
+    entry = register_detector(
+        name=name,
+        media_type=media_type,
+        num_training=len(labelset),
+        created_by=created_by,
+        readers=readers,
+    )
     return entry["id"]
 
 
