@@ -142,6 +142,7 @@
             <vt-plugin-fields-form
               [fields]="selectedLabelImporterFields"
               [fetchOptions]="fetchLabelImporterOptions"
+              [fetchListing]="fetchLabelImporterListing"
               idPrefix="nmm-"
               emptyText="This importer requires no additional configuration."
               (stateChange)="onLabelImporterStateChange($event)"
@@ -181,6 +182,7 @@
           idPrefix="nd-autoexport-"
           [fields]="autoExportFields()"
           [fetchOptions]="null"
+          [fetchListing]="null"
           serverPathMode="save"
           (stateChange)="autoExportState.set($event)"
         ></vt-plugin-fields-form>

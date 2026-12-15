@@ -45,6 +45,18 @@
         (pathSelected)="setValue(field.key, $event); onFieldChanged(field.key)"
         (entered)="submitRequested.emit()"
       ></vt-file-browser>
+    } @else if (field.field_type === 'plugin_path' && fetchListing()) {
+      <!-- With no listing route for the family (fetchListing null), the
+           field falls through to the plain text box below. -->
+      <vt-plugin-path-field
+        [inputId]="idPrefix() + field.key"
+        [field]="field"
+        [fetchListing]="fetchListing()!"
+        [values]="values()"
+        [value]="values()[field.key] || ''"
+        (pathSelected)="setValue(field.key, $event); onFieldChanged(field.key)"
+        (entered)="submitRequested.emit()"
+      ></vt-plugin-path-field>
     } @else if (field.field_type === 'file') {
       <input
         [id]="idPrefix() + field.key"
@@ -112,8 +124,9 @@
         [attr.step]="field.step || null"
       />
     } @else if (field.field_type !== 'checkbox') {
-      <!-- text, the fallback for a type this form does not know, and the
-           types that differ from it only in the browser's input type. -->
+      <!-- text, the fallback for a type this form does not know (and for a
+           plugin_path field with no listing route), and the types that
+           differ from it only in the browser's input type. -->
       <input
         [id]="idPrefix() + field.key"
         [type]="textInputType(field)"

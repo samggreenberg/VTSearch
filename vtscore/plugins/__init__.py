@@ -28,7 +28,7 @@ Usage for defining a field / base class::
     class MyExporter(PluginBase):
         ...
 
-The code lives in three modules, re-exported here so every name in
+The code lives in four modules, re-exported here so every name in
 ``__all__`` imports from ``vtscore.plugins`` itself:
 
 - :mod:`vtscore.plugins.field` - :class:`PluginField`, its value types,
@@ -36,6 +36,8 @@ The code lives in three modules, re-exported here so every name in
   :func:`inactive_field_keys`.
 - :mod:`vtscore.plugins.base` - :class:`PluginBase` and the default-metadata
   derivation it runs on every subclass.
+- :mod:`vtscore.plugins.browse` - :class:`PathListing` and :class:`PathEntry`,
+  what a ``"plugin_path"`` field's browser lists.
 - :mod:`vtscore.plugins.registry` - :class:`PluginRegistry`,
   :func:`make_plugin_registry` and :class:`EntryPointTombstone`.
 
@@ -47,10 +49,12 @@ from __future__ import annotations
 
 from vtscore.concurrency.notifications import Notification, notify
 from vtscore.plugins.base import PluginBase
+from vtscore.plugins.browse import PathEntry, PathListing
 from vtscore.plugins.field import (
     ConditionValue,
     FieldOption,
     FieldType,
+    PathPick,
     PluginField,
     inactive_field_keys,
     parse_checkbox,
@@ -66,6 +70,9 @@ __all__ = [
     "FieldOption",
     "FieldType",
     "Notification",
+    "PathEntry",
+    "PathListing",
+    "PathPick",
     "PluginBase",
     "PluginField",
     "PluginRegistry",

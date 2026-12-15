@@ -5015,6 +5015,7 @@
               "number",
               "select",
               "server_path",
+              "plugin_path",
               "checkbox"
             ],
             "type": "string"
@@ -5047,6 +5048,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "pick": {
+            "description": "For ``plugin_path`` fields: whether the browser picks a ``file`` or a ``folder``. The browser's listings come from the plugin family's listing route (e.g. ``POST /api/dataset/import/<importer>/listing``).",
+            "enum": [
+              "file",
+              "folder"
+            ],
+            "type": "string"
           },
           "placeholder": {
             "description": "Hint shown as placeholder text inside the input widget.",
@@ -7413,6 +7422,84 @@
           "id",
           "photo_count",
           "representative"
+        ],
+        "type": "object"
+      },
+      "PluginFieldListingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "field_key": {
+            "description": "Key of the ``plugin_path`` field being browsed.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "description": "The folder to list, ``/``-separated from the plugin's root. Empty means the root.",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {},
+            "description": "Snapshot of the form's current values, as for the options route.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "field_key"
+        ],
+        "type": "object"
+      },
+      "PluginFieldListingResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "current_path": {
+            "description": "The folder listed: the one asked for, unless the plugin named another.",
+            "type": "string"
+          },
+          "directories": {
+            "items": {
+              "$ref": "#/components/schemas/PluginPathEntry"
+            },
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PluginPathEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "current_path",
+          "directories",
+          "files"
+        ],
+        "type": "object"
+      },
+      "PluginPathEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "modified_at": {
+            "description": "Modification time as text; empty when unknown.",
+            "type": "string"
+          },
+          "name": {
+            "description": "What the browser shows on the row.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The entry's path from the plugin's root, ``/``-separated; what picking it submits as the field's value.",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "A file's size in bytes; ``null`` when unknown. Absent on folders.",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "path"
         ],
         "type": "object"
       },
@@ -11145,6 +11232,70 @@
         ]
       }
     },
+    "/api/dataset/import/{importer_name}/listing": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "The importer's ``get_field_listing(field_key, path, current_values)``\nis called with the folder to list (``\"\"`` is the root) and a snapshot\nof the current form values. Errors from the plugin (network failure,\na folder that does not exist, etc.) are surfaced as a 502 with the\noriginal message so the browser can show them inline.",
+        "operationId": "importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree.",
+        "tags": [
+          "datasets_staging"
+        ]
+      }
+    },
     "/api/dataset/import/{importer_name}/options": {
       "parameters": [
         {
@@ -12184,6 +12335,70 @@
           }
         },
         "summary": "Fetch one media item via the named datasource importer.",
+        "tags": [
+          "datasource_importers"
+        ]
+      }
+    },
+    "/api/datasource-import/{importer_name}/listing": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "datasource_importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown datasource importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Datasource importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree.",
         "tags": [
           "datasource_importers"
         ]
@@ -14344,6 +14559,70 @@
         ]
       }
     },
+    "/api/exporters/field-listing/{exporter_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "exporter_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "exporter_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown exporter name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Exporter does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on an exporter.",
+        "tags": [
+          "exporters"
+        ]
+      }
+    },
     "/api/exporters/field-options/{exporter_name}": {
       "parameters": [
         {
@@ -14935,6 +15214,70 @@
           }
         },
         "summary": "Return a list of all registered label importers.",
+        "tags": [
+          "label_importers"
+        ]
+      }
+    },
+    "/api/label-importers/field-listing/{importer_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "label_importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown label importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Label importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on a label importer.",
         "tags": [
           "label_importers"
         ]
@@ -17374,6 +17717,70 @@
         ]
       }
     },
+    "/api/seed-import/{importer_name}/listing": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "seed_importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown seed importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Seed importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree.",
+        "tags": [
+          "seed_importers"
+        ]
+      }
+    },
     "/api/seed-import/{importer_name}/options": {
       "parameters": [
         {
@@ -17863,6 +18270,70 @@
         ]
       }
     },
+    "/api/settings-exporters/field-listing/{exporter_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "exporter_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "settings_exporter_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown settings exporter name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Settings exporter does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on a settings exporter.",
+        "tags": [
+          "settings_io"
+        ]
+      }
+    },
     "/api/settings-exporters/field-options/{exporter_name}": {
       "parameters": [
         {
@@ -17949,6 +18420,70 @@
           }
         },
         "summary": "Return a list of all registered settings importers.",
+        "tags": [
+          "settings_io"
+        ]
+      }
+    },
+    "/api/settings-importers/field-listing/{importer_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "settings_importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown settings importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Settings importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on a settings importer.",
         "tags": [
           "settings_io"
         ]

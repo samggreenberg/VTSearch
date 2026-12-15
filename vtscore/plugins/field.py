@@ -27,8 +27,14 @@ FieldType = Literal[
     "number",
     "select",
     "server_path",
+    "plugin_path",
     "checkbox",
 ]
+
+#: What a ``"plugin_path"`` field's browser picks: a ``"file"`` (the user
+#: double-clicks a file, or presses Enter on one) or a ``"folder"`` (the
+#: folder the browser is showing, via its *Use this folder* button).
+PathPick = Literal["file", "folder"]
 
 #: A single dropdown option returned by ``get_field_options``.  Either a
 #: plain string (the value is shown verbatim as the label) or a
@@ -94,6 +100,19 @@ class PluginField:
       :attr:`dynamic_options` set, in which case options are fetched at
       runtime from the plugin's ``get_field_options`` method).
     - ``"server_path"`` – File-browser picker for server filesystem paths.
+    - ``"plugin_path"`` – File-browser picker over a tree the **plugin**
+      serves: a remote API's folders, a bucket's prefixes, a catalogue's
+      collections.  The plugin implements
+      ``get_field_listing(field_key, path, current_values)``, and the
+      browser calls it each time the user opens a folder; :attr:`pick`
+      says whether the user picks a file or a folder.  The value is the
+      picked entry's ``path``, a ``/``-separated string relative to the
+      plugin's root (``""``), and it is opaque to the framework: it is
+      stripped like any text value but never checked as a server
+      filesystem path, so a plugin that maps it onto the server's own
+      files must confine it itself (or use ``"server_path"``).  The CLI
+      takes it as a plain string flag.  See "Plugin-served browsers"
+      below.
     - ``"checkbox"`` – Boolean tick-box rendered beside the field's label.
       ``default`` should be ``"true"`` or ``"false"`` (either case; a
       Python-style ``"False"`` reads the way its author meant it).  Values
@@ -112,6 +131,23 @@ class PluginField:
     (``POST /api/label-importers/field-options/<name>``), seed importers,
     datasource importers, and results exporters
     (``POST /api/exporters/field-options/<name>``).
+
+    Plugin-served browsers
+    ----------------------
+    A ``"plugin_path"`` field renders as a path box with a *Browse* button
+    whose panel lists what the plugin's
+    ``get_field_listing(field_key, path, current_values)`` returns for
+    ``path`` (``""`` is the root): a
+    :class:`~vtscore.plugins.browse.PathListing` of directories and files.
+    The browser builds its breadcrumbs and its *Up* step by splitting
+    ``path`` on ``/``, so every entry's ``path`` must extend its parent's.
+    ``current_values`` is the same snapshot of the form ``get_field_options``
+    receives (an API key, a chosen collection), and a field listed in
+    :attr:`depends_on` re-opens the browser at the root when it changes,
+    blanking this field's value.  Honoured by the same plugin families as
+    dynamic options, each through its own listing route
+    (``POST /api/dataset/import/<name>/listing``,
+    ``POST /api/label-importers/field-listing/<name>``, …).
     """
 
     key: str
@@ -148,7 +184,9 @@ class PluginField:
     dynamic_options: bool = False
     #: Field keys whose values this field's options depend on.  When any
     #: listed field changes, the frontend re-fetches options for this field.
-    #: Only meaningful when :attr:`dynamic_options` is ``True``.
+    #: Meaningful for a :attr:`dynamic_options` select, and for a
+    #: ``"plugin_path"`` field, whose browser re-opens at the root (and
+    #: whose value is blanked) when a listed field changes.
     depends_on: list[str] = field(default_factory=list)
     #: For ``"select"`` fields: when ``True``, the dropdown renders as a
     #: combobox the user can type an arbitrary value into, even one the
@@ -287,6 +325,13 @@ class PluginField:
     #: verbatim.
     template_vars: tuple[str, ...] = ()
 
+    #: For ``"plugin_path"`` fields: whether the user picks a ``"file"``
+    #: (the default, like ``"server_path"``) or a ``"folder"``.  In
+    #: ``"folder"`` mode the browser still lists files, so the user can see
+    #: what a folder holds, but only its *Use this folder* button sets the
+    #: value.  Ignored for every other :attr:`field_type`.
+    pick: PathPick = "file"
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "key": self.key,
@@ -309,6 +354,7 @@ class PluginField:
             "hidden": self.hidden,
             "visible_when": {key: list(_condition_tokens(accepted)) for key, accepted in self.visible_when.items()},
             "template_vars": list(self.template_vars),
+            "pick": self.pick,
         }
 
     def is_integer_number(self) -> bool:

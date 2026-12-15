@@ -998,6 +998,13 @@ POST /api/seed-import/{importer_name}/options
 
 Dynamic select options, same contract as the dataset-importer variant.
 
+```
+POST /api/seed-import/{importer_name}/listing
+```
+
+One folder of a `plugin_path` field's tree, same contract as the
+[dataset-importer variant](datasets.md#importer-field-listing-plugin-served-browser).
+
 ### Datasource importers
 
 A **datasource importer** is the single-item sibling of a dataset importer: it
@@ -1041,6 +1048,13 @@ POST /api/datasource-import/{importer_name}/options
 ```
 
 Dynamic select options, same contract as the dataset-importer variant.
+
+```
+POST /api/datasource-import/{importer_name}/listing
+```
+
+One folder of a `plugin_path` field's tree, same contract as the
+[dataset-importer variant](datasets.md#importer-field-listing-plugin-served-browser).
 
 ### Label-file sort
 

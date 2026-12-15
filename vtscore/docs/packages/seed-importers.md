@@ -62,6 +62,7 @@ class SeedImporter(PluginBase):
 
     def run(self, field_values: dict[str, Any]) -> list[SeedMediaItem]: ...
     def get_field_options(self, field_key, current_values) -> list[FieldOption]: ...
+    def get_field_listing(self, field_key, path, current_values) -> PathListing: ...
 ```
 
 `field_values` arrives **already validated and normalised** — text
@@ -78,8 +79,8 @@ user is told so rather than being shown a failure.
 and reports the truncation, so a runaway query degrades to a short batch
 with a visible warning instead of filling the example-media directory.
 `to_dict()` adds `max_items` to the standard plugin metadata.
-`get_field_options` defaults to raising `NotImplementedError`, as on
-every `PluginBase`.
+`get_field_options` and `get_field_listing` default to raising
+`NotImplementedError`, as on every `PluginBase`.
 
 ### `SeedMediaItem`
 

@@ -34,6 +34,7 @@
       <vt-plugin-fields-form
         [fields]="selectedExporterFields"
         [fetchOptions]="fetchFieldOptions"
+        [fetchListing]="fetchFieldListing"
         idPrefix="sef-"
         serverPathMode="save"
         [emptyText]="submitting() || successMessage() ? '' : 'This exporter requires no additional configuration.'"

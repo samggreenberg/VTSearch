@@ -1535,8 +1535,11 @@ next to the Browse canvas from swallowing keyboard focus on mousedown.
 defaults, `dynamic_options` lists and their `depends_on` re-fetches (through
 `utils/dynamic-field-options.ts`), `visible_when` and `hidden` (through
 `utils/plugin-fields.ts`), the free-text combobox against the strict select,
-and a `file` field's upload. The host binds `fields` and a `fetchOptions`
-function for its plugin family. It keeps what `stateChange` reports: `values`,
+a `file` field's upload, and a `plugin_path` field's browser
+(`plugin-path-field/`, which drives the shared `vt-folder-browser` through the
+plugin's listing route; #5834). The host binds `fields` plus a `fetchOptions`
+and a `fetchListing` function for its plugin family. It keeps what
+`stateChange` reports: `values`,
 `file`, `fileFieldKey`, and `blocker`, the first required field still empty,
 which its submit button reads for both `[disabled]` and its tooltip (#5533).
 It also decides what Enter in a field (`submitRequested`) does. A new `fields`
@@ -1547,7 +1550,8 @@ such as a `{detector_name}` template or a generated filename; read only when
 the form seeds), `serverPathMode` (`save` gives a path to *write* a plain box
 in place of the Browse picker, which offers only files that exist), a `null`
 `fetchOptions` for a family with no option endpoint (a `dynamic_options`
-field then offers its declared options), and `layout` (`row` for a tabbed
+field then offers its declared options; a `null` `fetchListing` likewise
+leaves a `plugin_path` field a plain path box), and `layout` (`row` for a tabbed
 exporter pane, whose fields sit in a wrapping row beside the action button).
 A value that arrives after seeding goes in through `patchValues`. Every
 plugin-field form uses it — import and export of labels, settings import and

@@ -20,6 +20,19 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Added
+
+- **A plugin can give its form a folder browser over its own tree** (issue #5834). A new `plugin_path` field
+  renders a text box with a Browse button, and the browser lists whatever the plugin returns, one folder at a time:
+  an API that serves folder-structured datasets, a bucket, an archive's index. Until now the only browser walked the
+  server's own disk, so an importer reading datasets from a remote catalog had to make the user type the path. The
+  field picks a file, or a folder with `pick="folder"`, and the plugin's credentials never reach the browser. Every
+  form that renders plugin fields shows it: Add Dataset, the example and seed pickers, Import Labels, New Detector's
+  Trained tab, Export, AutoFind's results exporter, autodetect results and Import / Export Settings. Each family
+  gains a listing route beside its options route (for a dataset importer,
+  `POST /api/dataset/import/<name>/listing`); see
+  [Plugin-served path browsers](docs/EXTENDING-plugins.md#plugin-served-path-browsers).
+
 ### Fixed
 
 - **The Settings window no longer undoes what the app saved while it was open** (issue #5823). It saved by sending

@@ -62,6 +62,7 @@ import { notchMoves, runNotch, splitAtNotch } from '../../../utils/results-notch
 import { labelsOwed } from '../../../utils/label-quota';
 import { coerceNonEmptyString } from '../../../utils/settings-coerce';
 import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
+import type { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import { isSoloMediaType } from '../../../utils/solo-media-type';
 import { DomainShiftWarning, domainShiftWarning } from '../../../utils/training-domain';
 import { BalanceComponent } from '../../left-panel/balance/balance.component';
@@ -724,6 +725,8 @@ export class AutoDetectResultsModalComponent implements OnInit {
    *  it was made for. */
   readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
     this.exportersApi.getFieldOptions(this.activeTab(), key, values);
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.exportersApi.getFieldListing(this.activeTab(), key, path, values);
   /** An Export click is in flight (disables the buttons). */
   readonly exporting = signal(false);
 

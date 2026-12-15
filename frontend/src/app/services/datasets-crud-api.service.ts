@@ -19,6 +19,7 @@ import type { DatasetStagingStartedResponse } from '../generated/api-client/mode
 import type { DetectMediaTypeResponse } from '../generated/api-client/models/detect-media-type-response';
 import type { ImporterFieldOptionsResponse } from '../generated/api-client/models/importer-field-options-response';
 import type { ImporterSuggestedNameResponse } from '../generated/api-client/models/importer-suggested-name-response';
+import type { PluginFieldListingResponse } from '../generated/api-client/models/plugin-field-listing-response';
 import type { ImporterInfo, ImporterPickerTab } from '../models/api.models';
 import { availableDatasetFiles } from '../generated/api-client/fn/datasets-staging/available-dataset-files';
 import { clearDatasetRoute } from '../generated/api-client/fn/datasets-load/clear-dataset-route';
@@ -28,6 +29,7 @@ import { promoteToDataset } from '../generated/api-client/fn/datasets-staging/pr
 import { datasetAllImporters } from '../generated/api-client/fn/datasets-listings/dataset-all-importers';
 import { datasetImporters } from '../generated/api-client/fn/datasets-listings/dataset-importers';
 import { detectMediaType } from '../generated/api-client/fn/datasets-ui/detect-media-type';
+import { importerFieldListing } from '../generated/api-client/fn/datasets-staging/importer-field-listing';
 import { importerFieldOptions } from '../generated/api-client/fn/datasets-staging/importer-field-options';
 import { importerSuggestedName } from '../generated/api-client/fn/datasets-staging/importer-suggested-name';
 import { loadDatasetFromSource } from '../generated/api-client/fn/datasets-load/load-dataset-from-source';
@@ -98,6 +100,20 @@ export class DatasetsCrudApiService {
     return importerFieldOptions(this.http, this.config.rootUrl, {
       importer_name: importerName,
       body: { field_key: fieldKey, values },
+    }).pipe(map((r) => r.body));
+  }
+
+  /** List one folder of an importer's ``plugin_path`` field's tree: the
+   *  importer's ``get_field_listing`` for *path* (``''`` is the root). */
+  getImporterFieldListing(
+    importerName: string,
+    fieldKey: string,
+    path: string,
+    values: Readonly<Record<string, unknown>>,
+  ): Observable<PluginFieldListingResponse> {
+    return importerFieldListing(this.http, this.config.rootUrl, {
+      importer_name: importerName,
+      body: { field_key: fieldKey, path, values: { ...values } },
     }).pipe(map((r) => r.body));
   }
 

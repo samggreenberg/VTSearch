@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 import { ApiConfiguration } from '../generated/api-client/api-configuration';
-import type { FieldOptions } from '../models/api.models';
+import type { FieldOptions, PluginFieldListingResponse } from '../models/api.models';
 import type { LabelImporterEntry } from '../generated/api-client/models/label-importer-entry';
 import type { IngestMissingResponse } from '../generated/api-client/models/ingest-missing-response';
 import type { LabelImporterSuggestedNameResponse } from '../generated/api-client/models/label-importer-suggested-name-response';
@@ -65,6 +65,20 @@ export class LabelImportersApiService {
     return this.http.post<{ options: FieldOptions[] }>(
       `/api/label-importers/field-options/${encodeURIComponent(importerName)}`,
       { field_key: fieldKey, values },
+    );
+  }
+
+  /** One folder of a ``plugin_path`` field's tree: the importer's
+   *  ``get_field_listing`` for *path* (``''`` is the root). */
+  getFieldListing(
+    importerName: string,
+    fieldKey: string,
+    path: string,
+    values: Readonly<Record<string, unknown>>,
+  ): Observable<PluginFieldListingResponse> {
+    return this.http.post<PluginFieldListingResponse>(
+      `/api/label-importers/field-listing/${encodeURIComponent(importerName)}`,
+      { field_key: fieldKey, path, values },
     );
   }
 

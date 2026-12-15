@@ -34,6 +34,7 @@ import { ToastService } from '../../../services/toast.service';
 import { ImporterField } from '../../../models/api.models';
 import { exporterIconKind } from '../../../utils/exporter-icon';
 import type { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
+import type { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import {
   openBlankTab,
   openExternalUrl,
@@ -236,6 +237,8 @@ export class ExportModalComponent implements OnInit {
    *  frozen at plugin-definition time (issue #3360). */
   readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
     this.exportersApi.getFieldOptions(this.formExporter?.name ?? '', key, values);
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.exportersApi.getFieldListing(this.formExporter?.name ?? '', key, path, values);
 
   /** Dataset display name for default filenames. */
   private readonly datasetName = computed(

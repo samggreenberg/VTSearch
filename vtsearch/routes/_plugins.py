@@ -2,9 +2,10 @@
 
 Every plugin family (dataset / label / seed / datasource importers, results
 exporters, converters) is driven from the HTTP layer through this one set of
-helpers: resolve the plugin by name, resolve one dynamic field's option list,
-validate a request body against the plugin's declared ``fields``, and call a
-plugin method with the error envelope the API contract expects.
+helpers: resolve the plugin by name, resolve one dynamic field's option list
+or one folder of a ``plugin_path`` field's tree, validate a request body
+against the plugin's declared ``fields``, and call a plugin method with the
+error envelope the API contract expects.
 """
 
 from __future__ import annotations
@@ -113,6 +114,54 @@ def plugin_field_options(plugin: PluginBase, body: dict) -> dict:
     if not isinstance(options, list):
         abort(500, message="get_field_options must return a list")
     return {"options": [_normalise_option(o) for o in options]}
+
+
+def plugin_field_listing(plugin: PluginBase, body: dict) -> dict:
+    """List one folder of a ``plugin_path`` field's tree for *plugin*.
+
+    The body of every plugin family's listing route, the browser's twin of
+    :func:`plugin_field_options`: validate that the named field exists and
+    is a ``plugin_path``, call the plugin's
+    ``get_field_listing(field_key, path, current_values)``, and read the
+    result through :func:`~vtscore.plugins.browse.normalize_path_listing`
+    into the ``{"directories", "files", "current_path"}`` response shape.
+
+    Args:
+        plugin: The already-resolved plugin instance.
+        body: The parsed ``PluginFieldListingRequestSchema`` body
+            (``field_key``, ``path`` and a ``values`` snapshot).
+
+    Aborts:
+        400 for an unknown or non-``plugin_path`` ``field_key``; 501 when
+        the plugin does not implement the hook; 502 for any other plugin
+        error (network failure, a folder that does not exist) so the
+        browser can show the message inline; 500 when the hook returns
+        something that is not a listing.
+    """
+    from vtscore.plugins.browse import clean_path, normalize_path_listing  # noqa: PLC0415
+
+    field_key = body["field_key"].strip()
+    path = clean_path(body.get("path"))
+    values = body.get("values") or {}
+
+    field = next((f for f in plugin.fields if f.key == field_key), None)
+    if field is None:
+        abort(400, message=f"Unknown field: {field_key!r}")
+    if field.field_type != "plugin_path":
+        abort(400, message=f"Field {field_key!r} is not a plugin_path field")
+
+    try:
+        listing = plugin.get_field_listing(field_key, path, values)
+    except NotImplementedError as exc:
+        abort(501, message=str(exc) or "Plugin does not implement get_field_listing")
+    except Exception as exc:  # noqa: BLE001 (surface remote-service errors verbatim)
+        abort(502, message=str(exc) or type(exc).__name__)
+
+    try:
+        return normalize_path_listing(listing, path)
+    except ValueError as exc:
+        logger.error("%s.get_field_listing(%r) returned a bad listing: %s", type(plugin).__name__, field_key, exc)
+        abort(500, message=f"get_field_listing returned a bad listing: {exc}")
 
 
 def validate_plugin_args(

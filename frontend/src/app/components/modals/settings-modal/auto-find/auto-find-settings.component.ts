@@ -6,6 +6,7 @@ import { IconComponent } from '../../../icon/icon.component';
 import { ImporterField } from '../../../../models/api.models';
 import { ExportersApiService } from '../../../../services/exporters-api.service';
 import { FieldOptionsFetcher } from '../../../../utils/dynamic-field-options';
+import type { FieldListingFetcher } from '../../../../utils/plugin-field-listing';
 import type { ExporterEntry } from '../../../../generated/api-client/models/exporter-entry';
 import {
   PluginFieldsFormComponent,
@@ -107,6 +108,8 @@ export class AutoFindSettingsComponent implements OnInit {
    *  dropdown here (issue #3360). */
   readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
     this.exportersApi.getFieldOptions(this.activeExporter, key, values);
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.exportersApi.getFieldListing(this.activeExporter, key, path, values);
 
   private readonly destroyRef = inject(DestroyRef);
 

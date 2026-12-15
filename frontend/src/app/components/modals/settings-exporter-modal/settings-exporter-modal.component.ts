@@ -10,6 +10,7 @@ import type { SettingsExporterEntry } from '../../../generated/api-client/models
 import type { RunSettingsExportResponse } from '../../../generated/api-client/models/run-settings-export-response';
 import { apiErrorMessage } from '../../../utils/api-error';
 import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
+import type { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import {
   EMPTY_PLUGIN_FIELDS_STATE,
   PluginFieldsFormComponent,
@@ -70,6 +71,8 @@ export class SettingsExporterModalComponent implements OnDestroy {
    *  export-side twin of the settings-importer gap fixed in #3802. */
   readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
     this.settingsIoApi.getExporterFieldOptions(this.selectedExporter!.name, key, values);
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.settingsIoApi.getExporterFieldListing(this.selectedExporter!.name, key, path, values);
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   get modalTitle(): string {

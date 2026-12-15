@@ -1,0 +1,48 @@
+<div class="plugin-path-field">
+  <div class="browse-row">
+    <input
+      type="text"
+      class="form-input"
+      [attr.id]="inputId() || null"
+      [attr.aria-label]="inputId() ? null : (field().label || field().key)"
+      [required]="!!field().required"
+      [ngModel]="inputValue()"
+      (ngModelChange)="onInput($event)"
+      (keydown.enter)="entered.emit()"
+      [placeholder]="field().placeholder || field().description || field().label || field().key"
+      [title]="field().description || field().label || field().key"
+    />
+    <button
+      type="button"
+      class="btn btn--secondary"
+      (click)="toggle()"
+      [title]="open() ? 'Hide the browser' : 'Browse ' + (field().label || field().key)"
+    >{{ open() ? 'Hide Browser' : 'Browse' }}</button>
+  </div>
+
+  @if (open()) {
+    <div class="browse-panel">
+      <vt-folder-browser
+        [browse]="browseFn"
+        [startPath]="startPath"
+        [showFiles]="true"
+        (pathChange)="currentFolder.set($event.path)"
+        (confirm)="onFileConfirmed($event)"
+      ></vt-folder-browser>
+      @if (picksFolder()) {
+        <div class="pick-row">
+          <p class="info-text">Open the folder you want, then use it.</p>
+          <button
+            type="button"
+            class="btn btn--primary btn--sm"
+            [disabled]="!currentFolder()"
+            [title]="currentFolder() ? 'Pick ' + currentFolder() : 'Open a folder first: the root cannot be picked'"
+            (click)="useCurrentFolder()"
+          >Use this folder</button>
+        </div>
+      } @else {
+        <p class="info-text">Double-click a file, or select it and press Enter, to pick it.</p>
+      }
+    </div>
+  }
+</div>

@@ -16,11 +16,13 @@ import { of } from 'rxjs';
 
 import { ImporterField } from '../../models/api.models';
 import { DynamicFieldOptions, FieldOptionsFetcher } from '../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../utils/plugin-field-listing';
 import { visibleFields } from '../../utils/plugin-fields';
 import { FieldHintIconComponent } from '../field-hint-icon/field-hint-icon.component';
 import { FileBrowserComponent } from '../file-browser/file-browser.component';
 import { PluginCheckboxComponent } from '../plugin-checkbox/plugin-checkbox.component';
 import { PluginComboboxComponent } from '../plugin-combobox/plugin-combobox.component';
+import { PluginPathFieldComponent } from '../plugin-path-field/plugin-path-field.component';
 
 /** What a plugin-fields form holds, as {@link PluginFieldsFormComponent}
  *  reports it on every change. */
@@ -45,6 +47,14 @@ export interface PluginFieldsState {
  *  fetched list nor a ``depends_on`` blanking may replace. */
 function reachableFields(fields: readonly ImporterField[]): ImporterField[] {
   return visibleFields(fields);
+}
+
+/** Whether a change to *key* touches *field*: a ``dynamic_options`` field
+ *  re-fetches its list, and a ``plugin_path`` field is blanked, since its
+ *  pick named something in a tree that may have changed. */
+function dependsOn(field: ImporterField, key: string): boolean {
+  const refreshes = !!field.dynamic_options || field.field_type === 'plugin_path';
+  return refreshes && (field.depends_on ?? []).includes(key);
 }
 
 /** Field types rendered as a one-line ``<input>`` of that same type. */
@@ -144,8 +154,9 @@ export function seededFieldsState(
  *
  *  It owns everything the fields themselves need: seeding defaults, fetching
  *  ``dynamic_options`` lists and re-fetching them down a ``depends_on``
- *  chain, ``visible_when`` and ``hidden``, the free-text combobox versus the
- *  strict select, and capturing a ``file`` field's upload. A new field type
+ *  chain, browsing a ``plugin_path`` field's plugin-served tree,
+ *  ``visible_when`` and ``hidden``, the free-text combobox versus the strict
+ *  select, and capturing a ``file`` field's upload. A new field type
  *  lands here once. The host owns the rest: which plugin, where the submit
  *  button sits, and what a run does.
  *
@@ -160,7 +171,14 @@ export function seededFieldsState(
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-plugin-fields-form',
   standalone: true,
-  imports: [FormsModule, FieldHintIconComponent, FileBrowserComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [
+    FormsModule,
+    FieldHintIconComponent,
+    FileBrowserComponent,
+    PluginCheckboxComponent,
+    PluginComboboxComponent,
+    PluginPathFieldComponent,
+  ],
   templateUrl: './plugin-fields-form.component.html',
   styleUrl: './plugin-fields-form.component.scss',
   host: { '[class.row-layout]': "layout() === 'row'" },
@@ -186,6 +204,12 @@ export class PluginFieldsFormComponent {
 
   /** What the form's ``server_path`` fields name; see {@link ServerPathMode}. */
   readonly serverPathMode = input<ServerPathMode>('open');
+
+  /** Lists one folder of a ``plugin_path`` field's tree, from the same
+   *  plugin family. ``null`` for a family with no field-listing endpoint
+   *  (labelset sources): a ``plugin_path`` field then renders as a plain
+   *  path box. */
+  readonly fetchListing = input.required<FieldListingFetcher | null>();
 
   /** Prefix for each control's DOM id (``<prefix><field key>``), so two
    *  forms on one page cannot collide and a `<label for>` finds its control. */
@@ -274,7 +298,7 @@ export class PluginFieldsFormComponent {
     for (const key of keys) this.workingValues[key] = values[key];
     const reachable = reachableFields(fields);
     for (const key of keys) {
-      if (reachable.some((f) => f.dynamic_options && (f.depends_on ?? []).includes(key))) {
+      if (reachable.some((f) => dependsOn(f, key))) {
         this.fieldOptions.refreshDependentsOf(key, reachable, this.workingValues);
       }
     }
@@ -283,12 +307,13 @@ export class PluginFieldsFormComponent {
 
   /** A field's value was committed (picked, ticked, chosen, or typed and
    *  left): re-fetch the option list of every field that ``depends_on`` it,
-   *  blanking each dependent's stale value first. Every reachable field is
-   *  considered, so one a condition hides now cannot come back later with a
-   *  list fetched for the old value. */
+   *  blanking each dependent's stale value first (a ``plugin_path``
+   *  dependent is only blanked: its browser lists afresh when next opened).
+   *  Every reachable field is considered, so one a condition hides now cannot
+   *  come back later with a list fetched for the old value. */
   onFieldChanged(key: string): void {
     const fields = reachableFields(this.fields());
-    if (!fields.some((f) => f.dynamic_options && (f.depends_on ?? []).includes(key))) return;
+    if (!fields.some((f) => dependsOn(f, key))) return;
     this.fieldOptions.refreshDependentsOf(key, fields, this.workingValues);
     this.publish();
   }

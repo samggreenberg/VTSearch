@@ -81,17 +81,22 @@ export class DynamicFieldOptions {
 
   /** Re-fetch options for any field that depends on the one the user just
    *  changed, blanking each dependent value first so a stale selection can't
-   *  survive into the new option set. */
+   *  survive into the new option set. A dependent ``plugin_path`` field is
+   *  blanked too: a path picked from a tree listed for the old values names
+   *  nothing in the new one (its browser re-lists on the next *Browse*). */
   refreshDependentsOf(
     changedKey: string,
     fields: readonly ImporterField[],
     values: Record<string, string>,
   ): void {
     for (const field of fields) {
-      if (!field.dynamic_options) continue;
       if (!(field.depends_on || []).includes(changedKey)) continue;
-      values[field.key] = '';
-      this.refresh(field, values);
+      if (field.dynamic_options) {
+        values[field.key] = '';
+        this.refresh(field, values);
+      } else if (field.field_type === 'plugin_path') {
+        values[field.key] = '';
+      }
     }
   }
 

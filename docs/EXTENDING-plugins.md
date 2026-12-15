@@ -24,7 +24,8 @@ embedders, clippers, converters, sources).
   - [PluginRegistry (Auto-Discovery)](#pluginregistry-auto-discovery):
     how the registry finds built-in and entry-point plugins
 - [Adding a Data Importer](#adding-a-data-importer): whole datasets;
-  includes [dynamic field options](#dynamic-field-options), which every
+  includes [dynamic field options](#dynamic-field-options) and
+  [plugin-served path browsers](#plugin-served-path-browsers), which every
   form-driven family shares
 - [Adding a Datasource Importer](#adding-a-datasource-importer): one
   exemplar item
@@ -102,7 +103,9 @@ The ones with app-side behaviour worth knowing before you design a form:
 fills it into any blank field, so it satisfies `required`); `hidden` and
 `visible_when` (see [Conditional fields](#conditional-fields)) shape the
 GUI form only, never the CLI or the wire; `dynamic_options` /
-`depends_on` drive [Dynamic field options](#dynamic-field-options); and
+`depends_on` drive [Dynamic field options](#dynamic-field-options);
+a `"plugin_path"` field with `pick` gets a
+[plugin-served path browser](#plugin-served-path-browsers); and
 `template_vars` opts a field into
 [template substitution](#template-variables-template_vars).
 
@@ -179,6 +182,7 @@ don't pick one get a letter instead of inheriting yours), and its
 | `validate_cli_field_values(fv)` | Raises `ValueError` if any required field is missing, then runs the normalization pass below |
 | `to_dict()`                     | JSON-serialisable plugin metadata for API responses      |
 | `get_field_options(key, values)` | Override for `dynamic_options` fields — see [Dynamic field options](#dynamic-field-options) |
+| `get_field_listing(key, path, values)` | Override for `"plugin_path"` fields — see [Plugin-served path browsers](#plugin-served-path-browsers) |
 | `notify(message, level=, detail=, items=)` | Toast the user without failing — see [Notifying the user](#notifying-the-user-toasts) |
 
 ### Framework-side field normalization
@@ -200,7 +204,9 @@ field:
    per-user data dir, with the **approved path written back** into
    `field_values`. Consume `field_values[key]`, never a raw value from
    elsewhere: re-deriving the path yourself can resolve into another
-   user's directory even though the check passed.
+   user's directory even though the check passed. A `plugin_path` value
+   gets no check: it names something in your plugin's own tree, so
+   confine it yourself if you ever turn it into a server path.
 
 The pass runs on every ingress (HTTP flat and nested bodies in
 `vtsearch/routes/_plugins.py`, the CLI, AutoFind's saved exporter config,
@@ -903,6 +909,78 @@ as a 502 with the exception message (a `NotImplementedError`, which the
 base class raises for a key you don't handle, is a 501); perfect for
 surfacing remote-service errors directly to the user.
 
+### Plugin-served path browsers
+
+When the user has to pick a file or a folder that lives behind your
+plugin rather than on the server's disk (an API that returns
+folder-structured datasets, a bucket, an archive's index), declare a
+`"plugin_path"` field and implement `get_field_listing(field_key, path,
+current_values)`. The form shows a text box with a **Browse** button; the
+browser walks your tree one folder at a time, and the picked entry's path
+is what your plugin receives:
+
+```python
+from vtscore.plugins import PathEntry, PathListing
+
+class CatalogImporter(DatasetImporter):
+    name = "catalog"
+    fields = [
+        PluginField("api_url", "Catalog URL", "url"),
+        PluginField(
+            "dataset", "Dataset", "plugin_path",
+            pick="folder",            # pick a folder; the default is "file"
+            depends_on=["api_url"],   # blank the pick when the catalog changes
+        ),
+    ]
+
+    def get_field_listing(self, field_key, path, current_values):
+        if field_key != "dataset":
+            return super().get_field_listing(field_key, path, current_values)
+        node = _catalog(current_values["api_url"]).list(path)  # key stays server-side
+        return PathListing(
+            directories=[PathEntry(d.name, d.path) for d in node.folders],
+            files=[PathEntry(f.name, f.path, f.modified, f.size) for f in node.files],
+        )
+```
+
+Paths are `/`-separated and relative to your root, the empty string `""`;
+the browser splits on `/` for its breadcrumb and its **Up** button. The
+accepted entry and listing shapes are in the library reference,
+[`vtscore/docs/packages/plugins.md` § Plugin-served path fields](../vtscore/docs/packages/plugins.md#plugin-served-path-fields).
+
+The frontend wiring is automatic, in every form that renders plugin fields:
+
+1. **Browse** opens the browser at the folder the box already names (for
+   `pick="file"`, that path's parent), or at the root.
+2. With `pick="folder"` a **Use this folder** button picks the folder on
+   screen; it is disabled at the root. With `pick="file"`, double-clicking
+   a file picks it. The user can always type a path instead.
+3. When a field listed in `depends_on` changes, the form blanks this field
+   and closes its browser, since the old pick named something in a tree
+   that may no longer exist.
+4. An exception from `get_field_listing()` shows inside the browser, so a
+   remote outage reads as a message rather than an empty folder.
+
+The value is opaque to the framework: it is stripped and defaulted, but
+never confined to the data directory, and an origin that records it is
+reloaded with it unchanged. Validate it in your plugin body as you would
+any other identifier the user supplies.
+
+API contract: every family with an options route has a listing route
+beside it — `POST /api/dataset/import/<name>/listing` (dataset importers),
+`POST /api/label-importers/field-listing/<name>`,
+`POST /api/datasource-import/<name>/listing`,
+`POST /api/seed-import/<name>/listing`,
+`POST /api/exporters/field-listing/<name>` (results exporters),
+`POST /api/settings-importers/field-listing/<name>`, and
+`POST /api/settings-exporters/field-listing/<name>`. With body
+`{"field_key": "...", "path": "...", "values": {...}}` each returns
+`{"directories": [{"name", "path", "modified_at"}, ...], "files": [{"name",
+"path", "modified_at", "size_bytes"}, ...], "current_path": "..."}`. A key
+that names no `plugin_path` field is a 400, a `NotImplementedError` a 501,
+any other exception a 502 carrying its message, and a listing that cannot
+be coerced to that shape a 500.
+
 ### Naming the imported dataset
 
 Every importer's form carries a **Dataset Name** field that you never
@@ -918,7 +996,7 @@ it shows is what the import will use, and the user can still overwrite it.
 
 The base implementation walks your own declared fields and derives a name
 from the first one holding a usable value: a `url` field's tail, a
-`server_path` / `folder` leaf, an uploaded file's stem (archive extensions
+`server_path` / `folder` / `plugin_path` leaf, an uploaded file's stem (archive extensions
 like `.tar.gz` are stripped). Field declaration order decides precedence.
 So an importer whose form is "a URL" or "a path" needs no naming code at
 all.
@@ -969,7 +1047,9 @@ is never worth blocking an import over.
    when `supports_chunked`, or the `run_outputs*()` hooks for a
    multi-dataset import) in a background daemon thread.
 3. `POST /api/dataset/import/<name>/options` invokes `get_field_options()`
-   to populate dynamic-options dropdowns (see above).
+   to populate dynamic-options dropdowns, and
+   `POST /api/dataset/import/<name>/listing` invokes `get_field_listing()`
+   for a `plugin_path` field's browser (see above).
 4. The import runs as a loading task, so the `loading-tasks` channel on
    `GET /api/events` (SSE) streams its progress bar data.
 
@@ -1296,7 +1376,9 @@ origin, by design.
 Dynamic select options work exactly as for dataset importers: declare a
 field with `dynamic_options=True` and implement
 `get_field_options(field_key, current_values)`
-(see [Dynamic field options](#dynamic-field-options)).
+(see [Dynamic field options](#dynamic-field-options)). So do
+`"plugin_path"` fields: implement `get_field_listing(field_key, path,
+current_values)` (see [Plugin-served path browsers](#plugin-served-path-browsers)).
 
 ### How it gets invoked
 
@@ -1310,7 +1392,8 @@ field with `dynamic_options=True` and implement
   fetched item plugs into the detector-example model
   (`{type: "media", value: <filename>, origin: {...}}`).
 - `POST /api/datasource-import/<name>/options` serves dynamic field
-  options.
+  options, and `POST /api/datasource-import/<name>/listing` a
+  `plugin_path` field's browser.
 
 Built-in examples: `server_file` (a `server_path` field with the inline
 file browser) and `url_download` (an SSRF-guarded single-file download).
@@ -1421,7 +1504,9 @@ are the only record.
 Dynamic select options work exactly as for dataset importers: declare a
 field with `dynamic_options=True` and implement
 `get_field_options(field_key, current_values)`
-(see [Dynamic field options](#dynamic-field-options)).
+(see [Dynamic field options](#dynamic-field-options)). So do
+`"plugin_path"` fields: implement `get_field_listing(field_key, path,
+current_values)` (see [Plugin-served path browsers](#plugin-served-path-browsers)).
 
 ### How it gets invoked
 
@@ -1433,7 +1518,9 @@ field with `dynamic_options=True` and implement
   original_name, origin}], count, truncated}`. A batch longer than
   `max_items` is truncated (with `truncated: true`) rather than filling the
   directory; items with no bytes are skipped without sinking the batch.
-- `POST /api/seed-import/<name>/options` serves dynamic field options.
+- `POST /api/seed-import/<name>/options` serves dynamic field options,
+  and `POST /api/seed-import/<name>/listing` a `plugin_path` field's
+  browser.
 
 ---
 
@@ -1617,7 +1704,10 @@ field with `dynamic_options=True` and implement
 render an exporter's fields honour them — the Export modal and the
 Settings › AutoFind **Results Exporter** tab — so a destination list that
 is only knowable at runtime (mailboxes, buckets, remote queues) fills in
-the same way in each.
+the same way in each. Both also render a `"plugin_path"` field's browser
+from your `get_field_listing()` (see
+[Plugin-served path browsers](#plugin-served-path-browsers)), for a
+destination folder in a tree only your exporter can list.
 
 ### How it gets invoked
 
@@ -1626,7 +1716,8 @@ the same way in each.
    payload as `results`, and an optional `payload_kind` (`find_results` /
    `labelset`; inferred from the payload's shape when omitted).
 3. `POST /api/exporters/field-options/<name>` serves dynamic field
-   options.
+   options, and `POST /api/exporters/field-listing/<name>` a
+   `plugin_path` field's browser.
 
 ### CLI usage
 
@@ -1772,6 +1863,10 @@ failure as "no suggestion" and falls back to its own default.
    nothing go to a background task that tries to fetch them from their
    `origin` and applies their labels when it lands, so return the origin
    when your source has one.
+3. `POST /api/label-importers/field-options/<name>` serves dynamic field
+   options, and `POST /api/label-importers/field-listing/<name>` a
+   `plugin_path` field's browser (see
+   [Plugin-served path browsers](#plugin-served-path-browsers)).
 
 ---
 
@@ -1866,7 +1961,9 @@ field with `dynamic_options=True` and implement
 (see [Dynamic field options](#dynamic-field-options)). The Import Settings
 modal pre-fetches them the same way every other plugin-field form does, so
 an options list that is only knowable at runtime (remote profiles, buckets,
-saved configurations) fills in there too.
+saved configurations) fills in there too. A `"plugin_path"` field's browser
+works there as well, served by `get_field_listing()` (see
+[Plugin-served path browsers](#plugin-served-path-browsers)).
 
 ### How it gets invoked
 
@@ -1874,7 +1971,8 @@ saved configurations) fills in there too.
 2. `POST /api/settings-importers/import/<name>` invokes `run()` and applies
    the returned settings.
 3. `POST /api/settings-importers/field-options/<name>` serves dynamic field
-   options.
+   options, and `POST /api/settings-importers/field-listing/<name>` a
+   `plugin_path` field's browser.
 
 ---
 
@@ -1955,7 +2053,8 @@ SETTINGS_EXPORTER = S3SettingsExporter()
 
 Same as for the settings importer above: `dynamic_options=True` plus
 `get_field_options(field_key, current_values)`, honoured by the Export
-Settings modal.
+Settings modal, which also renders a `"plugin_path"` field's browser from
+`get_field_listing()`.
 
 ### How it gets invoked
 
@@ -1971,9 +2070,11 @@ Settings modal.
    Note the asymmetry with the settings-*importer* sibling, which does
    keep the name in the path
    (`POST /api/settings-importers/import/<importer_name>`). The
-   field-options route below keeps the name in the path on both sides.
+   field-options and field-listing routes below keep the name in the path
+   on both sides.
 3. `POST /api/settings-exporters/field-options/<name>` serves dynamic field
-   options.
+   options, and `POST /api/settings-exporters/field-listing/<name>` a
+   `plugin_path` field's browser.
 
 ---
 

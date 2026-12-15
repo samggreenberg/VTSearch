@@ -55,6 +55,15 @@
               [required]="!!field.required"
               (pathSelected)="onServerPathSelected(field.key, $event)"
             ></vt-file-browser>
+          } @else if (field.field_type === 'plugin_path') {
+            <vt-plugin-path-field
+              [inputId]="'field-' + field.key"
+              [field]="field"
+              [fetchListing]="fetchFieldListing"
+              [values]="formValues()"
+              [value]="formValues()[field.key] || ''"
+              (pathSelected)="onServerPathSelected(field.key, $event)"
+            ></vt-plugin-path-field>
           } @else if (field.field_type === 'file') {
             <input
               [id]="'field-' + field.key"

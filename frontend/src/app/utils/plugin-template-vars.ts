@@ -47,6 +47,7 @@ const TEXT_LIKE_FIELD_TYPES: ReadonlySet<string> = new Set([
   'password',
   'folder',
   'server_path',
+  'plugin_path',
   'select',
 ]);
 

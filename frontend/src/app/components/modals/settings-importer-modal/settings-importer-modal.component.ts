@@ -8,6 +8,7 @@ import { ImporterField } from '../../../models/api.models';
 import type { SettingsImporterEntry } from '../../../generated/api-client/models/settings-importer-entry';
 import { apiErrorMessage } from '../../../utils/api-error';
 import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
+import type { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import {
   EMPTY_PLUGIN_FIELDS_STATE,
   PluginFieldsFormComponent,
@@ -69,6 +70,8 @@ export class SettingsImporterModalComponent implements OnDestroy {
    *  its ``get_field_options()`` is called (#3802). */
   readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
     this.settingsIoApi.getImporterFieldOptions(this.selectedImporter!.name, key, values);
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.settingsIoApi.getImporterFieldListing(this.selectedImporter!.name, key, path, values);
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   get modalTitle(): string {

@@ -12,6 +12,7 @@ import { DatasetsCrudApiService } from '../../../../../services/datasets-crud-ap
 import { DatasetsListingsApiService } from '../../../../../services/datasets-listings-api.service';
 import { apiErrorMessage } from '../../../../../utils/api-error';
 import { DynamicFieldOptions } from '../../../../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../../../../utils/plugin-field-listing';
 import { inactiveFieldKeys, visibleFields } from '../../../../../utils/plugin-fields';
 import {
   CleanerInfo,
@@ -40,6 +41,7 @@ import { OutputDraft, buildOutputDrafts, checkedKindsSummary, convertersByTypeOf
 import { MultiOutputConfigComponent } from '../../multi-output-config/multi-output-config.component';
 import { PluginCheckboxComponent } from '../../../../plugin-checkbox/plugin-checkbox.component';
 import { PluginComboboxComponent } from '../../../../plugin-combobox/plugin-combobox.component';
+import { PluginPathFieldComponent } from '../../../../plugin-path-field/plugin-path-field.component';
 
 /** How long the form settles before asking the importer to name the dataset.
  *  ``default_display_name`` may resolve a label from a remote service, so
@@ -60,7 +62,7 @@ const SUGGESTED_NAME_DEBOUNCE_MS = 250;
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-generic-form-picker',
   standalone: true,
-  imports: [FormsModule, ImportAdvancedComponent, ImportConfigComponent, MultiOutputConfigComponent, ClipperChooserComponent, FieldHintIconComponent, FileBrowserComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [FormsModule, ImportAdvancedComponent, ImportConfigComponent, MultiOutputConfigComponent, ClipperChooserComponent, FieldHintIconComponent, FileBrowserComponent, PluginCheckboxComponent, PluginComboboxComponent, PluginPathFieldComponent],
   templateUrl: './generic-form-picker.component.html',
   styleUrl: './generic-form-picker.component.scss',
 })
@@ -160,6 +162,10 @@ export class GenericFormPickerComponent {
       this.requestSuggestedDatasetName();
     },
   );
+
+  /** Lists a folder of one of the selected importer's ``plugin_path`` trees. */
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.datasetsCrudApi.getImporterFieldListing(this.selectedImporter()!.name, key, path, values);
 
   readonly clipperChooserOpen = signal(false);
   readonly clipperChooserClippers = signal<ClipperInfo[]>([]);
@@ -362,6 +368,7 @@ export class GenericFormPickerComponent {
     this.datasetNameDirty = true;
   }
 
+  /** A ``server_path`` or ``plugin_path`` field's path was typed or picked. */
   onServerPathSelected(key: string, path: string): void {
     this.setFormValue(key, path);
     this.onFieldChanged(key);

@@ -72,6 +72,7 @@ import {
 import { ColMeta, ManagedColumns } from '../../../utils/managed-columns';
 import { apiErrorMessage } from '../../../utils/api-error';
 import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import { visibleFields } from '../../../utils/plugin-fields';
 import { sortRowsByColumn } from '../../../utils/sort-rows';
 import { revealInScrollParent } from '../../../utils/reveal-in-scroll-parent';
@@ -390,6 +391,9 @@ export class NewDetectorModalComponent implements OnInit {
   /** Fetches one of the selected label importer's ``dynamic_options`` lists. */
   readonly fetchLabelImporterOptions: FieldOptionsFetcher = (key, values) =>
     this.labelImportersApi.getFieldOptions(this.selectedLabelImporter!.name, key, values);
+  /** Lists a folder of one of the selected label importer's ``plugin_path`` trees. */
+  readonly fetchLabelImporterListing: FieldListingFetcher = (key, path, values) =>
+    this.labelImportersApi.getFieldListing(this.selectedLabelImporter!.name, key, path, values);
   /** The name the selected label importer gives a detector made from the
    *  current form values (its ``default_detector_name``, #5342), or '' until
    *  one arrives, or when the request failed. */

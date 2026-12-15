@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Observable, Subject } from 'rxjs';
+import { Observable, of, Subject } from 'rxjs';
 
-import { FieldOptions } from '../../models/api.models';
+import { FieldOptions, PluginFieldListingResponse } from '../../models/api.models';
 import { settleZoneless } from '../../testing/settle-resource';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import {
@@ -22,6 +22,8 @@ describe('PluginFieldsFormComponent', () => {
   let fixture: ComponentFixture<PluginFieldsFormComponent>;
   let component: PluginFieldsFormComponent;
   let requests: OptionsRequest[];
+  /** Every ``plugin_path`` listing the form asked for, as ``key:path``. */
+  let listings: string[];
   let states: PluginFieldsState[];
   let submits: number;
 
@@ -43,6 +45,7 @@ describe('PluginFieldsFormComponent', () => {
   beforeEach(async () => {
     await configureZoneless({ imports: [PluginFieldsFormComponent] }).compileComponents();
     requests = [];
+    listings = [];
     states = [];
     submits = 0;
 
@@ -55,6 +58,13 @@ describe('PluginFieldsFormComponent', () => {
         const reply = new Subject<{ options: FieldOptions[] }>();
         requests.push({ key, values, reply });
         return reply;
+      },
+    );
+    fixture.componentRef.setInput(
+      'fetchListing',
+      (key: string, path: string): Observable<PluginFieldListingResponse> => {
+        listings.push(`${key}:${path}`);
+        return of({ directories: [{ name: 'Birds', path: 'birds' }], files: [], current_path: path });
       },
     );
     component.stateChange.subscribe((s) => states.push(s));
@@ -400,6 +410,50 @@ describe('PluginFieldsFormComponent', () => {
 
     expect(lastState().values['path']).toBe('/data/labels.csv');
     expect(requests[requests.length - 1].values['path']).toBe('/data/labels.csv');
+  });
+
+  it('browses a plugin_path field through the host\'s listing fetcher', async () => {
+    setFields([{ key: 'dataset', field_type: 'plugin_path', pick: 'folder' }]);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const browse = Array.from(el.querySelectorAll('vt-plugin-path-field button')).find(
+      (b) => b.textContent?.trim() === 'Browse',
+    ) as HTMLButtonElement;
+
+    browse.click();
+    await settleZoneless(fixture);
+
+    expect(listings).toEqual(['dataset:']);
+    expect(el.querySelector('#t-dataset')).not.toBeNull();
+    expect(el.querySelector('.vfb-row--dir .vfb-name')?.textContent?.trim()).toBe('Birds');
+  });
+
+  it('blanks a plugin_path field when a field it depends on is committed', () => {
+    setFields([
+      { key: 'bucket', field_type: 'text' },
+      { key: 'key', field_type: 'plugin_path', depends_on: ['bucket'] },
+    ]);
+    component.setValue('key', 'photos/2024');
+    component.setValue('bucket', 'other-bucket');
+
+    component.onFieldChanged('bucket');
+
+    expect(lastState().values).toEqual({ bucket: 'other-bucket', key: '' });
+  });
+
+  // A family with no listing route (labelset sources) still gets a box the
+  // user can type the path into, rather than a browser that can only fail.
+  it('renders a plugin_path field as a plain box when the family has no listing route', async () => {
+    fixture.componentRef.setInput('fetchListing', null);
+    setFields([{ key: 'dataset', field_type: 'plugin_path' }]);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector('#t-dataset') as HTMLInputElement;
+
+    expect(el.querySelector('vt-plugin-path-field')).toBeNull();
+    input.value = 'surveys/2024';
+    input.dispatchEvent(new Event('input'));
+    expect(lastState().values['dataset']).toBe('surveys/2024');
   });
 
   it('gives a save path a plain box: Browse picks only a file that exists', async () => {
