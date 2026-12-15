@@ -12,6 +12,17 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Added
 
+- **`"plugin_path"` field type and `PluginBase.get_field_listing()`** (issue #5834). A `PluginField` of type
+  `"plugin_path"` holds a path into a tree only the plugin can list (an API's folders, a bucket), and the host
+  renders a browser for it by calling `get_field_listing(field_key, path, current_values)` one folder at a time.
+  The hook returns a `PathListing` of `PathEntry` directories and files, or a mapping of the same shape, with paths
+  `/`-separated and relative to the root `""`; `vtscore.plugins.browse.normalize_path_listing` coerces either into
+  the wire shape. `PluginField` gains `pick: "file" | "folder"` (default `"file"`), which `to_dict()` now emits.
+  The value is opaque to the framework: `normalize_field_values` strips and defaults it like `"text"` but never
+  confines it, so a plugin that maps it onto a filesystem must confine it itself. All of this is additive: the
+  default `get_field_listing` raises `NotImplementedError`, like `get_field_options`, and no existing plugin
+  changes behaviour. See [`docs/packages/plugins.md` § Plugin-served path fields](docs/packages/plugins.md#plugin-served-path-fields).
+
 - **`vtscore.media.image.display`** (issue #5771). `browser_display_bytes(data)` returns a lossless PNG stand-in,
   `(png_bytes, "image/png")`, for an image in a format browsers cannot draw (TIFF, Netpbm, JPEG 2000, …): the
   first frame, upright, within `MAX_DECODE_PIXELS`. It returns `None` for the formats in `BROWSER_FORMATS` and for

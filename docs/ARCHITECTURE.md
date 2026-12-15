@@ -603,7 +603,8 @@ The form-driven families share a common `PluginBase` / `PluginField` /
 
 1. **Base class** (`PluginBase`) defines `name`, `display_name`,
    `description`, `icon`, `fields`, and the shared helpers (`notify()`,
-   `get_field_options()`, CLI wiring); each family's own base class
+   `get_field_options()`, `get_field_listing()` for a `plugin_path` field's
+   browser, CLI wiring); each family's own base class
    (`DatasetImporter`, `ResultsExporter`, …) adds that family's abstract
    entry point.
 2. **Field dataclass** (`PluginField`, re-exported by every family's base

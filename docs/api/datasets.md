@@ -282,6 +282,29 @@ coincide for plain-string options and differ for `(value, label)` tuples).
 400 (unknown / non-dynamic field), 404 (unknown importer), 501 (not
 implemented), 502 (remote error).
 
+### Importer field listing (plugin-served browser)
+
+```
+POST /api/dataset/import/{importer_name}/listing
+```
+
+**Body:** `{"field_key": "dataset", "path": "surveys/2024", "values": {...}}`
+(`path` is `/`-separated and relative to the plugin's root, `""` or omitted
+for the root; `values` is the current form snapshot, optional).
+
+Calls the importer's `get_field_listing(field_key, path, values)` and returns
+one folder of a [`plugin_path` field's](../EXTENDING-plugins.md#plugin-served-path-browsers)
+tree, for the browser beside that field.
+
+→ `{"directories": [{"name": "q1", "path": "surveys/2024/q1", "modified_at": ""}],
+"files": [{"name": "notes.wav", "path": "surveys/2024/notes.wav",
+"modified_at": "2024-03-01 09:30", "size_bytes": 48000}],
+"current_path": "surveys/2024"}`
+
+400 (unknown field, or not a `plugin_path` field), 404 (unknown importer),
+422 (no `field_key`), 500 (the plugin returned a malformed listing), 501
+(not implemented), 502 (the plugin raised; its message is the error).
+
 ### Importer suggested dataset name
 
 ```

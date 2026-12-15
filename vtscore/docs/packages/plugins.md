@@ -24,8 +24,9 @@ end-to-end example per family.
 
 | Module | Concern |
 |--------|---------|
-| `vtscore/plugins/__init__.py` | Re-exports the public names of `base.py`, `field.py` and `registry.py`; import them from `vtscore.plugins` |
+| `vtscore/plugins/__init__.py` | Re-exports the public names of `base.py`, `browse.py`, `field.py` and `registry.py`; import them from `vtscore.plugins` |
 | `vtscore/plugins/base.py` | `PluginBase` and the default `name` / `display_name` / `description` / `icon` it derives for each subclass |
+| `vtscore/plugins/browse.py` | `PathEntry` / `PathListing`, the shape `get_field_listing()` returns for a [`"plugin_path"` field](#plugin-served-path-fields), and `normalize_path_listing`, which turns it into the wire shape |
 | `vtscore/plugins/field.py` | `PluginField`, the `FieldType` / `FieldOption` / `ConditionValue` types, `parse_checkbox`, the `visible_when` evaluator `inactive_field_keys` |
 | `vtscore/plugins/inventory.py` | Enumerate every installed plugin across every family in one call |
 | `vtscore/plugins/normalize.py` | Framework-side normalisation of incoming `field_values` |
@@ -93,7 +94,7 @@ is used by every family; each family's base module re-exports
 | `placeholder` | `str` | `""` | Placeholder text inside the input widget |
 | `hint` | `str` | `""` | Format-hint chip rendered below the input (separate from `description`) |
 | `dynamic_options` | `bool` | `False` | `"select"` fields whose options come from `plugin.get_field_options()` at runtime |
-| `depends_on` | `list[str]` | `[]` | Other field keys that, when changed, trigger a re-fetch of this field's options |
+| `depends_on` | `list[str]` | `[]` | Other field keys that, when changed, trigger a re-fetch of this field's options (a `"plugin_path"` dependent is blanked and its browser closed instead) |
 | `allow_free_text` | `bool` | `False` | `"select"` fields: render as a combobox accepting an arbitrary typed value |
 | `min` | `str` | `""` | `"number"` fields: minimum value (string form; empty = unbounded) |
 | `max` | `str` | `""` | `"number"` fields: maximum value |
@@ -105,6 +106,7 @@ is used by every family; each family's base module re-exports
 | `include_in_origin` | `bool \| None` | `None` | Copy into the persisted origin dict, or a label importer's detector import record. `None` = field-type default (`False` for `"file"` / `"password"`, `True` otherwise) |
 | `origin_serializer` | `Callable[[Any], str] \| None` | `None` | Custom value → origin-string conversion for list/dict values |
 | `template_vars` | `tuple[str, ...]` | `()` | Template placeholders the framework substitutes into this field's value; see [Field-value normalization](#field-value-normalization) |
+| `pick` | `"file" \| "folder"` | `"file"` | `"plugin_path"` fields only: whether the browser picks a file or a folder; see [Plugin-served path fields](#plugin-served-path-fields) |
 
 ### `FieldType` values
 
@@ -122,6 +124,7 @@ Defined as `Literal[...]` in `vtscore/plugins/field.py`:
 | `"select"` | Dropdown | `options` must be populated, or `dynamic_options=True` |
 | `"server_path"` | Server filesystem path picker | Confined by `vtscore.security.path_validation.confine_server_filepath` in the normalization pass, which writes the approved path back (so is `"folder"`) |
 | `"checkbox"` | Boolean tickbox | `default` is `"true"` / `"false"`; coerce with `vtscore.plugins.parse_checkbox(value)` |
+| `"plugin_path"` | Text input plus a folder browser the plugin serves | Plain string, opaque to the framework: stripped and defaulted like `"text"`, never path-confined. The browser lists what `get_field_listing()` returns; see [Plugin-served path fields](#plugin-served-path-fields) |
 
 ### Number-field type inference
 
@@ -146,6 +149,54 @@ Delegate to `super()` for keys you don't handle. A dynamic select's declared `op
 render, so the CLI does *not* pin the generated flag's `choices` to them
 and the request schema does not validate against them - the value a
 plugin resolves at runtime is by definition not in the declared list.
+
+### Plugin-served path fields
+
+A `"plugin_path"` field is a path the **plugin** resolves, in a tree only
+the plugin can see: an API that returns folder-structured datasets, a
+bucket, an archive index. The form renders a text box with a *Browse*
+button; the browser walks the tree by calling the plugin's
+`get_field_listing(field_key, path, current_values)` one folder at a time,
+and the picked entry's `path` becomes the field's value. `pick="folder"`
+makes the browser pick a folder (it offers *Use this folder* for any
+folder below the root); the default `pick="file"` picks a file.
+
+```python
+from vtscore.plugins import PathEntry, PathListing, PluginField
+
+fields = [
+    PluginField("dataset", "Dataset", "plugin_path", pick="folder"),
+]
+
+def get_field_listing(self, field_key, path, current_values):
+    if field_key != "dataset":
+        return super().get_field_listing(field_key, path, current_values)
+    node = self._client.list(path)  # your API, with your server-side key
+    return PathListing(
+        directories=[PathEntry(d.name, d.path) for d in node.folders],
+        files=[PathEntry(f.name, f.path, f.modified, f.size) for f in node.files],
+    )
+```
+
+Paths are `/`-separated and relative to the plugin's root, which is the
+empty string `""`; the browser builds its breadcrumb and its *Up* button by
+splitting on `/`. An entry may be a `PathEntry`, a mapping with the same
+keys, or a bare name (its `path` is then the requested folder joined with
+the name). `modified_at` may be a `datetime` or a preformatted string;
+`size_bytes` is shown for files. A plain mapping `{"directories": [...],
+"files": [...]}` is accepted in place of a `PathListing`.
+`normalize_path_listing(listing, path)` coerces any of these into the wire
+shape, raising `ValueError` on a malformed one.
+
+The value is **opaque**: `normalize_field_values` strips it and fills its
+default, but never confines it, because only the plugin knows what it
+names. A plugin that turns it into a filesystem path must confine it
+itself, or use a `"server_path"` field instead. `depends_on` works as for a
+dynamic select, except that a change blanks the field and closes its
+browser instead of fetching anything. Under the CLI the field is a plain
+`--<key>` string flag. The default `get_field_listing` raises
+`NotImplementedError`, so a field nobody serves degrades to a text box with
+a browser that reports the 501.
 
 ### Conditional fields
 
@@ -241,6 +292,7 @@ dataset-import modal picks its view from `ImporterBase.picker_view`.
 |--------|-------------|
 | `resolve_display_name(field_values) -> str` | Returns `display_name`. Dataset importers override it (user-typed `dataset_name`, else `default_display_name(field_values)`); see `vtscore/datasets/importers/base/core.py::ImporterBase`. |
 | `get_field_options(field_key, current_values)` | Options for a `dynamic_options` field; default raises `NotImplementedError`. |
+| `get_field_listing(field_key, path, current_values)` | One folder of a `"plugin_path"` field's tree, as a `PathListing` or a mapping; default raises `NotImplementedError`. See [Plugin-served path fields](#plugin-served-path-fields). |
 | `add_cli_arguments(parser)` | Adds one `argparse` flag per field (`key` with `_` → `-`). `"checkbox"` → `BooleanOptionalAction` (`--<key>` / `--no-<key>`); static `"select"` (not `allow_free_text` / `dynamic_options`) → `choices`; `"number"` → `type=int` or `float` per `is_integer_number()`. |
 | `validate_cli_field_values(field_values)` | Raises `ValueError("Missing required argument: --<flag>")` for a required, default-less, non-checkbox field that is empty, then runs [`normalize_field_values`](#field-value-normalization). |
 | `to_dict()` | Returns the JSON-serialisable plugin metadata used by listing endpoints: `{name, display_name, description, icon, fields, ui_mode, hidden_from_picker}`. |
@@ -503,7 +555,7 @@ The mapping is:
 
 | `field_type` | Marshmallow field |
 |--------------|-------------------|
-| `text`, `url`, `password`, `folder`, `server_path`, `email` | `fields.String` (with non-empty-after-strip validator when required) |
+| `text`, `url`, `password`, `folder`, `server_path`, `plugin_path`, `email` | `fields.String` (with non-empty-after-strip validator when required) |
 | `number` (integer-looking) | `fields.Integer`, plus `validate.Range` from `min` / `max` |
 | `number` (float-looking) | `fields.Float`, plus `validate.Range` from `min` / `max` |
 | `select` | `fields.String` + `validate.OneOf(options)` (static options only; not for `allow_free_text`) |
