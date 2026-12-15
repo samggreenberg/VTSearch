@@ -673,8 +673,9 @@ a feature usually needs no new code:
 - **Settings.** `SettingsStateService.update()` logs `settingChanged` for each
   key whose value the write actually changed, per media type for the
   `{media_type: value}` dicts. Display options that persist as settings (panel
-  drag bars, thumbnail sizes, focus modes) are counted this way, and the
-  Settings dialog's whole-object save counts only what moved.
+  drag bars, thumbnail sizes, focus modes) are counted this way, and a write
+  that carries a whole dict, or every key (the Settings dialog's Reset), counts
+  only what moved.
 - **Clicks.** Put `data-metric="<name>"` on a control (or an ancestor) and
   every click on it logs `click` with `target: <name>`. The listener is
   document-level and capture-phase, so no import and no handler is needed, and
@@ -745,8 +746,14 @@ this codebase, and it is silent.
   `view-controls` are the other consumers.
 
   Two notes on where the seams are. **The Settings modal is deliberately not a
-  consumer**: it edits a *draft* settings signal across *every* media type via
-  a `typeId` loop, not "the current one", so the helper's shape does not fit.
+  consumer**: it edits *every* media type via a `typeId` loop, not "the
+  current one", so the helper's shape does not fit. It reads the live
+  `settingsSignal()` (never a copy taken on open) with its own unanswered
+  writes laid over it, and sends only the keys a control changed, merging a
+  per-type change into the dict as it stands now: `PUT /api/settings` applies
+  every key it is sent, so a whole-object save would write back whatever
+  another component saved since (#5823). Its writes are not torn down with it,
+  so closing it mid-save still lets the store adopt the answer.
   And a preference whose control derives its next value from the current one —
   the `vt-view-controls` size buttons, which also grey out at the ends of the
   ladder — keeps a **local optimistic signal** written on click, with the

@@ -393,8 +393,8 @@ export class AppComponent {
 
   onSettingsImported(): void {
     this.settingsPanel.noteImported();
-    // The modal reloads only its own copy; every other reader of the
-    // settings would keep the values from before the import.
+    // The import was applied server-side; reload the store, which the modal's
+    // panes and every other reader of the settings show.
     this.settingsState.load();
   }
 
