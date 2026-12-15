@@ -63,11 +63,13 @@ import { notchMoves, runNotch, splitAtNotch } from '../../../utils/results-notch
 import { labelsOwed } from '../../../utils/label-quota';
 import { coerceNonEmptyString } from '../../../utils/settings-coerce';
 import { DynamicFieldOptions } from '../../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import { isSoloMediaType } from '../../../utils/solo-media-type';
 import { DomainShiftWarning, domainShiftWarning } from '../../../utils/training-domain';
 import { BalanceComponent } from '../../left-panel/balance/balance.component';
 import { PluginCheckboxComponent } from '../../plugin-checkbox/plugin-checkbox.component';
 import { PluginComboboxComponent } from '../../plugin-combobox/plugin-combobox.component';
+import { PluginPathFieldComponent } from '../../plugin-path-field/plugin-path-field.component';
 import { ProgressBarComponent } from '../../progress-bar/progress-bar.component';
 import { BlurDirective } from '../../../directives/blur.directive';
 
@@ -157,6 +159,7 @@ const COLUMN_ORDER_KEY = 'vtsearch.findResults.columnOrder';
     IconComponent,
     PluginCheckboxComponent,
     PluginComboboxComponent,
+    PluginPathFieldComponent,
     ProgressBarComponent,
     BlurDirective,
   ],
@@ -724,6 +727,10 @@ export class AutoDetectResultsModalComponent implements OnInit {
   readonly fieldOptions = new DynamicFieldOptions((key, values) =>
     this.exportersApi.getFieldOptions(this.activeTab(), key, values),
   );
+
+  /** Lists a folder of one of the active exporter's ``plugin_path`` trees. */
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.exportersApi.getFieldListing(this.activeTab(), key, path, values);
 
   /** The active exporter's fields the user can ever reach: everything but
    *  ``hidden``, whatever the current values make of each ``visible_when``.

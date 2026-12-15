@@ -2,17 +2,18 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 
 import { Observable } from 'rxjs';
 
-import { FieldOptions, ImporterField, ImporterInfo } from '../../models/api.models';
+import { FieldOptions, ImporterField, ImporterInfo, PluginFieldListingResponse } from '../../models/api.models';
 import { DatasourceImportersApiService } from '../../services/datasource-importers-api.service';
 import { apiErrorMessage } from '../../utils/api-error';
 import { FieldOptionsFetcher } from '../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../utils/plugin-field-listing';
 import {
   EMPTY_PLUGIN_FIELDS_STATE,
   PluginFieldsFormComponent,
   PluginFieldsState,
 } from '../plugin-fields-form/plugin-fields-form.component';
 
-/** The two calls this form makes against whichever plugin family backs it.
+/** The calls this form makes against whichever plugin family backs it.
  *
  *  Both {@link DatasourceImportersApiService} and
  *  {@link SeedImportersApiService} satisfy this structurally, so switching
@@ -32,6 +33,12 @@ export interface PluginImportApi {
     fieldKey: string,
     values: Record<string, string>,
   ): Observable<{ options: FieldOptions[] }>;
+  getFieldListing(
+    pluginName: string,
+    fieldKey: string,
+    path: string,
+    values: Readonly<Record<string, unknown>>,
+  ): Observable<PluginFieldListingResponse>;
 }
 
 /** Dynamic form for one media-fetching plugin, rendered from its declared
@@ -84,6 +91,10 @@ export class PluginImportFormComponent {
   /** Fetches a ``dynamic_options`` list from the bound family. */
   readonly fetchOptions: FieldOptionsFetcher = (key, values) =>
     this.api().getFieldOptions(this.importer().name, key, values);
+
+  /** Lists a folder of a ``plugin_path`` field's tree from the bound family. */
+  readonly fetchListing: FieldListingFetcher = (key, path, values) =>
+    this.api().getFieldListing(this.importer().name, key, path, values);
 
   /** What the fields hold, as the form last reported it. */
   readonly fieldsState = signal<PluginFieldsState>(EMPTY_PLUGIN_FIELDS_STATE);

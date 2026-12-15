@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { FieldOptions, ImporterInfo } from '../models/api.models';
+import { FieldOptions, ImporterInfo, PluginFieldListingResponse } from '../models/api.models';
 
 /** Response of ``GET /api/seed-importers``.
  *
@@ -85,6 +85,20 @@ export class SeedImportersApiService {
     return this.http.post<{ options: FieldOptions[] }>(
       `/api/seed-import/${encodeURIComponent(importerName)}/options`,
       { field_key: fieldKey, values },
+    );
+  }
+
+  /** One folder of a ``plugin_path`` field's tree: the importer's
+   *  ``get_field_listing`` for *path* (``''`` is the root). */
+  getFieldListing(
+    importerName: string,
+    fieldKey: string,
+    path: string,
+    values: Readonly<Record<string, unknown>>,
+  ): Observable<PluginFieldListingResponse> {
+    return this.http.post<PluginFieldListingResponse>(
+      `/api/seed-import/${encodeURIComponent(importerName)}/listing`,
+      { field_key: fieldKey, path, values },
     );
   }
 }

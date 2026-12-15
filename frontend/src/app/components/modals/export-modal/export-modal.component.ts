@@ -34,6 +34,7 @@ import { ImporterField } from '../../../models/api.models';
 import { visibleFields } from '../../../utils/plugin-fields';
 import { exporterIconKind } from '../../../utils/exporter-icon';
 import { DynamicFieldOptions } from '../../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import {
   openBlankTab,
   openExternalUrl,
@@ -43,6 +44,7 @@ import type { ExporterEntry } from '../../../generated/api-client/models/exporte
 import type { LabeledElement } from '../../../generated/api-client/models/labeled-element';
 import { PluginCheckboxComponent } from '../../plugin-checkbox/plugin-checkbox.component';
 import { PluginComboboxComponent } from '../../plugin-combobox/plugin-combobox.component';
+import { PluginPathFieldComponent } from '../../plugin-path-field/plugin-path-field.component';
 
 export interface ColumnDef {
   key: string;
@@ -55,7 +57,7 @@ export interface ColumnDef {
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-export-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, ModalComponent, ToastyHintComponent, FieldHintIconComponent, ClipboardCopyComponent, ColumnChooserComponent, IconComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [CommonModule, FormsModule, ModalComponent, ToastyHintComponent, FieldHintIconComponent, ClipboardCopyComponent, ColumnChooserComponent, IconComponent, PluginCheckboxComponent, PluginComboboxComponent, PluginPathFieldComponent],
   templateUrl: './export-modal.component.html',
   styleUrl: './export-modal.component.scss',
 })
@@ -218,6 +220,10 @@ export class ExportModalComponent implements OnInit {
   /** Exporter the in-flight option fetches belong to. Read by the fetcher
    *  above at subscribe time, so it must be set before any refresh. */
   private activeExporterName = '';
+
+  /** Lists a folder of one of the active exporter's ``plugin_path`` trees. */
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.exportersApi.getFieldListing(this.activeExporterName, key, path, values);
 
   /** Dataset display name for default filenames. */
   private readonly datasetName = computed(

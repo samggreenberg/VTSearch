@@ -4,7 +4,8 @@ Built on ``flask_smorest`` so these routes appear in
 ``/api/openapi.json``.
 
 JSON-shaped routes (available-files, combine, stage-demo, clear-staging,
-importer-field-options, importer-suggested-name) use the standard
+importer-field-options, importer-field-listing, importer-suggested-name)
+use the standard
 ``@arguments`` + ``@response`` decorators; schema-level validation
 failures surface as 422.
 Multipart-upload routes (``stage-file``) and plugin-field routes
@@ -46,7 +47,7 @@ from vtscore.datasets.registry import (
 from vtsearch.auth import get_current_user
 from vtsearch.runtime.autofind import import_post_load
 from vtsearch.runtime.import_hooks import fire_dataset_imported
-from vtsearch.routes._plugins import get_plugin_or_404, plugin_field_options, validate_plugin_args
+from vtsearch.routes._plugins import get_plugin_or_404, plugin_field_listing, plugin_field_options, validate_plugin_args
 from vtsearch.routes._policy import abort_if_semantic_only_embedders
 from vtsearch.routes.datasets._helpers import _extract_clipper_params
 from vtsearch.schemas.datasets.importer_fields import (
@@ -54,6 +55,8 @@ from vtsearch.schemas.datasets.importer_fields import (
     ImporterFieldOptionsResponseSchema,
     ImporterSuggestedNameRequestSchema,
     ImporterSuggestedNameResponseSchema,
+    PluginFieldListingRequestSchema,
+    PluginFieldListingResponseSchema,
 )
 from vtsearch.schemas.datasets.load import DatasetLoadStartedResponseSchema
 from vtsearch.schemas.datasets.staging import (
@@ -669,6 +672,31 @@ def importer_field_options(body: dict, importer_name: str):
     assert importer is not None  # narrowed by err check
 
     return plugin_field_options(importer, body)
+
+
+@datasets_staging_bp.route("/api/dataset/import/<importer_name>/listing", methods=["POST"])
+@datasets_staging_bp.arguments(PluginFieldListingRequestSchema)
+@datasets_staging_bp.response(200, PluginFieldListingResponseSchema)
+@datasets_staging_bp.alt_response(400, description="Unknown or non-plugin_path field key.")
+@datasets_staging_bp.alt_response(404, description="Unknown importer name.")
+@datasets_staging_bp.alt_response(500, description="get_field_listing did not return a listing.")
+@datasets_staging_bp.alt_response(501, description="Importer does not implement get_field_listing.")
+@datasets_staging_bp.alt_response(502, description="Remote service backing the listing raised an error.")
+def importer_field_listing(body: dict, importer_name: str):
+    """List one folder of a ``plugin_path`` field's tree.
+
+    The importer's ``get_field_listing(field_key, path, current_values)``
+    is called with the folder to list (``""`` is the root) and a snapshot
+    of the current form values. Errors from the plugin (network failure,
+    a folder that does not exist, etc.) are surfaced as a 502 with the
+    original message so the browser can show them inline.
+    """
+    importer, err = get_plugin_or_404(get_importer, list_importers, importer_name, "importer")
+    if err:
+        return err
+    assert importer is not None  # narrowed by err check
+
+    return plugin_field_listing(importer, body)
 
 
 @datasets_staging_bp.route("/api/dataset/import/<importer_name>/suggested-name", methods=["POST"])

@@ -68,6 +68,7 @@
       <vt-plugin-fields-form
         [fields]="selectedImporterFields"
         [fetchOptions]="fetchFieldOptions"
+        [fetchListing]="fetchFieldListing"
         idPrefix="lif-"
         emptyText="This importer requires no additional configuration."
         (stateChange)="fieldsState.set($event)"

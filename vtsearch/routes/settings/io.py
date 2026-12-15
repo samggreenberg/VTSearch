@@ -12,6 +12,10 @@ POST /api/settings-importers/field-options/<importer_name>
     Resolve one ``dynamic_options`` select field's option list by calling
     the importer's ``get_field_options(field_key, current_values)``.
 
+POST /api/settings-importers/field-listing/<importer_name>
+    List one folder of a ``plugin_path`` field's tree by calling the
+    importer's ``get_field_listing(field_key, path, current_values)``.
+
 POST /api/settings-importers/import/<importer_name>
     Run the named settings importer and apply the imported settings that
     are the user's own (per-user keys, checked as ``PUT /api/settings``
@@ -29,6 +33,10 @@ GET  /api/settings-exporters
 POST /api/settings-exporters/field-options/<exporter_name>
     Resolve one ``dynamic_options`` select field's option list by calling
     the exporter's ``get_field_options(field_key, current_values)``.
+
+POST /api/settings-exporters/field-listing/<exporter_name>
+    List one folder of a ``plugin_path`` field's tree by calling the
+    exporter's ``get_field_listing(field_key, path, current_values)``.
 
 POST /api/settings-exporters/export
     Run the named settings exporter on the current per-user settings.
@@ -49,6 +57,7 @@ from vtsearch.errors import error_response
 from vtsearch import settings
 from vtsearch.routes._plugins import (
     get_plugin_or_404,
+    plugin_field_listing,
     plugin_field_options,
     run_plugin_or_error,
     validate_exporter_field_values,
@@ -57,6 +66,8 @@ from vtsearch.routes._plugins import (
 from vtsearch.schemas.datasets.importer_fields import (
     ImporterFieldOptionsRequestSchema,
     ImporterFieldOptionsResponseSchema,
+    PluginFieldListingRequestSchema,
+    PluginFieldListingResponseSchema,
 )
 from vtsearch.schemas.settings_io import (
     RunSettingsExportRequestSchema,
@@ -122,6 +133,37 @@ def settings_importer_field_options(body: dict, importer_name: str):
     assert importer is not None  # narrowed by err check
 
     return plugin_field_options(importer, body)
+
+
+# ---------------------------------------------------------------------------
+# POST /api/settings-importers/field-listing/<importer_name>
+# ---------------------------------------------------------------------------
+
+
+@settings_io_bp.route("/api/settings-importers/field-listing/<importer_name>", methods=["POST"])
+@settings_io_bp.arguments(PluginFieldListingRequestSchema)
+@settings_io_bp.response(200, PluginFieldListingResponseSchema)
+@settings_io_bp.alt_response(400, description="Unknown or non-plugin_path field key.")
+@settings_io_bp.alt_response(404, description="Unknown settings importer name.")
+@settings_io_bp.alt_response(500, description="get_field_listing did not return a listing.")
+@settings_io_bp.alt_response(501, description="Settings importer does not implement get_field_listing.")
+@settings_io_bp.alt_response(502, description="Remote service backing the listing raised an error.")
+def settings_importer_field_listing(body: dict, importer_name: str):
+    """List one folder of a ``plugin_path`` field's tree on a settings importer.
+
+    Same contract as ``POST /api/dataset/import/<name>/listing``: the
+    plugin's ``get_field_listing(field_key, path, current_values)`` lists
+    one folder of the field's tree, and plugin errors surface as a 502 with
+    the original message so the browser can show it inline.
+    """
+    importer, err = get_plugin_or_404(
+        get_settings_importer, list_settings_importers, importer_name, "settings importer"
+    )
+    if err:
+        return err
+    assert importer is not None  # narrowed by err check
+
+    return plugin_field_listing(importer, body)
 
 
 # ---------------------------------------------------------------------------
@@ -224,6 +266,37 @@ def settings_exporter_field_options(body: dict, exporter_name: str):
     assert exporter is not None  # narrowed by err check
 
     return plugin_field_options(exporter, body)
+
+
+# ---------------------------------------------------------------------------
+# POST /api/settings-exporters/field-listing/<exporter_name>
+# ---------------------------------------------------------------------------
+
+
+@settings_io_bp.route("/api/settings-exporters/field-listing/<exporter_name>", methods=["POST"])
+@settings_io_bp.arguments(PluginFieldListingRequestSchema)
+@settings_io_bp.response(200, PluginFieldListingResponseSchema)
+@settings_io_bp.alt_response(400, description="Unknown or non-plugin_path field key.")
+@settings_io_bp.alt_response(404, description="Unknown settings exporter name.")
+@settings_io_bp.alt_response(500, description="get_field_listing did not return a listing.")
+@settings_io_bp.alt_response(501, description="Settings exporter does not implement get_field_listing.")
+@settings_io_bp.alt_response(502, description="Remote service backing the listing raised an error.")
+def settings_exporter_field_listing(body: dict, exporter_name: str):
+    """List one folder of a ``plugin_path`` field's tree on a settings exporter.
+
+    Same contract as ``POST /api/dataset/import/<name>/listing``: the
+    plugin's ``get_field_listing(field_key, path, current_values)`` lists
+    one folder of the field's tree, and plugin errors surface as a 502 with
+    the original message so the browser can show it inline.
+    """
+    exporter, err = get_plugin_or_404(
+        get_settings_exporter, list_settings_exporters, exporter_name, "settings exporter"
+    )
+    if err:
+        return err
+    assert exporter is not None  # narrowed by err check
+
+    return plugin_field_listing(exporter, body)
 
 
 # ---------------------------------------------------------------------------

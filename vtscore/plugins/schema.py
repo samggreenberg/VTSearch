@@ -24,6 +24,7 @@ email        :class:`fields.String` (no RFC check; see ``_build_text``)
 password     :class:`fields.String`
 folder       :class:`fields.String`
 server_path  :class:`fields.String`
+plugin_path  :class:`fields.String`
 number       :class:`fields.Integer` (integer-looking)
              / :class:`fields.Float`, with :class:`validate.Range`
              attached when :attr:`PluginField.min` / :attr:`max`
@@ -243,7 +244,7 @@ def _build_select(pf: PluginField, kwargs: dict) -> fields.Field:
 
 
 def _build_text(pf: PluginField, kwargs: dict) -> fields.Field:
-    # text / url / email / password / folder / server_path
+    # text / url / email / password / folder / server_path / plugin_path
     # Use ``fields.String`` for emails (not ``fields.Email``) - empty
     # strings are acceptable for non-required fields, and the frontend /
     # plugin can tighten validation if it needs RFC compliance.

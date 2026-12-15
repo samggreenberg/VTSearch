@@ -29,6 +29,16 @@
         (pathSelected)="setValue(field.key, $event); onFieldChanged(field.key)"
         (entered)="submitRequested.emit()"
       ></vt-file-browser>
+    } @else if (field.field_type === 'plugin_path') {
+      <vt-plugin-path-field
+        [inputId]="idPrefix() + field.key"
+        [field]="field"
+        [fetchListing]="fetchListing()"
+        [values]="values()"
+        [value]="values()[field.key] || ''"
+        (pathSelected)="setValue(field.key, $event); onFieldChanged(field.key)"
+        (entered)="submitRequested.emit()"
+      ></vt-plugin-path-field>
     } @else if (field.field_type === 'file') {
       <input
         [id]="idPrefix() + field.key"

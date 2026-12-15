@@ -1,0 +1,15 @@
+// `.browse-row` (path box + Browse button) and `.browse-panel` (the revealed
+// folder-browser chrome) are shared classes in `_components.scss`; this file
+// owns only the field's vertical rhythm and the folder-picking footer.
+.plugin-path-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.pick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}

@@ -6,6 +6,7 @@
   <vt-plugin-fields-form
     [fields]="fields()"
     [fetchOptions]="fetchOptions"
+    [fetchListing]="fetchListing"
     idPrefix="pif-"
     (stateChange)="fieldsState.set($event)"
     (submitRequested)="submit()"

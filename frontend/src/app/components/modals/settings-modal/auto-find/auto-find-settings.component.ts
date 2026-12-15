@@ -9,9 +9,11 @@ import { ImporterField } from '../../../../models/api.models';
 import { visibleFields } from '../../../../utils/plugin-fields';
 import { ExportersApiService } from '../../../../services/exporters-api.service';
 import { DynamicFieldOptions } from '../../../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../../../utils/plugin-field-listing';
 import type { ExporterEntry } from '../../../../generated/api-client/models/exporter-entry';
 import { PluginCheckboxComponent } from '../../../plugin-checkbox/plugin-checkbox.component';
 import { PluginComboboxComponent } from '../../../plugin-combobox/plugin-combobox.component';
+import { PluginPathFieldComponent } from '../../../plugin-path-field/plugin-path-field.component';
 
 /** The selected exporter + its per-exporter field-value map, emitted to the
  *  parent so it can persist both onto the settings object. */
@@ -39,7 +41,7 @@ export interface AutoFindExporterChange {
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-auto-find-settings',
   standalone: true,
-  imports: [FormsModule, FieldHintIconComponent, IconComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [FormsModule, FieldHintIconComponent, IconComponent, PluginCheckboxComponent, PluginComboboxComponent, PluginPathFieldComponent],
   templateUrl: './auto-find-settings.component.html',
 })
 export class AutoFindSettingsComponent implements OnInit {
@@ -96,6 +98,10 @@ export class AutoFindSettingsComponent implements OnInit {
     (key, values) => this.exportersApi.getFieldOptions(this.activeExporter, key, values),
     () => this.commitWorkingValues(),
   );
+
+  /** Lists a folder of one of the active exporter's ``plugin_path`` trees. */
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.exportersApi.getFieldListing(this.activeExporter, key, path, values);
 
   /** The active exporter's field values as one stable, mutable object — what
    *  :class:`DynamicFieldOptions` reads its ``depends_on`` snapshot from and
@@ -160,6 +166,12 @@ export class AutoFindSettingsComponent implements OnInit {
     if (!this.activeExporter) return [];
     const exp = this.exporters().find((e) => e.name === this.activeExporter);
     return (exp?.fields ?? []) as ImporterField[];
+  }
+
+  /** Every field value of the active exporter (what a ``plugin_path``
+   *  browser sends with its listing requests). */
+  activeValues(): Record<string, string> {
+    return this.fieldValues[this.activeExporter] || {};
   }
 
   /** Current value for a field of the active exporter. */

@@ -413,6 +413,15 @@
             @if (field.dynamic_options && fieldOptions.error()[field.key]) {
               <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
             }
+          } @else if (field.field_type === 'plugin_path') {
+            <vt-plugin-path-field
+              [inputId]="'adr-' + field.key"
+              [field]="field"
+              [fetchListing]="fetchFieldListing"
+              [values]="exportFieldValues"
+              [value]="exportFieldValues[field.key] || ''"
+              (pathSelected)="exportFieldValues[field.key] = $event; onExportFieldChanged(field.key)"
+            ></vt-plugin-path-field>
           } @else if (field.field_type === 'number') {
             <input
               [id]="'adr-' + field.key"

@@ -11,8 +11,10 @@ import { visibleFields } from '../../../utils/plugin-fields';
 import type { SettingsImporterEntry } from '../../../generated/api-client/models/settings-importer-entry';
 import { apiErrorMessage } from '../../../utils/api-error';
 import { DynamicFieldOptions } from '../../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import { PluginCheckboxComponent } from '../../plugin-checkbox/plugin-checkbox.component';
 import { PluginComboboxComponent } from '../../plugin-combobox/plugin-combobox.component';
+import { PluginPathFieldComponent } from '../../plugin-path-field/plugin-path-field.component';
 
 type ModalView = 'picker' | 'form';
 
@@ -20,7 +22,7 @@ type ModalView = 'picker' | 'form';
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-settings-importer-modal',
   standalone: true,
-  imports: [FormsModule, ModalComponent, IconComponent, FieldHintIconComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [FormsModule, ModalComponent, IconComponent, FieldHintIconComponent, PluginCheckboxComponent, PluginComboboxComponent, PluginPathFieldComponent],
   templateUrl: './settings-importer-modal.component.html',
   styleUrl: './settings-importer-modal.component.scss',
 })
@@ -69,6 +71,9 @@ export class SettingsImporterModalComponent implements OnDestroy {
   readonly fieldOptions = new DynamicFieldOptions((key, values) =>
     this.settingsIoApi.getImporterFieldOptions(this.selectedImporter!.name, key, values),
   );
+  /** Lists a folder of one of the selected importer's ``plugin_path`` trees. */
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.settingsIoApi.getImporterFieldListing(this.selectedImporter!.name, key, path, values);
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   get modalTitle(): string {

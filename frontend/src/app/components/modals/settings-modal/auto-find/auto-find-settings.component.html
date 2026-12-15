@@ -91,6 +91,15 @@
             @if (field.dynamic_options && fieldOptions.error()[field.key]) {
               <p class="error-text">{{ fieldOptions.error()[field.key] }}</p>
             }
+          } @else if (field.field_type === 'plugin_path') {
+            <vt-plugin-path-field
+              [inputId]="'autofind-' + field.key"
+              [field]="field"
+              [fetchListing]="fetchFieldListing"
+              [values]="activeValues()"
+              [value]="fieldValue(field.key)"
+              (pathSelected)="setFieldValue(field.key, $event)"
+            ></vt-plugin-path-field>
           } @else if (field.field_type === 'number') {
             <input
               type="number"

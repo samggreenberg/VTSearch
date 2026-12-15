@@ -37,10 +37,13 @@ _ARCHIVE_SUFFIXES = (
     ".rar",
 )
 
-#: Field types whose value names a filesystem location the derivation can
-#: read a leaf out of.  ``file`` is handled separately (its value is an
-#: upload object, and files always carry an extension worth stripping).
-_PATH_FIELD_TYPES = frozenset({"server_path", "folder"})
+#: Field types whose value is a ``/``-separated path the derivation can read
+#: a leaf out of: a server location, or an entry in a tree a plugin serves
+#: (``plugin_path``, whose importer overrides ``default_display_name`` when
+#: its paths are ids rather than names).  ``file`` is handled separately (its
+#: value is an upload object, and files always carry an extension worth
+#: stripping).
+_PATH_FIELD_TYPES = frozenset({"server_path", "folder", "plugin_path"})
 
 
 def strip_archive_suffix(name: str) -> str:

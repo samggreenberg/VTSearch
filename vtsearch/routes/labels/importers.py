@@ -13,6 +13,10 @@ POST /api/label-importers/field-options/<importer_name>
     Return dropdown options for a dynamic-options field.  Delegates to
     ``get_field_options(field_key, current_values)`` on the importer.
 
+POST /api/label-importers/field-listing/<importer_name>
+    List one folder of a ``plugin_path`` field's tree.  Delegates to
+    ``get_field_listing(field_key, path, current_values)`` on the importer.
+
 POST /api/label-importers/suggested-name/<importer_name>
     Return the name the importer would give a detector created from the
     current form values.  Delegates to ``default_detector_name(values)``.
@@ -75,6 +79,7 @@ from vtscore.labels.importers import get_label_importer, list_label_importers
 from vtsearch.routes._context import MISSING_CONTEXT_HEADERS, require_dataset_header, require_detector_header
 from vtsearch.routes._plugins import (
     get_plugin_or_404,
+    plugin_field_listing,
     plugin_field_options,
     run_label_importer_or_error,
     validate_plugin_args,
@@ -83,6 +88,8 @@ from vtsearch.schemas.datasets.importer_fields import (
     ImporterFieldOptionsRequestSchema,
     ImporterFieldOptionsResponseSchema,
     ImporterSuggestedNameRequestSchema,
+    PluginFieldListingRequestSchema,
+    PluginFieldListingResponseSchema,
 )
 from vtsearch.schemas.labels import (
     IngestMissingRequestSchema,
@@ -290,6 +297,35 @@ def label_importer_field_options(body: dict, importer_name: str):
     assert importer is not None
 
     return plugin_field_options(importer, body)
+
+
+# ---------------------------------------------------------------------------
+# POST /api/label-importers/field-listing/<importer_name>
+# ---------------------------------------------------------------------------
+
+
+@label_importers_bp.route("/api/label-importers/field-listing/<importer_name>", methods=["POST"])
+@label_importers_bp.arguments(PluginFieldListingRequestSchema)
+@label_importers_bp.response(200, PluginFieldListingResponseSchema)
+@label_importers_bp.alt_response(400, description="Unknown or non-plugin_path field key.")
+@label_importers_bp.alt_response(404, description="Unknown label importer name.")
+@label_importers_bp.alt_response(500, description="get_field_listing did not return a listing.")
+@label_importers_bp.alt_response(501, description="Label importer does not implement get_field_listing.")
+@label_importers_bp.alt_response(502, description="Remote service backing the listing raised an error.")
+def label_importer_field_listing(body: dict, importer_name: str):
+    """List one folder of a ``plugin_path`` field's tree on a label importer.
+
+    Same contract as ``POST /api/dataset/import/<name>/listing``: the
+    plugin's ``get_field_listing(field_key, path, current_values)`` lists
+    one folder of the field's tree, and plugin errors surface as a 502 with
+    the original message so the browser can show it inline.
+    """
+    importer, err = get_plugin_or_404(get_label_importer, list_label_importers, importer_name, "label importer")
+    if err:
+        return err
+    assert importer is not None  # narrowed by err check
+
+    return plugin_field_listing(importer, body)
 
 
 # ---------------------------------------------------------------------------

@@ -60,6 +60,15 @@
                 [(ngModel)]="formValues[field.key]"
                 [placeholder]="field.placeholder || field.description || field.label || field.key"
               />
+            } @else if (field.field_type === 'plugin_path') {
+              <vt-plugin-path-field
+                [inputId]="'sif-' + field.key"
+                [field]="field"
+                [fetchListing]="fetchFieldListing"
+                [values]="formValues"
+                [value]="formValues[field.key] || ''"
+                (pathSelected)="formValues[field.key] = $event; onFormFieldChanged(field.key)"
+              ></vt-plugin-path-field>
             } @else if (field.field_type === 'file') {
               <input
                 [id]="'sif-' + field.key"

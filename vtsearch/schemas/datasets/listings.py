@@ -210,7 +210,19 @@ class ImporterFieldSchema(Schema):
     field_type = fields.String(
         required=True,
         validate=validate.OneOf(
-            ["file", "folder", "url", "text", "password", "email", "number", "select", "server_path", "checkbox"]
+            [
+                "file",
+                "folder",
+                "url",
+                "text",
+                "password",
+                "email",
+                "number",
+                "select",
+                "server_path",
+                "plugin_path",
+                "checkbox",
+            ]
         ),
     )
     label = fields.String()
@@ -305,6 +317,16 @@ class ImporterFieldSchema(Schema):
             "description": (
                 "Framework-substituted template variable names (e.g. ``detector_name``, ``YYYYMMDD``) replaced "
                 "in this field's value before the plugin runs. Advisory for clients; substitution is server-side."
+            )
+        },
+    )
+    pick = fields.String(
+        validate=validate.OneOf(["file", "folder"]),
+        metadata={
+            "description": (
+                "For ``plugin_path`` fields: whether the browser picks a ``file`` or a ``folder``. The browser's "
+                "listings come from the plugin family's listing route (e.g. "
+                "``POST /api/dataset/import/<importer>/listing``)."
             )
         },
     )

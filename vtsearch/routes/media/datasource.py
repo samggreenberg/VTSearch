@@ -15,6 +15,9 @@ endpoints:
         the OpenAPI spec, file-field plugins use multipart)
 * ``POST /api/datasource-import/<importer_name>/options`` -> dynamic
         select options, same contract as the dataset-importer variant.
+* ``POST /api/datasource-import/<importer_name>/listing`` -> one folder
+        of a ``plugin_path`` field's tree, same contract as the
+        dataset-importer variant.
 
 The run endpoint saves the fetched bytes into the per-user
 ``example_media/`` directory and returns the same ``{filename,
@@ -30,10 +33,12 @@ from __future__ import annotations
 from flask_smorest import Blueprint, abort
 
 from vtscore.datasource_importers import get_datasource_importer, list_datasource_importers
-from vtsearch.routes._plugins import get_plugin_or_404, plugin_field_options, validate_plugin_args
+from vtsearch.routes._plugins import get_plugin_or_404, plugin_field_listing, plugin_field_options, validate_plugin_args
 from vtsearch.schemas.datasets.importer_fields import (
     ImporterFieldOptionsRequestSchema,
     ImporterFieldOptionsResponseSchema,
+    PluginFieldListingRequestSchema,
+    PluginFieldListingResponseSchema,
 )
 from vtsearch.schemas.media import (
     DatasourceImportersListResponseSchema,
@@ -140,3 +145,29 @@ def datasource_importer_field_options(body: dict, importer_name: str):
     assert importer is not None  # narrowed by err check
 
     return plugin_field_options(importer, body)
+
+
+@datasource_importers_bp.route("/api/datasource-import/<importer_name>/listing", methods=["POST"])
+@datasource_importers_bp.arguments(PluginFieldListingRequestSchema)
+@datasource_importers_bp.response(200, PluginFieldListingResponseSchema)
+@datasource_importers_bp.alt_response(400, description="Unknown or non-plugin_path field key.")
+@datasource_importers_bp.alt_response(404, description="Unknown datasource importer name.")
+@datasource_importers_bp.alt_response(500, description="get_field_listing did not return a listing.")
+@datasource_importers_bp.alt_response(501, description="Datasource importer does not implement get_field_listing.")
+@datasource_importers_bp.alt_response(502, description="Remote service backing the listing raised an error.")
+def datasource_importer_field_listing(body: dict, importer_name: str):
+    """List one folder of a ``plugin_path`` field's tree.
+
+    Same contract as ``POST /api/dataset/import/<name>/listing``: the
+    plugin's ``get_field_listing(field_key, path, current_values)`` lists
+    one folder of the field's tree, and plugin errors surface as a 502 with
+    the original message so the browser can show it inline.
+    """
+    importer, err = get_plugin_or_404(
+        get_datasource_importer, list_datasource_importers, importer_name, "datasource importer"
+    )
+    if err:
+        return err
+    assert importer is not None  # narrowed by err check
+
+    return plugin_field_listing(importer, body)
