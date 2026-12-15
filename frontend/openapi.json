@@ -15785,6 +15785,134 @@
         ]
       }
     },
+    "/api/labelset-sources/field-listing/{source_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "source_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``, with the\ndeployment default's fixed values laid over the ``values`` snapshot as\nfor ``POST /api/labelset-sources/field-options/<name>``.",
+        "operationId": "labelset_source_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown labelset source name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Labelset source does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on a labelset source.",
+        "tags": [
+          "sync_sources"
+        ]
+      }
+    },
+    "/api/labelset-sources/field-options/{source_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "source_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as the other plugin families' options routes (see\n``POST /api/label-importers/field-options/<name>``), for the auto-export\nforms.  One difference: when *source_name* is the deployment default's\nsource, the values its admin fixed are laid over the ``values``\nsnapshot, winning over any the snapshot carries, since the form never\nholds them.",
+        "operationId": "labelset_source_field_options",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImporterFieldOptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImporterFieldOptionsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-dynamic field key."
+          },
+          "404": {
+            "description": "Unknown labelset source name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_options did not return a list."
+          },
+          "501": {
+            "description": "Labelset source does not implement get_field_options."
+          },
+          "502": {
+            "description": "Remote service backing dynamic options raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return dropdown options for a dynamic-options field on a labelset source.",
+        "tags": [
+          "sync_sources"
+        ]
+      }
+    },
     "/api/learned-sort": {
       "post": {
         "description": "Training is GIL-bound, so run inline it would stall every other request\nserved by the small ``gthread`` pool (votes polls, thumbnails, and even\nmedia bytes).  The endpoint hands the work off to a background daemon\nthread and returns immediately with a ``job_id``; clients poll\n:func:`learned_sort_result` until ``status == \"done\"``.\n\nA small signature cache short-circuits the no-op case: when the votes,\ndetector, balance and thresholding settings are unchanged from the\nmost recent successful run, the previous result is returned directly.\n\nTests can pass ``{\"wait\": true}`` in the body to block until the job\ncompletes and receive the result inline.  The frontend leaves it false.",

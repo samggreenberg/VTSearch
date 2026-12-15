@@ -224,6 +224,12 @@ export class NewDetectorModalComponent implements OnInit {
    *  the source changes, so Create is never live for an instant with one of
    *  them empty. */
   readonly autoExportState = linkedSignal<PluginFieldsState>(() => seededFieldsState(this.autoExportFields()));
+  /** Fetches one of {@link autoExportSource}'s ``dynamic_options`` lists. */
+  readonly fetchAutoExportOptions: FieldOptionsFetcher = (key, values) =>
+    this.labelsetSourcesApi.getFieldOptions(this.autoExportSource()!.name, key, values);
+  /** Lists a folder of one of {@link autoExportSource}'s ``plugin_path`` trees. */
+  readonly fetchAutoExportListing: FieldListingFetcher = (key, path, values) =>
+    this.labelsetSourcesApi.getFieldListing(this.autoExportSource()!.name, key, path, values);
   /** Whether every auto-export field that must be filled in is. */
   readonly autoExportReady = computed(() => !this.autoExportState().blocker);
 

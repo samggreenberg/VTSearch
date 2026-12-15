@@ -235,6 +235,29 @@ Field values flow into `convert(media, params)` as a flat dict keyed by
 twice in one dataset with different settings (e.g. a `video2image`
 that samples 30 frames per video on one row and 5 frames on another).
 
+**Not every field type applies.** A converter's parameters are tunables
+for one transformation of media it is handed, so two field features the
+form-driven families offer have no converter counterpart, and no route
+serves them for converters:
+
+- **`dynamic_options`.** `get_field_options()` exists to compute a list
+  from what the user has entered so far, such as a remote account's
+  queues once its token is filled in. A converter's choices depend on
+  the server rather than on the form (the languages its OCR engine has
+  models for, say), and that is known when the converter is built, so
+  compute `options` then: in the class body, or by assigning
+  `self.fields` in `__init__`. A `dynamic_options` select offers only
+  its static `options`.
+- **`"plugin_path"`.** A converter reads the media it is handed rather
+  than browsing a tree. Ship what it needs with the converter, or take a
+  plain `"text"` field, which renders as a text box. A `"plugin_path"`
+  field renders as a plain text box too, with no **Browse** button.
+
+Parameters also skip the URL and path guards the form-driven families
+get (see [Framework-side
+normalization](README.md#framework-side-normalization)), so a converter
+that takes a path or a URL must validate it itself.
+
 ## Entry-point registration
 
 Out-of-tree converters declare a `vtscore.converters` entry point that

@@ -899,8 +899,10 @@ route of the same shape — `POST /api/dataset/import/<name>/options`
 `POST /api/datasource-import/<name>/options`,
 `POST /api/seed-import/<name>/options`,
 `POST /api/exporters/field-options/<name>` (results exporters),
-`POST /api/settings-importers/field-options/<name>`, and
-`POST /api/settings-exporters/field-options/<name>`. With body
+`POST /api/settings-importers/field-options/<name>`,
+`POST /api/settings-exporters/field-options/<name>`, and
+`POST /api/labelset-sources/field-options/<name>` (see [Fields the admin
+fixed](#fields-the-admin-fixed) for how that one fills in `values`). With body
 `{"field_key": "...", "values": {...}}` each returns
 `{"options": [{"value": "...", "label": "..."}, ...]}` — both the plain-
 string and `(value, label)` shapes are coerced to `{value, label}` before
@@ -972,8 +974,9 @@ beside it — `POST /api/dataset/import/<name>/listing` (dataset importers),
 `POST /api/datasource-import/<name>/listing`,
 `POST /api/seed-import/<name>/listing`,
 `POST /api/exporters/field-listing/<name>` (results exporters),
-`POST /api/settings-importers/field-listing/<name>`, and
-`POST /api/settings-exporters/field-listing/<name>`. With body
+`POST /api/settings-importers/field-listing/<name>`,
+`POST /api/settings-exporters/field-listing/<name>`, and
+`POST /api/labelset-sources/field-listing/<name>`. With body
 `{"field_key": "...", "path": "...", "values": {...}}` each returns
 `{"directories": [{"name", "path", "modified_at"}, ...], "files": [{"name",
 "path", "modified_at", "size_bytes"}, ...], "current_path": "..."}`. A key
@@ -1533,7 +1536,12 @@ of the media system: see [EXTENDING-media.md § Adding a Media
 Converter](EXTENDING-media.md#adding-a-media-converter). Their `fields`
 reach `convert()` as a validated `params` dict rather than as a plugin
 form body, so the [field normalization](#framework-side-field-normalization)
-above does not apply to them.
+above does not apply to them. Nor do [dynamic field
+options](#dynamic-field-options) or [plugin-served path
+browsers](#plugin-served-path-browsers): no converter route serves either
+hook. The library guide's
+[Parameters](../vtscore/docs/extending/converters.md#parameters) says why
+and what to do instead.
 
 ## Adding a Media Source
 
@@ -2397,6 +2405,26 @@ substitution is **opt-in per field** — declare
 `template_vars=("detector_id", "detector_name")` on the `PluginField`
 or the placeholder arrives literal. See [Framework-side field
 normalization](#framework-side-field-normalization).
+
+### Fields the admin fixed
+
+A source's form renders in two places: the auto-export section of the New
+Detector modal, and the Dashboard's **Auto-export…** dialog. Both honour
+[dynamic field options](#dynamic-field-options) and [plugin-served path
+browsers](#plugin-served-path-browsers), through
+`POST /api/labelset-sources/field-options/<name>` and
+`POST /api/labelset-sources/field-listing/<name>`.
+
+Neither form shows the fields the deployment default fixes, and their
+values never reach the browser, so the `values` snapshot a form sends
+lacks them. When `<name>` is the default's source, the route lays the
+fixed values over the snapshot before calling `get_field_options()` or
+`get_field_listing()`, and a fixed value wins over whatever the snapshot
+says for its key, as it does on a push. So a field can depend on one the
+admin fixed: an admin fixes the service URL and token, and the user picks
+a project from the list that token can see. Values arrive raw, as in every
+family's options route: a `{detector_name}` in a fixed value is not
+resolved, since the New Detector form has no detector yet.
 
 ### How it gets invoked
 

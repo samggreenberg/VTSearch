@@ -42,10 +42,10 @@ describe('AutoExportModalComponent', () => {
 
   afterEach(() => httpMock.verify());
 
-  async function load(binding: object | null): Promise<void> {
+  async function load(binding: object | null, sources: object[] = [jsonSource]): Promise<void> {
     await fixture.whenStable();
     httpMock.expectOne('/api/detectors/det1/labelset-source').flush(binding);
-    httpMock.expectOne('/api/labelset-sources').flush([jsonSource]);
+    httpMock.expectOne('/api/labelset-sources').flush(sources);
     await settleZoneless(fixture);
   }
 
@@ -121,5 +121,50 @@ describe('AutoExportModalComponent', () => {
     await load(null);
     expect(fixture.nativeElement.textContent).toContain('not auto-exported anywhere');
     expect(fixture.nativeElement.querySelector('.btn--primary')).toBeFalsy();
+  });
+
+  // #5840: the source's own routes fill in a dynamic select and back a
+  // plugin_path field's browser, rather than the form falling back to the
+  // declared options and a bare text box.
+  it('fetches a dynamic select from the bound source and gives a plugin_path field its browser', async () => {
+    const projectSource = {
+      ...jsonSource,
+      name: 'projects',
+      display_name: 'Projects',
+      fields: [
+        { key: 'account', label: 'Account', field_type: 'text', required: true },
+        {
+          key: 'project',
+          label: 'Project',
+          field_type: 'select',
+          required: true,
+          dynamic_options: true,
+          depends_on: ['account'],
+        },
+        { key: 'folder', label: 'Folder', field_type: 'plugin_path', required: false, pick: 'folder' },
+      ],
+    };
+    await load(
+      {
+        source_name: 'projects',
+        display_name: 'Projects',
+        field_values: { account: 'birds' },
+        inherited: false,
+        fixed_keys: [],
+        missing_fields: [],
+      },
+      [projectSource],
+    );
+
+    const req = httpMock.expectOne('/api/labelset-sources/field-options/projects');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.field_key).toBe('project');
+    expect(req.request.body.values.account).toBe('birds');
+    req.flush({ options: [{ value: 'p-17', label: 'Robins' }] });
+    await settleZoneless(fixture);
+
+    const select = fixture.nativeElement.querySelector('#ae-project') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent?.trim())).toContain('Robins');
+    expect(fixture.nativeElement.querySelector('vt-plugin-path-field')).toBeTruthy();
   });
 });

@@ -67,6 +67,13 @@ FAMILIES = [
         "/api/settings-exporters/field-listing/{name}",
         id="settings-exporter",
     ),
+    pytest.param(
+        "vtsearch.routes.settings.sources",
+        "get_labelset_source",
+        "list_labelset_sources",
+        "/api/labelset-sources/field-listing/{name}",
+        id="labelset-source",
+    ),
 ]
 
 #: The tree the stub serves: an API's collections, as an id-free name tree.

@@ -189,9 +189,9 @@ export class PluginFieldsFormComponent {
   readonly fields = input.required<readonly ImporterField[]>();
 
   /** Fetches the option list of one ``dynamic_options`` field, from
-   *  whichever plugin family backs the form. ``null`` for a family with no
-   *  field-options endpoint (labelset sources): a ``dynamic_options`` field
-   *  then offers the static ``options`` it was declared with. */
+   *  whichever plugin family backs the form. ``null`` for a host with no
+   *  field-options endpoint to call: a ``dynamic_options`` field then offers
+   *  the static ``options`` it was declared with. */
   readonly fetchOptions = input.required<FieldOptionsFetcher | null>();
 
   /** The values to start from in place of the declared defaults: the saved
@@ -206,9 +206,8 @@ export class PluginFieldsFormComponent {
   readonly serverPathMode = input<ServerPathMode>('open');
 
   /** Lists one folder of a ``plugin_path`` field's tree, from the same
-   *  plugin family. ``null`` for a family with no field-listing endpoint
-   *  (labelset sources): a ``plugin_path`` field then renders as a plain
-   *  path box. */
+   *  plugin family. ``null`` for a host with no field-listing endpoint to
+   *  call: a ``plugin_path`` field then renders as a plain path box. */
   readonly fetchListing = input.required<FieldListingFetcher | null>();
 
   /** Prefix for each control's DOM id (``<prefix><field key>``), so two

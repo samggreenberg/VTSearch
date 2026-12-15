@@ -11,13 +11,12 @@
         }
       </p>
       @if (fields().length) {
-        <!-- Labelset sources have no field-options endpoint, and their
-             paths name somewhere to write. -->
+        <!-- A labelset source's paths name somewhere to write. -->
         <vt-plugin-fields-form
           idPrefix="ae-"
           [fields]="fields()"
-          [fetchOptions]="null"
-          [fetchListing]="null"
+          [fetchOptions]="fetchFieldOptions"
+          [fetchListing]="fetchFieldListing"
           [initialValues]="savedValues()"
           serverPathMode="save"
           (stateChange)="fieldsState.set($event)"

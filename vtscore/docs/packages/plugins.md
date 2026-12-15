@@ -198,6 +198,11 @@ browser instead of fetching anything. Under the CLI the field is a plain
 `NotImplementedError`, so a field nobody serves degrades to a text box with
 a browser that reports the 501.
 
+Media converters honour neither this nor dynamic options: no route serves
+either hook for them, so their forms show a text box and the declared
+`options`. [Writing a `MediaConverter` §
+Parameters](../extending/converters.md#parameters) says why.
+
 ### Conditional fields
 
 `visible_when` maps a controlling field's key to the value (or list of

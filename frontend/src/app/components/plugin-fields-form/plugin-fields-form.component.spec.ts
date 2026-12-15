@@ -441,8 +441,8 @@ describe('PluginFieldsFormComponent', () => {
     expect(lastState().values).toEqual({ bucket: 'other-bucket', key: '' });
   });
 
-  // A family with no listing route (labelset sources) still gets a box the
-  // user can type the path into, rather than a browser that can only fail.
+  // A host with no listing route to call still gets a box the user can type
+  // the path into, rather than a browser that can only fail.
   it('renders a plugin_path field as a plain box when the family has no listing route', async () => {
     fixture.componentRef.setInput('fetchListing', null);
     setFields([{ key: 'dataset', field_type: 'plugin_path' }]);
