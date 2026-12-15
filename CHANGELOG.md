@@ -22,6 +22,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Fixed
 
+- **The Settings window no longer undoes what the app saved while it was open** (issue #5823). It saved by sending
+  back every setting as it was when the window opened, so a change made meanwhile was reverted by the window's next
+  save: on Train, picking a left icon size pops the panel tight a moment later, and changing any other setting then
+  sprang the panel back to its old width. The window now sends only the setting you changed, and shows what the rest
+  of the app saves while it is open. Closing it straight after a change no longer cancels the save on its way: the
+  open view used to keep the old value until a reload, and on a slow link the change could be lost. Answering No to
+  **Turn off achievements?** also ticks the box again; it stayed unticked although achievements stayed on.
 - **A detector's labels check who may read or change them** (issue #5820). The label routes, which take a detector's
   name (`/api/detectors/<name>/labels…`), let any signed-in user list any detector's labels, open their media, vote on
   them, save their own votes over them, or import into them. They now apply the rule the registry's routes do: the

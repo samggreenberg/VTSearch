@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { HttpTestingController } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
 import { SettingsModalComponent } from './settings-modal.component';
+import { SettingsStateService } from '../../../services/settings-state.service';
 import { provideZoneless } from '../../../testing/zoneless-testbed';
 import { settleZoneless } from '../../../testing/settle-resource';
 import { provideHttpTesting } from '../../../testing/test-providers';
@@ -10,6 +11,7 @@ describe('SettingsModalComponent', () => {
   let component: SettingsModalComponent;
   let fixture: ComponentFixture<SettingsModalComponent>;
   let httpMock: HttpTestingController;
+  let settingsState: SettingsStateService;
 
   const mockSettings = {
     volume: 50,
@@ -39,7 +41,26 @@ describe('SettingsModalComponent', () => {
     fixture = TestBed.createComponent(SettingsModalComponent);
     component = fixture.componentInstance;
     httpMock = TestBed.inject(HttpTestingController);
+    settingsState = TestBed.inject(SettingsStateService);
   });
+
+  const PUT = { method: 'PUT', url: '/api/settings' };
+
+  /** The settings the fake server holds. `answerPut` applies a PUT's keys to
+   *  it and answers with all of it, as `PUT /api/settings` does. */
+  let server: Record<string, unknown>;
+
+  function answerPut(req: TestRequest = httpMock.expectOne(PUT)): void {
+    server = { ...server, ...req.request.body };
+    req.flush(structuredClone(server));
+  }
+
+  /** Another component writes settings while the modal is open, through the
+   *  app's settings store, as a view does. */
+  function writeElsewhere(changes: Record<string, unknown>): void {
+    settingsState.update(changes).subscribe();
+    answerPut();
+  }
 
   // Minimal matchMedia stub so the "Browser motion" status line can be driven
   // in jsdom (which omits matchMedia). Mirrors the shape ThemeService's spec
@@ -84,26 +105,24 @@ describe('SettingsModalComponent', () => {
       originalMatchMedia;
   });
 
-  // Settle runs ngOnInit, whose forkJoin issues the three parallel GETs (plain
-  // HTTP subscribes don't hold the app unstable, so whenStable resolves before
-  // the flush). Settle again afterwards so the resolved signals repaint.
-  // `extraSettings` layers server-tier keys (e.g. `solo_media_type`) on top.
+  // The first tick runs ngOnInit, which loads the app's settings store (what
+  // the panes read) and fetches the media types and version itself. The
+  // store's resource holds the fixture unstable until its GET is answered, so
+  // answer that before settling; the plain GETs don't hold it. Settle again
+  // afterwards so the resolved signals repaint. `extraSettings` layers keys
+  // (e.g. the server-tier `solo_media_type`) on top of `mockSettings`.
   async function flushInit(extraSettings: Record<string, unknown> = {}): Promise<void> {
+    // Deep-clone so what a test writes never leaks back into mockSettings.
+    server = { ...structuredClone(mockSettings), ...extraSettings };
+    TestBed.tick();
+    httpMock.expectOne({ method: 'GET', url: '/api/settings' }).flush(structuredClone(server));
     await settleZoneless(fixture);
     // ngOnInit also refreshes HuggingFace sign-in status for the HuggingFace tab.
     httpMock
       .expectOne('/api/auth/huggingface/status')
       .flush({ configured: false, authenticated: false, username: '', scopes: '' });
-    // forkJoin makes all requests in parallel: settings, media types, and
-    // version.
-    const settingsReq = httpMock.expectOne('/api/settings');
-    const mediaTypesReq = httpMock.expectOne('/api/media-types');
-    const versionReq = httpMock.expectOne('/api/version');
-    // Deep-clone so per-test component mutations (onGridIconSizeChange, etc.)
-    // never leak back into the shared mockSettings constant.
-    settingsReq.flush({ ...structuredClone(mockSettings), ...extraSettings });
-    mediaTypesReq.flush(mockMediaTypes);
-    versionReq.flush({ version: '2026-05-07T00:00:00Z' });
+    httpMock.expectOne('/api/media-types').flush(mockMediaTypes);
+    httpMock.expectOne('/api/version').flush({ version: '2026-05-07T00:00:00Z' });
     await settleZoneless(fixture);
   }
 
@@ -238,32 +257,34 @@ describe('SettingsModalComponent', () => {
     expect(component.settings().theme).toBe('light');
     // onThemeChange persists twice: ThemeService.setTheme issues its own
     // PUT /api/settings, and save() issues another.
-    const reqs = httpMock.match('/api/settings');
+    const reqs = httpMock.match(PUT);
     expect(reqs.length).toBe(2);
-    reqs.forEach((r) => r.flush(mockSettings));
+    reqs.forEach((r) => answerPut(r));
+    expect(component.settings().theme).toBe('light');
   });
 
   it('should toggle boolean setting and save', async () => {
     await flushInit();
     component.onToggle('show_metadata', false);
     expect(component.settings().show_metadata).toBe(false);
-    httpMock.expectOne('/api/settings').flush(mockSettings);
+    answerPut();
+    expect(component.settings().show_metadata).toBe(false);
   });
 
   it('should update the Show Animations pulldown and save', async () => {
     await flushInit();
     component.onAnimationModeChange('show');
     expect(component.settings().show_animations).toBe('show');
-    httpMock.expectOne('/api/settings').flush(mockSettings);
+    answerPut();
   });
 
   it('should update the RAM / Disk bars pulldown and save (#4227)', async () => {
     await flushInit();
     component.onUsageBarsModeChange('view');
     expect(component.settings().show_usage_bars).toBe('view');
-    const req = httpMock.expectOne('/api/settings');
-    expect(req.request.body.show_usage_bars).toBe('view');
-    req.flush(mockSettings);
+    const req = httpMock.expectOne(PUT);
+    expect(req.request.body).toEqual({ show_usage_bars: 'view' });
+    answerPut(req);
   });
 
   it("hides all of Toasty's hints, then shows them all again (#4680)", async () => {
@@ -272,27 +293,26 @@ describe('SettingsModalComponent', () => {
     expect(component.allHintsHidden()).toBe(false);
 
     component.onHideAllHints();
-    let req = httpMock.expectOne('/api/settings');
-    expect(req.request.body.hide_all_hints).toBe(true);
-    req.flush(mockSettings);
+    let req = httpMock.expectOne(PUT);
+    expect(req.request.body).toEqual({ hide_all_hints: true });
+    answerPut(req);
     expect(component.allHintsHidden()).toBe(true);
 
     // Show All also brings back the hints hidden one at a time, and the ones
-    // a feature's first use retired (#5360).
-    component.settings.update((s) => ({ ...s, hidden_hints: ['train'], used_features: ['browse-pan-zoom'] }));
+    // a feature's first use retired (#5360). HintsService writes those.
+    writeElsewhere({ hidden_hints: ['train'], used_features: ['browse-pan-zoom'] });
     component.onShowAllHints();
-    req = httpMock.expectOne('/api/settings');
-    expect(req.request.body.hide_all_hints).toBe(false);
-    expect(req.request.body.hidden_hints).toEqual([]);
-    expect(req.request.body.used_features).toEqual([]);
-    req.flush(mockSettings);
+    req = httpMock.expectOne(PUT);
+    expect(req.request.body).toEqual({ hide_all_hints: false, hidden_hints: [], used_features: [] });
+    answerPut(req);
     expect(component.noHintsHidden()).toBe(true);
   });
 
   it('enables Show All once a tried feature has retired its hint (#5360)', async () => {
     await flushInit();
     expect(component.noHintsHidden()).toBe(true);
-    component.settings.update((s) => ({ ...s, used_features: ['browse-pan-zoom'] }));
+    // Retired while the modal is open, by a first use elsewhere (#5823).
+    writeElsewhere({ used_features: ['browse-pan-zoom'] });
     expect(component.noHintsHidden()).toBe(false);
   });
 
@@ -308,7 +328,7 @@ describe('SettingsModalComponent', () => {
     ]);
 
     buttons()[0].click();
-    httpMock.expectOne('/api/settings').flush(mockSettings);
+    answerPut();
     await settleZoneless(fixture);
     expect(buttons().map((b) => b.disabled)).toEqual([true, false]);
   });
@@ -337,9 +357,9 @@ describe('SettingsModalComponent', () => {
     box.click();
     await settleZoneless(fixture);
     expect(component.settings().autofind_cli_delete_dataset).toBe(true);
-    const req = httpMock.expectOne('/api/settings');
-    expect(req.request.body.autofind_cli_delete_dataset).toBe(true);
-    req.flush(mockSettings);
+    const req = httpMock.expectOne(PUT);
+    expect(req.request.body).toEqual({ autofind_cli_delete_dataset: true });
+    answerPut(req);
   });
 
   describe('alert switches (#5170)', () => {
@@ -369,9 +389,9 @@ describe('SettingsModalComponent', () => {
       expect(box.checked).toBe(true);
       box.click();
       await settleZoneless(fixture);
-      const req = httpMock.expectOne('/api/settings');
-      expect(req.request.body.import_alerts_enabled).toBe(false);
-      req.flush(mockSettings);
+      const req = httpMock.expectOne(PUT);
+      expect(req.request.body).toEqual({ import_alerts_enabled: false });
+      answerPut(req);
     });
 
     it('offers to pause the AutoFind export only with an exporter picked', async () => {
@@ -385,10 +405,10 @@ describe('SettingsModalComponent', () => {
       expect(box.checked).toBe(true);
       box.click();
       await settleZoneless(fixture);
-      const req = httpMock.expectOne('/api/settings');
-      expect(req.request.body.autofind_export_enabled).toBe(false);
-      expect(req.request.body.autofind_exporter).toBe('email_smtp');
-      req.flush(mockSettings);
+      const req = httpMock.expectOne(PUT);
+      expect(req.request.body).toEqual({ autofind_export_enabled: false });
+      answerPut(req);
+      expect(server['autofind_exporter']).toBe('email_smtp');
     });
   });
 
@@ -410,17 +430,13 @@ describe('SettingsModalComponent', () => {
     component.onBrowseGraphicsChange('reduced');
     expect(component.settings().browse_graphics).toBe('reduced');
     expect(component.browseGraphics).toBe('reduced');
-    httpMock.expectOne('/api/settings').flush(mockSettings);
+    answerPut();
   });
 
   it('should fall back to auto for an unrecognized stored Graphics value', async () => {
-    await flushInit();
-    // The typed union rules this out at compile time, so cast through unknown:
-    // the guard exists for a settings file hand-edited (or written by a newer
+    // The guard exists for a settings file hand-edited (or written by a newer
     // build) with a mode this client doesn't know.
-    component.settings.update(
-      (s) => ({ ...s, browse_graphics: 'turbo' }) as unknown as typeof s,
-    );
+    await flushInit({ browse_graphics: 'turbo' });
     expect(component.browseGraphics).toBe('auto');
   });
 
@@ -428,7 +444,8 @@ describe('SettingsModalComponent', () => {
     await flushInit();
     component.onNumberChange('calibrate_count', 100);
     expect(component.settings().calibrate_count).toBe(100);
-    httpMock.expectOne('/api/settings').flush(mockSettings);
+    answerPut();
+    expect(component.settings().calibrate_count).toBe(100);
   });
 
   it('bounds Rounds to what the server accepts (#5246)', async () => {
@@ -447,13 +464,15 @@ describe('SettingsModalComponent', () => {
     component.resetDefaults();
     // Drain the confirm() promise continuation that issues the GET.
     await new Promise<void>((resolve) => setTimeout(resolve));
-    httpMock.expectOne('/api/settings/defaults').flush({ ...mockSettings, theme: 'light' });
+    httpMock.expectOne('/api/settings/defaults').flush({ ...mockSettings, theme: 'light', calibrate_count: 10 });
     // Applying the defaults persists twice: ThemeService.setTheme PUTs the
-    // new theme, and save() PUTs the full settings object.
-    const reqs = httpMock.match('/api/settings');
+    // new theme, and save() PUTs every default.
+    const reqs = httpMock.match(PUT);
     expect(reqs.length).toBe(2);
-    reqs.forEach((r) => r.flush(mockSettings));
+    expect(reqs[1].request.body).toEqual({ ...mockSettings, theme: 'light', calibrate_count: 10 });
+    reqs.forEach((r) => answerPut(r));
     expect(component.settings().theme).toBe('light');
+    expect(component.settings().calibrate_count).toBe(10);
   });
 
   it('should not reset when confirmation is declined', async () => {
@@ -515,8 +534,9 @@ describe('SettingsModalComponent', () => {
       component.imported.subscribe(imported);
       component.onImportComplete();
       expect(imported).toHaveBeenCalledTimes(1);
-      // No theme in the reload, so it doesn't save one back.
-      httpMock.expectOne('/api/settings').flush({ volume: 50 });
+      // The modal fetches the imported theme to apply it; with none in the
+      // answer, it doesn't save one back.
+      httpMock.expectOne({ method: 'GET', url: '/api/settings' }).flush({ volume: 50 });
     });
   });
 
@@ -572,19 +592,118 @@ describe('SettingsModalComponent', () => {
   });
 
   it('should handle init error gracefully', async () => {
+    TestBed.tick();
+    httpMock.expectOne({ method: 'GET', url: '/api/settings' }).flush({}, { status: 500, statusText: 'Error' });
     await settleZoneless(fixture);
     httpMock
       .expectOne('/api/auth/huggingface/status')
       .flush({ configured: false, authenticated: false, username: '', scopes: '' });
-    const settingsReq = httpMock.expectOne('/api/settings');
-    const mediaTypesReq = httpMock.expectOne('/api/media-types');
-    const versionReq = httpMock.expectOne('/api/version');
-    // Flush the successful siblings first; erroring settings last avoids
-    // forkJoin cancelling the in-flight siblings before they're flushed.
-    mediaTypesReq.flush({ media_types: [] });
-    versionReq.flush({ version: '2026-05-07T00:00:00Z' });
-    settingsReq.flush({}, { status: 500, statusText: 'Error' });
+    httpMock.expectOne('/api/media-types').flush({ media_types: [] });
+    httpMock.expectOne('/api/version').flush({ version: '2026-05-07T00:00:00Z' });
+    await settleZoneless(fixture);
     expect(component.loading()).toBe(false);
     expect(component.error()).toBe('Failed to load settings');
+  });
+
+  it('says so when the media types fail to load', async () => {
+    TestBed.tick();
+    httpMock.expectOne({ method: 'GET', url: '/api/settings' }).flush(structuredClone(mockSettings));
+    await settleZoneless(fixture);
+    httpMock
+      .expectOne('/api/auth/huggingface/status')
+      .flush({ configured: false, authenticated: false, username: '', scopes: '' });
+    // Answer the version first: an error ends the forkJoin and cancels it.
+    httpMock.expectOne('/api/version').flush({ version: '2026-05-07T00:00:00Z' });
+    httpMock.expectOne('/api/media-types').flush({}, { status: 500, statusText: 'Error' });
+    await settleZoneless(fixture);
+    expect(component.loading()).toBe(false);
+    expect(component.error()).toBe('Failed to load settings');
+  });
+
+  describe('saves only what it changed, over the live settings (#5823)', () => {
+    it('leaves a key another component wrote while it was open alone', async () => {
+      await flushInit({ panel_pct_left: { image: 332 } });
+      // The view pops its panel tight and saves the width.
+      writeElsewhere({ panel_pct_left: { image: 214 } });
+      component.onGridIconSizeChange('grid_icon_size_right', 'image', 'L');
+      const req = httpMock.expectOne(PUT);
+      expect(req.request.body).toEqual({ grid_icon_size_right: { image: 'L' } });
+      answerPut(req);
+      expect(settingsState.settingsSignal()?.panel_pct_left).toEqual({ image: 214 });
+    });
+
+    it('merges a per-type change into the dict as another component left it', async () => {
+      await flushInit({ grid_icon_size_left: { audio: 'M', image: 'M' } });
+      writeElsewhere({ grid_icon_size_left: { audio: 'S', image: 'M' } });
+      component.onGridIconSizeChange('grid_icon_size_left', 'image', 'L');
+      const req = httpMock.expectOne(PUT);
+      expect(req.request.body).toEqual({ grid_icon_size_left: { audio: 'S', image: 'L' } });
+      answerPut(req);
+    });
+
+    it('shows what another component wrote while it was open', async () => {
+      await flushInit({ grid_icon_size_left: { audio: 'M' } });
+      component.activeSettingsTab.set('panels');
+      await settleZoneless(fixture);
+      const select = () =>
+        (fixture.nativeElement as HTMLElement).querySelector('#setting-grid-icon-left') as HTMLSelectElement;
+      expect(select().value).toBe('M');
+      writeElsewhere({ grid_icon_size_left: { audio: 'XS' } });
+      await settleZoneless(fixture);
+      expect(select().value).toBe('XS');
+    });
+
+    it('finishes a save the modal closed on, and the app adopts the answer', async () => {
+      await flushInit({ grid_icon_size_left: { image: 'L' } });
+      component.onGridIconSizeChange('grid_icon_size_left', 'image', 'XS');
+      fixture.destroy();
+      const req = httpMock.expectOne(PUT);
+      expect(req.cancelled).toBe(false);
+      answerPut(req);
+      expect(settingsState.settingsSignal()?.grid_icon_size_left).toEqual({ image: 'XS' });
+      // Nothing of the closed modal's own is touched.
+      expect(component.savedVisible()).toBe(false);
+    });
+
+    it('puts the stored value back when a save fails', async () => {
+      await flushInit();
+      component.onNumberChange('calibrate_count', 60);
+      expect(component.settings().calibrate_count).toBe(60);
+      httpMock.expectOne(PUT).flush({ message: 'nope' }, { status: 400, statusText: 'Bad Request' });
+      expect(component.settings().calibrate_count).toBe(50);
+      expect(component.error()).toBe('Failed to save settings');
+    });
+
+    it("keeps a newer change on show when an older one's answer lands", async () => {
+      await flushInit();
+      component.onNumberChange('calibrate_count', 60);
+      component.onNumberChange('calibrate_count', 70);
+      const [first, second] = httpMock.match(PUT);
+      answerPut(first);
+      expect(component.settings().calibrate_count).toBe(70);
+      answerPut(second);
+      expect(component.settings().calibrate_count).toBe(70);
+    });
+
+    it('turns the achievements box back on when the user keeps them', async () => {
+      await flushInit({ enable_achievements: true });
+      // The user answers once the question is on screen, not in the same tick.
+      let answer!: (ok: boolean) => void;
+      vi.spyOn(component['dialog'], 'confirmDestructive').mockReturnValue(
+        new Promise<boolean>((resolve) => (answer = resolve)),
+      );
+      const box = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.checkbox-row')]
+        .find((row) => row.textContent?.includes('Enable achievements'))
+        ?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      expect(box.checked).toBe(true);
+      box.click();
+      await settleZoneless(fixture);
+      expect(box.checked).toBe(false);
+      answer(false);
+      await settleZoneless(fixture);
+      expect(box.checked).toBe(true);
+      expect(component.settings().enable_achievements).toBe(true);
+      httpMock.expectNone(PUT);
+    });
   });
 });
