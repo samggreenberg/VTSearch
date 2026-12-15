@@ -27,7 +27,11 @@ through the [Detector Registry](#detector-registry) routes below, keyed by the
 detector's registry `id`: they check the caller's access and keep the registry
 entry and the labelset file in step. The labelset file is the registry's own
 persistence, never addressed by name for any of those. The label routes that
-follow (save, import, detail, preview, vote) still take the detector's name.
+follow (save, import, detail, preview, vote) still take the detector's name,
+but they check access as the registry routes do (#5820): a name no registry
+entry holds is a 404, and the caller must be the detector's creator or one of
+its readers, else 403. Training takes access, not ownership, so a reader may
+save, import and vote, as on [Set examples](#set-examples).
 
 ### Save labels
 
@@ -44,8 +48,8 @@ as they are.
 
 → `{"success": true, "name": "...", "num_labels": 50}`
 
-404 if the detector is not found; 409 if the detector's vote state isn't
-aligned with the active dataset.
+403 if the caller cannot access the detector; 404 if the detector is not
+found; 409 if the detector's vote state isn't aligned with the active dataset.
 
 ### Import labels into detector
 
@@ -77,8 +81,9 @@ one the detector was trained on.
 `resolved` counts labels resolved into the loaded detector context (0 when no
 context is loaded); `trained` is `true` when a fresh head was retrained.
 
-404 if detector or importer not found. 422 when a field fails validation;
-400 when the importer rejects its input.
+403 if the caller cannot access the detector (checked before the importer
+runs); 404 if detector or importer not found. 422 when a field fails
+validation; 400 when the importer rejects its input.
 
 ### Labels detail
 
@@ -99,7 +104,7 @@ outside the loaded dataset (`cid` null) also carries `blurred`: whether a
 has no Blur / Unblur override to consult. For one inside it, `blurred` is
 `null` and the dataset's [blur state](medias.md#blurred-items) decides.
 
-404 if the detector is not found.
+403 if the caller cannot access the detector; 404 if the detector is not found.
 
 ### Label preview / thumbnail
 
@@ -116,8 +121,8 @@ Serve one saved labelset element, resolved via its origin:
   region votes), audio waveform PNG, or video mid-frame PNG. Much smaller than
   `/preview`.
 
-404 if the detector, element, or file is missing; 500 if a thumbnail can't be
-generated.
+403 if the caller cannot access the detector; 404 if the detector, element,
+or file is missing; 500 if a thumbnail can't be generated.
 
 ### Vote on a saved label
 
@@ -141,8 +146,9 @@ recorded only when the label actually flips.
 → `{"ok": true, "action": "flipped"}` — `action` is `"flipped"`,
 `"removed"`, or `"unchanged"`.
 
-400 (malformed `provenance`), 404 (detector or element not found), 422
-(`target` outside the three values, or an unrecognised `provenance` value).
+400 (malformed `provenance`), 403 (the caller cannot access the detector), 404
+(detector or element not found), 422 (`target` outside the three values, or an
+unrecognised `provenance` value).
 
 ### Export portable bundle
 

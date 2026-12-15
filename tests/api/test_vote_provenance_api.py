@@ -157,6 +157,7 @@ class TestDetectorLabelVoteRoute:
     def _detector_with_one_label(self, client):
         from vtscore.datasets.labelset import LabeledElement, LabelSet
         from vtscore.detectors.labelset_elements import stable_element_id
+        from vtscore.detectors.registry import register_detector
         from vtscore.detectors.store import _detector_path, _write_detector
 
         from vtsearch.state import medias
@@ -171,6 +172,8 @@ class TestDetectorLabelVoteRoute:
         )
         path = _detector_path("prov-test")
         _write_detector(path, {"name": "prov-test", "labelset": LabelSet([el]).to_dict()})
+        # The label routes serve only a registered detector its caller may access (#5820).
+        register_detector(name="prov-test", media_type=media.get("media_type", "audio"), num_training=1)
         return "prov-test", stable_element_id(el), path
 
     def test_a_flip_defaults_to_labelset_review(self, client):
