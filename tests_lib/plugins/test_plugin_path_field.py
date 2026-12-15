@@ -68,7 +68,9 @@ class TestNormalizePathListing:
         )
         assert normalize_path_listing(listing, "birds") == {
             "directories": [{"name": "Robins", "path": "birds/robins", "modified_at": ""}],
-            "files": [{"name": "tally.csv", "path": "birds/tally.csv", "modified_at": "2026-12-01 09:30", "size_bytes": 12}],
+            "files": [
+                {"name": "tally.csv", "path": "birds/tally.csv", "modified_at": "2026-12-01 09:30", "size_bytes": 12}
+            ],
             "current_path": "birds",
         }
 
@@ -89,7 +91,10 @@ class TestNormalizePathListing:
 
     def test_mapping_entries_and_ids_for_paths(self):
         # An id-based API: the path is a chain of ids, the name what users read.
-        listing = {"directories": [{"name": "Birds", "path": "c-17/"}], "files": [{"path": "c-17/f-3", "size_bytes": "40"}]}
+        listing = {
+            "directories": [{"name": "Birds", "path": "c-17/"}],
+            "files": [{"path": "c-17/f-3", "size_bytes": "40"}],
+        }
         result = normalize_path_listing(listing, "")
         assert result["directories"] == [{"name": "Birds", "path": "c-17", "modified_at": ""}]
         # A file with no name is shown by its last path segment.

@@ -138,7 +138,9 @@ class TestListingRouteEveryFamily:
         assert resp.status_code == 200, resp.get_json()
         assert resp.get_json() == {
             "directories": [],
-            "files": [{"name": "Robins", "path": "birds/robins", "modified_at": "2026-12-01 09:30", "size_bytes": 2048}],
+            "files": [
+                {"name": "Robins", "path": "birds/robins", "modified_at": "2026-12-01 09:30", "size_bytes": 2048}
+            ],
             "current_path": "birds",
         }
         # The plugin sees the cleaned path and the form's values.
