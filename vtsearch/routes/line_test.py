@@ -279,7 +279,7 @@ def start_line_test():
     kept = kept_verdict(det_ctx, _tested_dataset(det_ctx)[0])
     labels = kept[0].kept_labels(ids, line_count) if kept is not None and not kept[1] else None
     # Unseeded unless VTSEARCH_SPOT_CHECK_SEED is set, which only the
-    # screenshot harness does, so a refresh frames the same picks.
+    # screenshot harnesses do, so a refresh frames the same picks.
     test = LineTest.start(ids, line_count, beta, posteriors=posteriors, seed=SPOT_CHECK_SEED, labels=labels)
     if labels is not None and kept is not None:
         test.kept_at = kept[0].tested_at

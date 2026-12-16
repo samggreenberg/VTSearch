@@ -110,7 +110,7 @@ def start_precision_check():
     # The walk stops at the F-beta peak, its recall read against the mixture's
     # count of positives - or the balance's cap when the mixture has no
     # estimate (#4419).  Unseeded unless VTSEARCH_SPOT_CHECK_SEED is set, which
-    # only the screenshot harness does, so a refresh frames the same picks
+    # only the screenshot harnesses do, so a refresh frames the same picks
     # (#4330).
     n_pos = detector_walk_positives(det_ctx, beta)
     # The finished check's ranges describe the set the line keeps now (#4483):

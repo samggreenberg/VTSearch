@@ -31,6 +31,5 @@
 <!-- **e** — Cat watching TV. Bad. Most are instant; the ones that make you
      think are the ones that matter. -->
 
-<!-- **f** — Skip ahead thirty-ish votes. Now it's asking about a desk with a
-     laptop, cables, and ONE book. The easy ones are done; this is what it can't
-     call yet. -->
+<!-- **f** — Skip ahead thirty-ish votes. The easy ones are done; now it's
+     asking about the ones it can't call yet. -->
