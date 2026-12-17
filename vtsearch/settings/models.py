@@ -52,6 +52,7 @@ __all__ = [
     "FaceEvenOut",
     "FocusMode",
     "GridIconSize",
+    "ProjectionCompress",
     "ServerSettings",
     "Theme",
     "UsageBarsMode",
@@ -63,6 +64,7 @@ __all__ = [
     "VALID_FOCUS_MODES",
     "VALID_GRID_ICON_SIZES",
     "VALID_PANEL_PX",
+    "VALID_PROJECTION_COMPRESS",
     "VALID_THEMES",
     "VALID_USAGE_BARS_MODES",
 ]
@@ -102,6 +104,11 @@ BrowseIconSize = Literal["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"]
 # ``auto`` (the default) picks per client — probing the WebGL renderer for a
 # software rasterizer and, failing that, latching on measured frame costs.
 BrowseGraphics = Literal["auto", "full", "reduced"]
+# Browse "Compress" (server tier): how tightly each map is snapped onto a grid
+# after the UMAP fit. ``fully`` is a solid grid with one cell per item;
+# ``mostly`` gives the grid 40% spare cells, so thin seams of empty cells stay
+# between clusters and items move less; ``off`` keeps the UMAP layout.
+ProjectionCompress = Literal["off", "mostly", "fully"]
 
 VALID_THEMES: tuple[str, ...] = ("dark", "light", "highviz", "system")
 VALID_ANIMATION_MODES: tuple[str, ...] = ("show", "hide", "os")
@@ -111,6 +118,9 @@ VALID_FOCUS_MODES: tuple[str, ...] = ("click", "hover")
 VALID_BROWSE_COLORMAPS: tuple[str, ...] = ("auto", "heat", "ocean", "gray")
 VALID_BROWSE_GRAPHICS: tuple[str, ...] = ("auto", "full", "reduced")
 VALID_BROWSE_ICON_SIZES: tuple[str, ...] = ("XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL")
+# The Browse "Compress" levels, mildest first; the library's
+# ``vtscore.projection.gridsnap.COMPRESS_LEVELS`` (a test keeps the two equal).
+VALID_PROJECTION_COMPRESS: tuple[str, ...] = ("off", "mostly", "fully")
 # Allowed range (CSS px) for the saved left/right panel widths. The floor keeps
 # a panel usable; the ceiling is a sanity bound only. The frontend resize logic
 # already constrains a panel to the available layout space (viewport minus the
@@ -434,13 +444,14 @@ class ServerSettings(BaseModel):
     # forces a recompute instead of serving a layout fit under the old params.
     projection_n_neighbors: Annotated[int, _clamp(2, 200)] = PROJECTION_N_NEIGHBORS
     projection_min_dist: Annotated[float, _clamp(0.0, 0.99)] = PROJECTION_MIN_DIST
-    # Browse "Compress": snap each map onto a solid grid, one item per bin,
-    # after the UMAP fit (ShuffleSnap; ``vtscore.projection.gridsnap``). Fills
-    # the frame where UMAP leaves empty oceans between clusters, at the price
-    # of moving every item a little off its UMAP position. Keyed into the
-    # persisted projection like the knobs above, so flipping it refits a map
-    # on its next build. Read-only over the API, like every server-tier key.
-    projection_compress: bool = PROJECTION_COMPRESS_DEFAULT
+    # Browse "Compress": snap each map onto a grid, one item per bin, after
+    # the UMAP fit (ShuffleSnap; ``vtscore.projection.gridsnap``), ``mostly``
+    # or ``fully`` (see ``ProjectionCompress``). Fills the frame where UMAP
+    # leaves empty oceans between clusters, at the price of moving every item
+    # a little off its UMAP position. Keyed into the persisted projection like
+    # the knobs above, so changing it refits a map on its next build.
+    # Read-only over the API, like every server-tier key.
+    projection_compress: ProjectionCompress = PROJECTION_COMPRESS_DEFAULT
 
     # Per-media-type zero-shot tag vocabulary used to name map regions in Tags
     # mode, replacing the built-in AudioSet-527 / OpenImages-600 lists (one

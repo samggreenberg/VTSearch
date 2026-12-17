@@ -299,6 +299,19 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
     return this.mediaTypes().find((mt) => mt.type_id === value)?.name || value;
   }
 
+  /** The server's Browse "Compress" level, for the read-only Server
+   *  settings row. Anything but a known level reads as Off, the default. */
+  readonly compressDisplay = computed(() => {
+    switch (this.settings().projection_compress) {
+      case 'fully':
+        return 'Fully (solid grid)';
+      case 'mostly':
+        return 'Mostly (grid with gaps)';
+      default:
+        return 'Off';
+    }
+  });
+
   /** Toasty's hints (#4680): Hide All has nothing to do once "Hide all
    *  hints" is on, and Show All has nothing to do while no hint is hidden,
    *  by hand or by a first use of the feature it teaches (#5360). */

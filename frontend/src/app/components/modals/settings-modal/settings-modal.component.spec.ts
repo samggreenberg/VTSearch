@@ -216,6 +216,26 @@ describe('SettingsModalComponent', () => {
     });
   });
 
+  describe('the Server tab Compress row', () => {
+    const compressValue = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('.form-group')]
+        .find((el) => el.querySelector('.form-label')?.textContent?.startsWith('Compress Browse maps:'))
+        ?.querySelector('.server-value')
+        ?.textContent?.trim();
+
+    it.each([
+      [{}, 'Off'],
+      [{ projection_compress: 'off' }, 'Off'],
+      [{ projection_compress: 'mostly' }, 'Mostly (grid with gaps)'],
+      [{ projection_compress: 'fully' }, 'Fully (solid grid)'],
+    ])('shows %o as %s', async (extraSettings, shown) => {
+      await flushInit(extraSettings);
+      component.activeSettingsTab.set('server');
+      await settleZoneless(fixture);
+      expect(compressValue()).toBe(shown);
+    });
+  });
+
   describe('the per-type tab bars (#5106)', () => {
     const tabNames = () =>
       Array.from(fixture.nativeElement.querySelectorAll('.view-tab') as NodeListOf<HTMLElement>).map((el) =>

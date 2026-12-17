@@ -102,10 +102,12 @@ def projection_params_match(proj: Any, ctx: DatasetContext | None = None) -> boo
     before it was recorded, so those layouts correctly fail against today's
     ``compact=False`` and get refit.
 
-    Compression is read off the stamped ``grid``: a layout snapped onto a grid
-    matches only while ``projection_compress`` is on, and an unsnapped one
-    (including every layout written before compression existed) only while it
-    is off, so flipping the setting refits the map on its next build.
+    Compression is read off the stamped ``grid_room``: a layout matches only
+    while ``projection_compress`` names a level with that same room (cells per
+    item, :data:`~vtscore.projection.gridsnap.COMPRESS_ROOM`), and an
+    unsnapped one (including every layout written before compression existed)
+    only while it is ``"off"``.  Changing the setting, or retuning a level's
+    room, refits the map on its next build.
 
     The seed only matters one way.  With no seed asked for (the shipped
     default), any layout serves: a seeded fit is as good an unseeded layout as
@@ -115,6 +117,7 @@ def projection_params_match(proj: Any, ctx: DatasetContext | None = None) -> boo
     if getattr(proj, "method", None) != "umap":
         return True
     from vtscore.config import PROJECTION_MIN_DIST, PROJECTION_N_NEIGHBORS  # noqa: PLC0415
+    from vtscore.projection.gridsnap import compress_room  # noqa: PLC0415
     from vtscore.projection.params import resolve_projection_params  # noqa: PLC0415
 
     stored_n = proj.n_neighbors if proj.n_neighbors is not None else PROJECTION_N_NEIGHBORS
@@ -126,9 +129,21 @@ def projection_params_match(proj: Any, ctx: DatasetContext | None = None) -> boo
         stored_n == want.n_neighbors
         and math.isclose(stored_d, want.min_dist, abs_tol=1e-9)
         and stored_c == want.compact
-        and (getattr(proj, "grid", None) is not None) == want.compress
+        and _stamped_room(proj) == compress_room(want.compress)
         and (want.random_state is None or getattr(proj, "random_state", None) == want.random_state)
     )
+
+
+def _stamped_room(proj: Any) -> float | None:
+    """The room of the grid *proj* was compressed onto; ``None`` for no grid.
+
+    A grid without a stamped room reads as NaN, which matches no level, so
+    such a layout is refit rather than served under the wrong one.
+    """
+    if getattr(proj, "grid", None) is None:
+        return None
+    room = getattr(proj, "grid_room", None)
+    return math.nan if room is None else float(room)
 
 
 def load_persisted_layout(

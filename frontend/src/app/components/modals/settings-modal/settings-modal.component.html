@@ -439,8 +439,8 @@
             <div class="server-value">{{ settings().enable_metrics === false ? 'Off' : 'On' }}</div>
           </div>
           <div class="form-group">
-            <label class="form-label" title="When on, each Browse map is compressed onto a solid grid after it is laid out: every item gets its own cell, as close as possible to where the layout put it, so the map fills the frame instead of leaving empty space between clusters. Set with the projection_compress setting in the server's settings file; takes effect on the next map build.">Compress Browse maps:</label>
-            <div class="server-value">{{ settings().projection_compress ? 'On' : 'Off' }}</div>
+            <label class="form-label" title="Whether each Browse map is compressed onto a grid after it is laid out, every item in its own cell as close as possible to where the layout put it. Fully fills a solid block with no gaps; Mostly leaves some cells empty, so thin seams stay between clusters and items move less. Set with the projection_compress setting in the server's settings file (off, mostly or fully); takes effect on the next map build.">Compress Browse maps:</label>
+            <div class="server-value">{{ compressDisplay() }}</div>
           </div>
           <div class="form-group">
             <label class="form-label" title="When set, this server is streamlined to a single media type: the Add Dataset picker hides importers and tabs that can't produce it (and preselects it on the rest), the New Detector media picker and Import Defaults collapse to this type, converters that output other types are filtered out, and fields that could only name this type (Find Results, the metadata panes, the Dashboard's Type columns) are hidden. Set with --solo-media-type or the solo_media_type setting.">Solo media type:</label>

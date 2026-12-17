@@ -446,8 +446,13 @@
             "type": "object"
           },
           "projection_compress": {
+            "enum": [
+              "off",
+              "mostly",
+              "fully"
+            ],
             "readOnly": true,
-            "type": "boolean"
+            "type": "string"
           },
           "saved_datasets_dir": {
             "readOnly": true,

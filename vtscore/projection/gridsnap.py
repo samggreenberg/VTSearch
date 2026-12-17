@@ -1,13 +1,23 @@
-"""Compress a VTSBrowse layout onto a solid grid, one item per cell.
+"""Compress a VTSBrowse layout onto a grid, one item per cell.
 
 UMAP lays clusters out faithfully but leaves wide empty "oceans" between the
 islands, so after zoom-to-fit most of the canvas is dead water.  The rigid
 packer in :mod:`vtscore.projection.compaction` closes the gaps *between*
-islands; this module goes further and fills the frame completely.  Every item
-is moved to its own cell of a near-rectangular lattice with exactly as many
-cells as items, choosing the one-to-one assignment that moves the items as
-little as possible (least total squared displacement), so each item stays close
-to where UMAP put it and the map keeps its large-scale arrangement.
+islands; this module goes further and fills the frame.  Every item is moved to
+its own cell of a near-rectangular lattice, choosing the assignment that moves
+the items as little as possible (least total squared displacement), so each
+item stays close to where UMAP put it and the map keeps its large-scale
+arrangement.
+
+How full the frame gets is the grid's *room*, its cells per item, which the
+operator picks as a Compress level (:data:`COMPRESS_ROOM`):
+
+- ``"fully"`` (room 1): exactly as many cells as items, a solid block with no
+  gaps at all.
+- ``"mostly"`` (room 1.4): 40% more cells than items, and the assignment picks
+  which cells stay empty.  The spare cells collect where UMAP had space, so
+  the clusters keep thin seams of empty cells between them and every item
+  moves less than on a solid grid.
 
 The assignment is solved by `ShuffleSnap <https://arxiv.org/abs/2612.06808>`_
 (Kyle McDonald, 2026; the ``shufflesnap`` package): a local search that runs
@@ -20,7 +30,9 @@ dense exact solver would need the full N x N cost matrix.
 pyramid's bins (:mod:`vtscore.projection.pyramid`): squares for media with
 thumbnails, hexagons for text.  A grid that does not line up with those bins
 aliases against them (stripes of empty bins at the deepest zoom, a density
-moiré above it), so the grid is built in the bins' own geometry:
+moiré above it), so the grid is built in the bins' own geometry.  The
+counts below are for a solid grid; with room to spare a bin holds at most
+that many, fewer where it covers empty cells:
 
 - ``"square"``: unit cells, item centres at ``(col + 0.5, row + 0.5)``.  At
   cell side 1 every square bin holds exactly one item, and since the square
@@ -59,6 +71,14 @@ from vtscore.projection.hexbin import SQRT3
 #: tiles with (:data:`~vtscore.projection.pyramid.BIN_SHAPES`).
 GRID_SHAPES: tuple[str, ...] = ("hex", "square")
 
+#: The Compress levels (the ``projection_compress`` setting), each with its
+#: grid's room in cells per item, or ``None`` for ``"off"`` (the layout stays
+#: where UMAP put it).  See the module docstring.
+COMPRESS_ROOM: dict[str, float | None] = {"off": None, "mostly": 1.4, "fully": 1.0}
+
+#: The Compress level names, mildest first.
+COMPRESS_LEVELS: tuple[str, ...] = tuple(COMPRESS_ROOM)
+
 #: The pyramid radius whose bins are exactly one grid cell: the square side and
 #: the hex column spacing are both ``radius·√3`` (see
 #: :mod:`vtscore.projection.squarebin`), and both lattices here have a cell
@@ -81,14 +101,28 @@ _HEX_NUDGE = (0.013, 0.007)
 _SEED = 0
 
 
-def snap_to_grid(coords: np.ndarray, shape: str = "square") -> np.ndarray:
-    """Return *coords* compressed onto a solid grid of *shape*, one item per cell.
+def compress_room(level: str) -> float | None:
+    """The room (cells per item) of Compress *level*; ``None`` for ``"off"``.
 
-    *coords* is an ``(N, 2)`` layout.  The grid has exactly ``N`` cells, with
-    its width-to-height ratio matched to the layout's bounding box so the map
-    keeps its overall proportions; a last row that is only partly filled is
-    centred.  Returns an ``(N, 2)`` float32 array of cell centres, row ``i``
-    being item ``i``'s cell, in the lattice described in the module docstring.
+    Raises :class:`ValueError` for a name that is not in
+    :data:`COMPRESS_LEVELS`.
+    """
+    if level not in COMPRESS_LEVELS:
+        raise ValueError(f"compress level must be one of {COMPRESS_LEVELS}, got {level!r}")
+    return COMPRESS_ROOM[level]
+
+
+def snap_to_grid(coords: np.ndarray, shape: str = "square", *, room: float = 1.0) -> np.ndarray:
+    """Return *coords* compressed onto a grid of *shape*, one item per cell.
+
+    *coords* is an ``(N, 2)`` layout.  The grid has about ``room · N`` cells,
+    with its width-to-height ratio matched to the layout's bounding box so the
+    map keeps its overall proportions.  At ``room=1`` (the default) it has
+    exactly ``N`` cells, a solid block whose last row, if only partly filled,
+    is centred; above 1 it is a full rectangle whose spare cells the
+    assignment leaves empty wherever moving the items least puts them.
+    Returns an ``(N, 2)`` float32 array of cell centres, row ``i`` being item
+    ``i``'s cell, in the lattice described in the module docstring.
 
     Degenerate layouts are handled without a solve: an empty layout comes back
     empty, a single item sits at the first cell's centre, and a layout with no
@@ -96,6 +130,8 @@ def snap_to_grid(coords: np.ndarray, shape: str = "square") -> np.ndarray:
     """
     if shape not in GRID_SHAPES:
         raise ValueError(f"grid shape must be one of {GRID_SHAPES}, got {shape!r}")
+    if not (math.isfinite(room) and room >= 1.0):
+        raise ValueError(f"room must be a finite number of cells per item, at least 1, got {room!r}")
     pts = np.ascontiguousarray(coords, dtype=np.float64)
     if pts.ndim != 2 or pts.shape[1] != 2:
         raise ValueError(f"coords must be (N, 2), got shape {pts.shape}")
@@ -108,7 +144,13 @@ def snap_to_grid(coords: np.ndarray, shape: str = "square") -> np.ndarray:
     import shufflesnap as ss  # noqa: PLC0415 - compiled kernel, loaded on first use
 
     pitch_y = 1.0 if shape == "square" else _HEX_ROW_PITCH
-    grid = ss.Grid.for_count(n, aspect=_cell_aspect(pts, pitch_y), pitch=(1.0, pitch_y))
+    n_cells = max(n, math.ceil(n * room))
+    grid = ss.Grid.for_count(
+        n_cells,
+        aspect=_cell_aspect(pts, pitch_y),
+        partial="center" if n_cells == n else "free",
+        pitch=(1.0, pitch_y),
+    )
     if n == 1:
         cells = grid.lattice[:1]
     else:
@@ -161,4 +203,12 @@ def grid_base_radius(bounds: tuple[float, float, float, float], base_cols: float
     return GRID_UNIT_RADIUS * (2.0**level0)
 
 
-__all__ = ["GRID_SHAPES", "GRID_UNIT_RADIUS", "grid_base_radius", "snap_to_grid"]
+__all__ = [
+    "COMPRESS_LEVELS",
+    "COMPRESS_ROOM",
+    "GRID_SHAPES",
+    "GRID_UNIT_RADIUS",
+    "compress_room",
+    "grid_base_radius",
+    "snap_to_grid",
+]

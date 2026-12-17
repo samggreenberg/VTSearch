@@ -197,14 +197,16 @@ PROJECTION_DEFAULTS_BY_EMBEDDER: dict[str, tuple[int, float]] = {
 PROJECTION_COMPACT_DEFAULT = False
 
 # Compress (``snap_to_grid``) default: whether a Browse map is snapped onto a
-# solid grid, one item per bin, by ShuffleSnap after the UMAP fit
-# (``vtscore.projection.gridsnap``).  It fills the whole frame where UMAP leaves
-# empty oceans between clusters, at the price of moving every item a little off
-# its UMAP position.  Off by default: it is unscored against the Part 1 sweep's
+# grid, one item per bin, by ShuffleSnap after the UMAP fit
+# (``vtscore.projection.gridsnap``), and how tightly.  ``"fully"`` fills the
+# whole frame where UMAP leaves empty oceans between clusters; ``"mostly"``
+# leaves 40% spare cells so thin seams stay between them; ``"off"`` keeps the
+# UMAP layout.  Either level moves every item a little off its UMAP position.
+# Off by default: compression is unscored against the Part 1 sweep's
 # separability and structure metrics, which the rigid compaction above lost on.
-# Operators turn it on per deployment with the ``projection_compress`` server
+# Operators pick a level per deployment with the ``projection_compress`` server
 # setting (``data/settings.json``).
-PROJECTION_COMPRESS_DEFAULT = False
+PROJECTION_COMPRESS_DEFAULT = "off"
 
 # Seed for the Browse projection's UMAP fit.  Unset (``None``, the default) is
 # the shipped behaviour: an unseeded fit keeps UMAP's numba parallelism on, and

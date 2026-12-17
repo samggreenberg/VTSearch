@@ -222,14 +222,15 @@ def test_compact_true_round_trips_distinctly_from_unstamped(tmp_path):
 
 
 def test_grid_stamp_round_trips(tmp_path):
-    """A compressed layout's ``grid`` survives persistence, so the freshness check can read it."""
+    """A compressed layout's ``grid`` and room survive persistence, so the freshness check can read them."""
     path = _make_container(tmp_path)
     base = _make_projection()
-    proj = Projection(base.projection_id, base.ids, base.coords, "umap", 15, 0.1, False, None, "hex")
+    proj = Projection(base.projection_id, base.ids, base.coords, "umap", 15, 0.1, False, None, "hex", 1.4)
     append_projection(path, proj, build_pyramid(proj, bin_shape="hex", n_levels=3))
     loaded = read_projection(path, "hex")
     assert loaded is not None
     assert loaded[0].grid == "hex"
+    assert loaded[0].grid_room == 1.4
 
 
 def test_projection_without_params_reads_back_none(tmp_path):
@@ -244,3 +245,4 @@ def test_projection_without_params_reads_back_none(tmp_path):
     assert loaded[0].compact is None
     assert loaded[0].random_state is None
     assert loaded[0].grid is None
+    assert loaded[0].grid_room is None

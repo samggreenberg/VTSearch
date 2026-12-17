@@ -20,6 +20,7 @@ from vtsearch.settings.models import (
     VALID_BROWSE_GRAPHICS,
     VALID_FOCUS_MODES,
     VALID_GRID_ICON_SIZES,
+    VALID_PROJECTION_COMPRESS,
     VALID_THEMES,
     VALID_USAGE_BARS_MODES,
 )
@@ -264,11 +265,12 @@ class AppSettingsSchema(Schema):
     # report whether ``POST /api/metrics`` records anything. Not in
     # ``SettingsUpdateSchema`` - not editable via PUT.
     enable_metrics = fields.Boolean(dump_only=True)
-    # Server-tier Browse "Compress" switch: whether maps are snapped onto a
-    # solid grid after the UMAP fit. Set by editing the persisted settings
-    # file; surfaced read-only here so the Server settings tab can report it.
-    # Not in ``SettingsUpdateSchema`` - not editable via PUT.
-    projection_compress = fields.Boolean(dump_only=True)
+    # Server-tier Browse "Compress" level: how tightly maps are snapped onto a
+    # grid after the UMAP fit (``off`` / ``mostly`` / ``fully``). Set by
+    # editing the persisted settings file; surfaced read-only here so the
+    # Server settings tab can report it. Not in ``SettingsUpdateSchema`` - not
+    # editable via PUT.
+    projection_compress = fields.String(dump_only=True, validate=validate.OneOf(VALID_PROJECTION_COMPRESS))
 
     # AutoFind (per-user, editable from the AutoFind settings tab).
     # ``autofind_detectors`` is each user's own list of detectors that auto-run

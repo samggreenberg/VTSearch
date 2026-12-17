@@ -26,6 +26,7 @@ def _pyramid_to_meta(projection: Projection, pyramid: Pyramid) -> dict[str, Any]
         "compact": projection.compact,
         "random_state": projection.random_state,
         "grid": projection.grid,
+        "grid_room": projection.grid_room,
         "bin_shape": pyramid.bin_shape,
         "base_radius": pyramid.base_radius,
         "tile_span": pyramid.tile_span,
@@ -72,6 +73,7 @@ def _rebuild_from_npz_arrays(
         random_state=meta.get("random_state"),
         # Uncompressed, and every container written before compression existed.
         grid=meta.get("grid"),
+        grid_room=meta.get("grid_room"),
     )
 
     levels = [LevelMeta(level=lm["level"], radius=lm["radius"], n_cells=lm["n_cells"]) for lm in meta["levels"]]

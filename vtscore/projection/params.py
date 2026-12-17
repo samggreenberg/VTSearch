@@ -30,9 +30,12 @@ paths thread into ``fit_projection`` and stamp onto the frozen
 
 ``compress`` is the operator's ``projection_compress`` server setting, read
 with :func:`~vtscore.config.get_setting` (default
-:data:`~vtscore.config.PROJECTION_COMPRESS_DEFAULT`, off): whether the layout
-is snapped onto a solid grid after the fit (:mod:`vtscore.projection.gridsnap`).
-Unlike the UMAP knobs it has no per-embedder value; the setting is the answer.
+:data:`~vtscore.config.PROJECTION_COMPRESS_DEFAULT`, ``"off"``): whether the
+layout is snapped onto a grid after the fit, and how tightly
+(:data:`~vtscore.projection.gridsnap.COMPRESS_LEVELS`: ``"off"``,
+``"mostly"`` or ``"fully"``; see :mod:`vtscore.projection.gridsnap`).  A value
+that names no level reads as the default.  Unlike the UMAP knobs it has no
+per-embedder value; the setting is the answer.
 
 ``random_state`` is :data:`~vtscore.config.PROJECTION_SEED`, set by the
 ``VTSEARCH_PROJECTION_SEED`` environment variable and ``None`` (an unseeded,
@@ -79,10 +82,11 @@ class ProjectionParams:
     compact: bool
     #: The UMAP seed, or ``None`` for the shipped unseeded fit.
     random_state: int | None = None
-    #: Snap the layout onto a solid grid after the fit (the
-    #: ``projection_compress`` setting).  Last, so positional constructions
-    #: written before it existed keep their meaning.
-    compress: bool = PROJECTION_COMPRESS_DEFAULT
+    #: The Compress level the layout is snapped onto a grid at after the fit
+    #: (the ``projection_compress`` setting: ``"off"``, ``"mostly"`` or
+    #: ``"fully"``).  Last, so positional constructions written before it
+    #: existed keep their meaning.
+    compress: str = PROJECTION_COMPRESS_DEFAULT
 
 
 def projection_embedder_for(ctx: DatasetContext | None) -> str | None:
@@ -131,14 +135,21 @@ def _settings_overrides() -> tuple[int | None, float | None]:
     )
 
 
-def _compress_setting() -> bool:
-    """The operator's ``projection_compress`` setting; off when unreadable."""
+def _compress_setting() -> str:
+    """The operator's ``projection_compress`` level; the default when unreadable.
+
+    A value that names no Compress level (a typo, or a library caller's
+    ``True``) reads as the default too, rather than failing every fit.
+    """
+    from vtscore.projection.gridsnap import COMPRESS_LEVELS  # noqa: PLC0415
+
     try:
         from vtscore.config import get_setting  # noqa: PLC0415
 
-        return bool(get_setting("projection_compress"))
+        level = get_setting("projection_compress")
     except Exception:
         return PROJECTION_COMPRESS_DEFAULT
+    return level if level in COMPRESS_LEVELS else PROJECTION_COMPRESS_DEFAULT
 
 
 def resolve_projection_params(ctx: DatasetContext | None = None) -> ProjectionParams:

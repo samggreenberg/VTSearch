@@ -152,24 +152,46 @@ def test_compaction_preserves_finiteness_and_dtype():
     assert np.isfinite(proj.coords).all()
 
 
-def test_compress_snaps_the_umap_layout_onto_a_grid():
+@pytest.mark.parametrize(("level", "room"), [("fully", 1.0), ("mostly", 1.4)])
+def test_compress_snaps_the_umap_layout_onto_a_grid(level, room):
     """``compress`` puts every item in its own cell of a grid of *grid_shape* bins."""
     mat = _clustered_matrix(seed=5)
     ids = list(range(mat.shape[0]))
-    proj = fit_projection(mat, ids, n_neighbors=10, random_state=3, compress=True, grid_shape="square")
+    proj = fit_projection(mat, ids, n_neighbors=10, random_state=3, compress=level, grid_shape="square")
     assert proj.method == "umap"
     assert proj.grid == "square"
+    assert proj.grid_room == room
     assert proj.coords.dtype == np.float32
     np.testing.assert_allclose(proj.coords - np.floor(proj.coords), 0.5)
     assert len(np.unique(np.floor(proj.coords), axis=0)) == len(ids)
+
+
+def test_mostly_leaves_room_that_fully_fills():
+    """``"mostly"`` spreads the same items over a bigger grid than ``"fully"``."""
+    mat = _clustered_matrix(seed=5)
+    ids = list(range(mat.shape[0]))
+    kw = {"n_neighbors": 10, "random_state": 3, "grid_shape": "square"}
+    area = {
+        level: float(np.prod(np.ptp(fit_projection(mat, ids, compress=level, **kw).coords, axis=0) + 1))
+        for level in ("fully", "mostly")
+    }
+    assert area["fully"] < len(ids) * 1.2
+    assert area["mostly"] > len(ids) * 1.25
 
 
 def test_compress_defaults_to_the_shipped_default():
     """A caller that passes nothing gets ``PROJECTION_COMPRESS_DEFAULT`` (off)."""
     mat = _clustered_matrix(seed=5)
     proj = fit_projection(mat, list(range(mat.shape[0])), n_neighbors=10, random_state=3)
-    assert PROJECTION_COMPRESS_DEFAULT is False
+    assert PROJECTION_COMPRESS_DEFAULT == "off"
     assert proj.grid is None
+    assert proj.grid_room is None
+
+
+def test_unknown_compress_level_fails_before_the_fit():
+    """A misspelt level raises at once, rather than after a long UMAP fit."""
+    with pytest.raises(ValueError, match="compress level"):
+        fit_projection(_clustered_matrix(seed=5), list(range(120)), compress="full")
 
 
 def test_progress_callback_invoked():
@@ -255,17 +277,19 @@ def test_umap_fit_stamps_params():
     assert proj.random_state == 1
     # Left where UMAP put it: no grid.
     assert proj.grid is None
+    assert proj.grid_room is None
 
 
 def test_pca_fallback_leaves_params_none():
     """The small-N PCA fallback ignores the knobs, so it stamps none of them."""
-    proj = fit_projection(_matrix(6, 8, seed=3), list(range(6)), min_n_for_umap=10, compact=True, compress=True)
+    proj = fit_projection(_matrix(6, 8, seed=3), list(range(6)), min_n_for_umap=10, compact=True, compress="fully")
     assert proj.method == "pca"
     assert proj.n_neighbors is None
     assert proj.min_dist is None
     assert proj.compact is None
     assert proj.random_state is None
     assert proj.grid is None
+    assert proj.grid_room is None
 
 
 def test_remove_ids_preserves_stamped_params():
@@ -273,11 +297,12 @@ def test_remove_ids_preserves_stamped_params():
     from vtscore.projection.umap_projection import remove_ids
 
     coords = _matrix(5, 2, seed=1)
-    proj = Projection("pid", [0, 1, 2, 3, 4], coords, "umap", 20, 0.2, False, 9, "hex")
+    proj = Projection("pid", [0, 1, 2, 3, 4], coords, "umap", 20, 0.2, False, 9, "hex", 1.4)
     culled = remove_ids(proj, [1, 3])
     assert culled.n_neighbors == 20
     assert culled.min_dist == 0.2
     assert culled.compact is False
     assert culled.random_state == 9
     assert culled.grid == "hex"
+    assert culled.grid_room == 1.4
     assert culled.ids == [0, 2, 4]

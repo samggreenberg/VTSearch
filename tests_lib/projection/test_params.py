@@ -89,11 +89,17 @@ class TestResolveProjectionParams:
     def test_compaction_follows_the_shipped_default(self):
         assert resolve_projection_params(_ctx("clip")).compact is PROJECTION_COMPACT_DEFAULT
 
-    def test_compress_is_off_unless_the_setting_turns_it_on(self, override_settings):
-        assert resolve_projection_params(_ctx("clip")).compress is PROJECTION_COMPRESS_DEFAULT is False
-        override_settings(projection_compress=True)
-        assert resolve_projection_params(_ctx("clip")).compress is True
-        assert resolve_projection_params(None).compress is True
+    def test_compress_is_off_unless_the_setting_picks_a_level(self, override_settings):
+        assert resolve_projection_params(_ctx("clip")).compress == PROJECTION_COMPRESS_DEFAULT == "off"
+        for level in ("mostly", "fully", "off"):
+            override_settings(projection_compress=level)
+            assert resolve_projection_params(_ctx("clip")).compress == level
+            assert resolve_projection_params(None).compress == level
+
+    @pytest.mark.parametrize("bad", ["Fully", "on", True, None, 1])
+    def test_a_value_that_names_no_level_reads_as_off(self, override_settings, bad):
+        override_settings(projection_compress=bad)
+        assert resolve_projection_params(_ctx("clip")).compress == "off"
 
     def test_the_seed_is_the_env_knob_and_off_by_default(self, monkeypatch):
         # ``PROJECTION_SEED`` is read from ``VTSEARCH_PROJECTION_SEED`` at import

@@ -65,7 +65,7 @@ through their CLI flag or environment variable.
   "solo_media_type": null,
   "projection_n_neighbors": 15,
   "projection_min_dist": 0.1,
-  "projection_compress": false,
+  "projection_compress": "off",
   "browse_signpost_vocab": {},
   "default_settings_source": null,
   "default_labelset_source": null,
@@ -171,15 +171,19 @@ through their CLI flag or environment variable.
   map. The persisted projection is keyed on these, so changing one forces a
   recompute rather than serving a layout fit under the old params. Clamped to
   `[2, 200]` and `[0.0, 0.99]`.
-- `projection_compress`: Browse "Compress" (default `false`). When `true`, each
-  map is snapped onto a solid grid after the UMAP fit, one item per bin, by
-  [ShuffleSnap](https://arxiv.org/abs/2612.06808): the map fills its frame
-  edge to edge instead of leaving empty space between clusters, and each item
-  lands in the free cell nearest where UMAP put it, so the map's large-scale
-  arrangement survives. The cost is local: items shift up to a few cells, and
-  clusters that UMAP kept apart end up touching. Keyed into the persisted
-  projection like the UMAP knobs, so a map saved under the other value is
-  refit when its dataset is next loaded. A map already open in a running
+- `projection_compress`: Browse "Compress", one of `"off"` (the default),
+  `"mostly"` or `"fully"`. When on, each map is snapped onto a grid after the
+  UMAP fit, one item per bin, by
+  [ShuffleSnap](https://arxiv.org/abs/2612.06808), and each item lands in the
+  free cell nearest where UMAP put it, so the map's large-scale arrangement
+  survives. `"fully"` packs a solid rectangle with exactly one cell per item:
+  the map fills its frame edge to edge, items shift up to a few cells, and
+  clusters that UMAP kept apart end up touching. `"mostly"` gives the grid 40%
+  more cells than items and leaves the spare ones empty where UMAP had space,
+  so thin seams stay between clusters and items move less. Any other value is
+  ignored and reads as `"off"`. Keyed into the persisted projection like the
+  UMAP knobs, so a map saved under another level is refit when its dataset is
+  next loaded. A map already open in a running
   server keeps its layout until then. Server-tier, so the Settings dialog shows
   it read-only (Server tab).
 - `browse_signpost_vocab`: per-media-type zero-shot tag vocabulary used to name
