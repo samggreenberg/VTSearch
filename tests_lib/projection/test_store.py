@@ -28,11 +28,13 @@ from vtscore.projection.store import (
 from vtscore.state.core import DatasetContext
 
 
-def _params(n_neighbors: int, min_dist: float, compact: bool, random_state: int | None = None):
+def _params(
+    n_neighbors: int, min_dist: float, compact: bool, random_state: int | None = None, *, compress: str = "off"
+):
     """Patch what the active configuration would resolve for any dataset."""
     return patch(
         "vtscore.projection.params.resolve_projection_params",
-        lambda ctx=None: ProjectionParams(n_neighbors, min_dist, compact, random_state),
+        lambda ctx=None: ProjectionParams(n_neighbors, min_dist, compact, random_state, compress),
     )
 
 
@@ -112,6 +114,44 @@ class TestProjectionParamsMatch:
             assert projection_params_match(seed_7) is True
             assert projection_params_match(unseeded) is False
             assert projection_params_match(seed_8) is False
+
+    def test_changing_compress_refits_the_map(self):
+        """A layout matches only while ``projection_compress`` agrees with its grid stamp.
+
+        Without the stamp, turning Compress on would keep serving every map
+        persisted before it, turning it off would keep serving the grids, and
+        moving between the levels would serve one level's grid as the other's.
+        A layout from before compression existed has no grid, so it is stale
+        only once Compress is on.
+        """
+        ids = [0, 1, 2]
+        solid = _projection("p", ids, "umap", 15, 0.1, False, None, "square", 1.0)
+        roomy = _projection("p", ids, "umap", 15, 0.1, False, None, "square", 1.4)
+        unknown_room = _projection("p", ids, "umap", 15, 0.1, False, None, "square")
+        plain = _projection("p", ids, "umap", 15, 0.1, False, None, None)
+        legacy = _projection("p", ids, "umap", 15, 0.1, False)
+
+        with _params(15, 0.1, False):
+            assert projection_params_match(plain) is True
+            assert projection_params_match(legacy) is True
+            assert projection_params_match(solid) is False
+            assert projection_params_match(roomy) is False
+
+        with _params(15, 0.1, False, compress="fully"):
+            assert projection_params_match(solid) is True
+            assert projection_params_match(roomy) is False
+            assert projection_params_match(plain) is False
+            assert projection_params_match(legacy) is False
+
+        with _params(15, 0.1, False, compress="mostly"):
+            assert projection_params_match(roomy) is True
+            assert projection_params_match(solid) is False
+            assert projection_params_match(plain) is False
+
+        # A grid with no stamped room matches no level, so it is refit.
+        for level in ("off", "mostly", "fully"):
+            with _params(15, 0.1, False, compress=level):
+                assert projection_params_match(unknown_room) is False
 
 
 class TestPklPathFor:

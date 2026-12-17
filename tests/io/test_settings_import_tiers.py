@@ -53,6 +53,7 @@ def _server_key_values(tmp_path: Path) -> dict[str, Any]:
         "solo_media_type": "image",
         "projection_n_neighbors": 31,
         "projection_min_dist": 0.42,
+        "projection_compress": "fully",
         "browse_signpost_vocab": {"image": ["evil"]},
         "default_settings_source": source,
         "default_labelset_source": source,

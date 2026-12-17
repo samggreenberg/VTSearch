@@ -250,7 +250,18 @@ class TestModelFormats:
     def test_real_pytorch_files_are_recognised(self, tmp_path):
         torch = pytest.importorskip("torch")
         torch.save({"w": torch.zeros(2)}, tmp_path / "state.model")
-        torch.jit.save(torch.jit.script(torch.nn.Linear(2, 2)), str(tmp_path / "script.model"))
+        if hasattr(torch.jit, "save") and hasattr(torch.jit, "script"):
+            torch.jit.save(torch.jit.script(torch.nn.Linear(2, 2)), str(tmp_path / "script.model"))
+        else:
+            # torch 2.16 dropped TorchScript authoring, but people still hold
+            # TorchScript files: a zip laid out as torch.jit.save wrote it.
+            self._zip(
+                tmp_path / "script.model",
+                "script/data.pkl",
+                "script/constants.pkl",
+                "script/code/__torch__/torch/nn/modules/linear.py",
+                "script/version",
+            )
         torch.save({"w": torch.zeros(2)}, tmp_path / "legacy.model", _use_new_zipfile_serialization=False)
         found = {
             name: describe_model_format(tmp_path / name) for name in ("state.model", "script.model", "legacy.model")

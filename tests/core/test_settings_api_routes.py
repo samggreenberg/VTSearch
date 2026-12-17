@@ -314,6 +314,40 @@ class TestSettingsAPI:
         assert data["import_hooks_configured"] is True
         assert not any(__name__ in str(value) for value in data.values())
 
+    def test_projection_compress_is_published_read_only(self, client, isolated_settings):
+        """Browse Compress is the operator's call: GET reports the level, a PUT cannot change it."""
+        from vtscore.config import get_setting
+        from vtsearch import settings as settings_mod
+
+        assert client.get("/api/settings").get_json()["projection_compress"] == "off"
+        res = client.put("/api/settings", json={"projection_compress": "fully"})
+        assert res.status_code == 200
+        assert settings_mod.get_projection_compress() == "off"
+
+        for level in ("mostly", "fully"):
+            settings_mod.set_projection_compress(level)
+            assert client.get("/api/settings").get_json()["projection_compress"] == level
+            # ...and the library tier, which every map fit resolves it through, sees it.
+            assert get_setting("projection_compress") == level
+
+    def test_projection_compress_takes_only_a_level(self, isolated_settings):
+        """The settings file names a level; anything else is refused, never half-read."""
+        from vtsearch import settings as settings_mod
+
+        for bad in (True, "on", "Fully"):
+            with pytest.raises(ValueError, match="projection_compress"):
+                settings_mod.set_projection_compress(bad)  # type: ignore[arg-type]
+        assert settings_mod.get_projection_compress() == "off"
+
+    def test_projection_compress_levels_match_the_library(self):
+        """The app's level list is the library's: a level added to one must reach the other."""
+        from typing import get_args
+
+        from vtscore.projection.gridsnap import COMPRESS_LEVELS
+        from vtsearch.settings.models import VALID_PROJECTION_COMPRESS, ProjectionCompress
+
+        assert VALID_PROJECTION_COMPRESS == COMPRESS_LEVELS == get_args(ProjectionCompress)
+
     def test_autofind_exporter_excluded_from_defaults(self, client):
         res = client.get("/api/settings/defaults")
         assert res.status_code == 200

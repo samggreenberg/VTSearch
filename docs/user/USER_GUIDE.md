@@ -2086,6 +2086,14 @@ Hovering a tile previews a representative item from that region:
 - **Images, video, and documents** enlarge the tile's thumbnail on the map.
 - **Text** shows a snippet in a popup anchored to your cursor.
 
+A server operator can turn on **Compress** for Browse maps, which packs each
+map into a grid with one item per cell. Similar items still sit together,
+though each is a cell or a few from where the plain map puts it. At **Fully**
+the map is a solid rectangle with no empty space between clusters, and an
+image map zoomed all the way in is a wall of thumbnails. At **Mostly** some
+cells stay empty, so thin gaps still separate the clusters. The Settings →
+**Server** tab shows which level is on.
+
 ### Signposts: named regions
 
 A density map tells you *where* the clusters are but not *what* they are.

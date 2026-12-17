@@ -59,6 +59,11 @@ dependencies = [
     # threadpool-controller warm-up (also a scikit-learn dependency).
     "threadpoolctl",
     "umap-learn",
+    # VTSBrowse's Compress option (`projection_compress`): snaps the UMAP map
+    # onto a solid grid, one item per bin (vtscore.projection.gridsnap). MIT,
+    # numpy-only, a compiled kernel with wheels for CPython 3.9-3.14. Held on
+    # one minor: it is alpha and rewrote its API at 0.4.
+    "shufflesnap~=0.6.0",
     # EmbeddingGemma 2 (#4837) needs 5.18; that needs torch>=2.7 below (#4838).
     "transformers>=5.18",
     # Imported directly by vtscore.media.embedder for the Hub metadata
