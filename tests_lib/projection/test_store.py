@@ -115,7 +115,6 @@ class TestProjectionParamsMatch:
             assert projection_params_match(unseeded) is False
             assert projection_params_match(seed_8) is False
 
-
     def test_flipping_compress_refits_the_map(self):
         """A layout matches only while ``projection_compress`` agrees with its grid stamp.
 

@@ -183,6 +183,19 @@ def _base_radius_for(bounds: tuple[float, float, float, float], base_cols: float
     return (extent / base_cols) / SQRT3
 
 
+def _level0_radius(projection: Projection, bin_shape: str, base_cols: float) -> float:
+    """The default level-0 radius for tiling *projection* with *bin_shape* bins.
+
+    A layout compressed onto a grid of these same bins
+    (:mod:`vtscore.projection.gridsnap`) gets a power-of-two multiple of the
+    grid cell, so the levels line up with the grid; any other layout gets
+    :func:`_base_radius_for`.
+    """
+    if getattr(projection, "grid", None) == bin_shape:
+        return grid_base_radius(projection.bounds, base_cols)
+    return _base_radius_for(projection.bounds, base_cols)
+
+
 def _hex_tile_index(q: np.ndarray, r: np.ndarray, tile_span: float) -> tuple[np.ndarray, np.ndarray]:
     """Map hex keys to integer tile coords ``(tx, ty)``.
 
@@ -462,12 +475,7 @@ def build_pyramid(
     coords = np.ascontiguousarray(projection.coords, dtype=np.float64)
     ids = np.asarray(projection.ids, dtype=np.int64)
     bounds = projection.bounds
-    if base_radius is not None:
-        r0 = base_radius
-    elif getattr(projection, "grid", None) == bin_shape:
-        r0 = grid_base_radius(bounds, base_cols)
-    else:
-        r0 = _base_radius_for(bounds, base_cols)
+    r0 = base_radius if base_radius is not None else _level0_radius(projection, bin_shape, base_cols)
 
     adaptive = n_levels is None
     max_levels = max_useful_levels(int(coords.shape[0])) if adaptive else n_levels

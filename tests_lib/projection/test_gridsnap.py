@@ -170,9 +170,11 @@ def test_an_uncompressed_layout_keeps_the_usual_sizing():
     coords = snap_to_grid(_blobs(seed=6), "square")
     plain = Projection("p", list(range(len(coords))), coords, "umap")
     other = Projection("p", list(range(len(coords))), coords, "umap", 10, 0.05, False, None, "hex")
+    same = Projection("p", list(range(len(coords))), coords, "umap", 10, 0.05, False, None, "square")
     usual = build_pyramid(plain, bin_shape="square").base_radius
-    # A grid snapped for another shape is tiled as an ordinary layout.
+    # A grid snapped for another shape is tiled as an ordinary layout...
     assert build_pyramid(other, bin_shape="square").base_radius == usual
-    assert usual != build_pyramid(
-        Projection("p", plain.ids, coords, "umap", 10, 0.05, False, None, "square"), bin_shape="square"
-    ).base_radius
+    # ...while one snapped for this shape gets the grid-aligned sizing.
+    aligned = build_pyramid(same, bin_shape="square").base_radius
+    assert aligned != usual
+    assert math.log2(aligned / GRID_UNIT_RADIUS).is_integer()

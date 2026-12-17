@@ -221,6 +221,35 @@ def _umap_layout(
     return np.ascontiguousarray(fit_result[0], dtype=np.float32)
 
 
+def _post_process(
+    coords: np.ndarray,
+    *,
+    compact: bool,
+    compress: bool,
+    grid_shape: str,
+    progress: Callable[[str, str, int, int], None],
+) -> tuple[np.ndarray, str | None]:
+    """Apply the optional post-fit steps to a UMAP layout, in order.
+
+    Compaction (:func:`~vtscore.projection.compaction.compact_layout`) first,
+    then compression onto a grid
+    (:func:`~vtscore.projection.gridsnap.snap_to_grid`).  Returns the layout
+    and the lattice it was compressed onto (``None`` when it was not), which
+    the caller stamps on the :class:`Projection` as ``grid``.
+    """
+    if compact:
+        from vtscore.projection.compaction import compact_layout
+
+        progress("projecting", "compacting layout", 0, 0)
+        coords = compact_layout(coords)
+    if not compress:
+        return coords, None
+    from vtscore.projection.gridsnap import snap_to_grid
+
+    progress("projecting", "compressing layout onto a grid", 0, 0)
+    return snap_to_grid(coords, grid_shape), grid_shape
+
+
 def fit_projection(
     matrix: np.ndarray,
     ids: list[int],
@@ -321,18 +350,5 @@ def fit_projection(
     )
     _progress("projecting", "UMAP fit done", n, n)
 
-    if compact:
-        from vtscore.projection.compaction import compact_layout
-
-        _progress("projecting", "compacting layout", 0, 0)
-        coords = compact_layout(coords)
-
-    grid: str | None = None
-    if compress:
-        from vtscore.projection.gridsnap import snap_to_grid
-
-        _progress("projecting", "compressing layout onto a grid", 0, 0)
-        coords = snap_to_grid(coords, grid_shape)
-        grid = grid_shape
-
+    coords, grid = _post_process(coords, compact=compact, compress=compress, grid_shape=grid_shape, progress=_progress)
     return Projection(projection_id, list(ids), coords, "umap", n_neighbors, min_dist, compact, random_state, grid)
