@@ -336,7 +336,7 @@ class TestSettingsAPI:
 
         for bad in (True, "on", "Fully"):
             with pytest.raises(ValueError, match="projection_compress"):
-                settings_mod.set_projection_compress(bad)
+                settings_mod.set_projection_compress(bad)  # type: ignore[arg-type]
         assert settings_mod.get_projection_compress() == "off"
 
     def test_projection_compress_levels_match_the_library(self):

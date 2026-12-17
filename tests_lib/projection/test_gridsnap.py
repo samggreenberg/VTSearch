@@ -129,7 +129,9 @@ def test_compress_levels_map_to_their_room():
     assert COMPRESS_LEVELS == ("off", "mostly", "fully")
     assert compress_room("off") is None
     assert compress_room("fully") == 1.0
-    assert compress_room("mostly") == COMPRESS_ROOM["mostly"] > 1.0
+    mostly = compress_room("mostly")
+    assert mostly == COMPRESS_ROOM["mostly"]
+    assert mostly is not None and mostly > 1.0
     for bad in ("Fully", "on", "", True, None):
         with pytest.raises(ValueError, match="compress level"):
             compress_room(bad)  # type: ignore[arg-type]
