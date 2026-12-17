@@ -10,7 +10,7 @@ Nothing here is interactive. The package computes structures; only the
 HTTP endpoints that serve them live outside it (in the host app). The
 package root re-exports the pure-NumPy stages (`fit_projection`,
 `Projection`, `build_pyramid`, the pyramid types, the label types,
-`compact_layout`, the binning helpers and the params resolver);
+`compact_layout`, `snap_to_grid`, the binning helpers and the params resolver);
 `store` and `service` are **not** re-exported because they pull in the
 dataset registry and job runners - import them by submodule.
 
@@ -27,6 +27,7 @@ for the background-job runner the builds ride on.
 |--------|---------|
 | `vtscore/projection/umap_projection.py` | Stage 1 - `fit_projection`, the `Projection` dataclass, `remove_ids` |
 | `vtscore/projection/compaction.py` | Stage 1.5 - `compact_layout`, slide clusters together to close the empty oceans |
+| `vtscore/projection/gridsnap.py` | Stage 1.5 - `snap_to_grid`, compress a layout onto a solid grid of bins, one item per cell (ShuffleSnap); `grid_base_radius` |
 | `vtscore/projection/pyramid.py` | Stage 2 - `build_pyramid`, `Pyramid` / `Tile` / `HexCell` / `LevelMeta`, `rebin_like`, `tile_member_ids` |
 | `vtscore/projection/hexbin.py` | Vectorised d3-style hexagonal binning (no d3 dependency): `hexbin_assign(points, radius)` -> per-point `(q, r)` cells, `hex_center(q, r, radius)` |
 | `vtscore/projection/squarebin.py` | Vectorised square-grid binning, same shape: `squarebin_assign`, `square_center` |
@@ -121,6 +122,7 @@ JIT until an actual fit runs.
 | `ids` / `coords` | `coords[i]` is the 2-D point for media id `ids[i]`; `(N, 2)` float32 |
 | `method` | `"umap"`, `"pca"`, or `"trivial"` |
 | `n_neighbors` / `min_dist` / `compact` | The knobs this layout was fit under, stamped so a persisted projection can be invalidated when the settings change (`vtscore/projection/store.py::projection_params_match`). `None` on the fallbacks and on legacy containers |
+| `grid` | The bin lattice `snap_to_grid` compressed the layout onto (`"square"` or `"hex"`), or `None` for a layout left where UMAP put it. Checked against the `projection_compress` setting by the freshness guard, and read by `build_pyramid` to line its bins up with the grid |
 | `random_state` | The seed the UMAP fit ran under; `None` when unseeded, on the fallbacks, and on legacy containers. Checked only when a seed is asked for: a seeded process refits a layout persisted under any other seed, while an unseeded one serves any layout |
 | `bounds` (property) | `(xmin, ymin, xmax, ymax)`, zeros when empty |
 
@@ -139,6 +141,40 @@ internal shape exactly - only the between-cluster gaps shrink.
 It is **off by default** (`PROJECTION_COMPACT_DEFAULT = False`, measured
 as a consistent loss) and, when enabled, only runs on the UMAP path; the
 PCA and trivial fallbacks are too small to be worth packing.
+
+### Compress: a solid grid
+
+`snap_to_grid(coords, shape)` (`vtscore/projection/gridsnap.py`) goes
+further than compaction: it moves every item to its own cell of a grid
+with exactly `N` cells, its proportions matched to the layout's, choosing
+the one-to-one assignment that moves the items least (total squared
+displacement). The map then fills its frame with no oceans at all, and
+the large-scale arrangement survives because each item lands near where
+UMAP put it. The assignment is solved by
+[ShuffleSnap](https://arxiv.org/abs/2612.06808) (the `shufflesnap`
+package, imported lazily): exact small assignments in strided windows,
+coarse strides first, within a fraction of a percent of the optimum on
+real UMAP embeddings and seconds at 10^5 points.
+
+`fit_projection(..., compress=True, grid_shape=...)` applies it after
+UMAP (and after compaction, when both are on), on the UMAP path only,
+and stamps `grid` on the `Projection`. `resolve_projection_params` reads
+`compress` from `get_setting("projection_compress")`, off by default
+(`PROJECTION_COMPRESS_DEFAULT = False`): it is unscored against the
+Part 1 sweep's metrics, and the price is that every item shifts a little
+off its UMAP position and clusters UMAP kept apart end up touching.
+
+**The grid is built in the geometry of the bins** the layout will be
+tiled with (`grid_shape` is the dataset's bin shape), because a grid
+that doesn't line up with the bins aliases against them: stripes of
+empty bins at the deepest zoom, a density moiré above it. `"square"`
+puts items at unit-cell centres; `"hex"` puts them on the hex lattice of
+column spacing 1, nudged a hair off centre so ties at coarser bins'
+edges break the same way everywhere. `build_pyramid` recognises a
+projection whose `grid` matches its `bin_shape` and sizes level 0 with
+`grid_base_radius`, a power-of-two multiple of the one-cell radius, so
+the deepest level holds exactly one item per bin and every interior bin
+above it holds `4^k`.
 
 ## Stage 2: `build_pyramid`
 

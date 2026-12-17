@@ -22,6 +22,15 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Added
 
+- **Browse maps can be compressed onto a solid grid.** A new server setting, `"projection_compress": true` in
+  `data/settings.json`, snaps each Browse map onto a grid after it is laid out, with one item per cell. The map then
+  fills its frame instead of leaving empty space between clusters, and an image map zoomed all the way in is a wall
+  of thumbnails. Items land in the free cell nearest where the layout put them, using
+  [ShuffleSnap](https://arxiv.org/abs/2612.06808), so the map keeps its large-scale arrangement. Items do shift a
+  few cells, and clusters that were apart end up touching. It is off by default. Settings → Server shows whether it
+  is on, and a dataset's saved map is refit under the new value the next time the dataset loads. See
+  [`docs/SETTINGS.md`](docs/SETTINGS.md).
+
 - **A plugin can give its form a folder browser over its own tree** (issue #5834). A new `plugin_path` field
   renders a text box with a Browse button, and the browser lists whatever the plugin returns, one folder at a time:
   an API that serves folder-structured datasets, a bucket, an archive's index. Until now the only browser walked the

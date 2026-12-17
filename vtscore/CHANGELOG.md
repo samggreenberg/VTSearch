@@ -12,6 +12,18 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Added
 
+- **`vtscore.projection.gridsnap`: compress a Browse layout onto a solid grid.** `snap_to_grid(coords, shape)`
+  moves every item of an `(N, 2)` layout to its own cell of a grid with exactly `N` cells, built in the geometry of
+  the pyramid's `"square"` or `"hex"` bins, choosing the assignment that moves the items least. It is solved by
+  [ShuffleSnap](https://arxiv.org/abs/2612.06808), a new runtime dependency (`shufflesnap~=0.6.0`, MIT, numpy-only;
+  imported on first use). `fit_projection` gains keyword-only `compress=` and `grid_shape=`, `Projection` gains a
+  trailing `grid` field (the lattice a layout was snapped onto, `None` otherwise) that persistence round-trips and
+  the freshness guard checks, `ProjectionParams` gains a trailing `compress` field read from the new
+  `CoreConfig.projection_compress` setting, and `build_pyramid` sizes the levels of a snapped layout with
+  `grid_base_radius` so its bins line up with the grid. All additive: the new fields default to off and `None`,
+  positional constructions of `Projection` and `ProjectionParams` keep their meaning, and `compact_layout` is
+  unchanged. See [`docs/packages/projection.md` § Compress](docs/packages/projection.md#compress-a-solid-grid).
+
 - **`"plugin_path"` field type and `PluginBase.get_field_listing()`** (issue #5834). A `PluginField` of type
   `"plugin_path"` holds a path into a tree only the plugin can list (an API's folders, a bucket), and the host
   renders a browser for it by calling `get_field_listing(field_key, path, current_values)` one folder at a time.
