@@ -35,6 +35,7 @@ from vtscore.config import (
     DATA_DIR,
     DEFAULT_CALIBRATE_COUNT,
     DEFAULT_BETA,
+    PROJECTION_COMPRESS_DEFAULT,
     PROJECTION_MIN_DIST,
     PROJECTION_N_NEIGHBORS,
 )
@@ -433,6 +434,13 @@ class ServerSettings(BaseModel):
     # forces a recompute instead of serving a layout fit under the old params.
     projection_n_neighbors: Annotated[int, _clamp(2, 200)] = PROJECTION_N_NEIGHBORS
     projection_min_dist: Annotated[float, _clamp(0.0, 0.99)] = PROJECTION_MIN_DIST
+    # Browse "Compress": snap each map onto a solid grid, one item per bin,
+    # after the UMAP fit (ShuffleSnap; ``vtscore.projection.gridsnap``). Fills
+    # the frame where UMAP leaves empty oceans between clusters, at the price
+    # of moving every item a little off its UMAP position. Keyed into the
+    # persisted projection like the knobs above, so flipping it refits a map
+    # on its next build. Read-only over the API, like every server-tier key.
+    projection_compress: bool = PROJECTION_COMPRESS_DEFAULT
 
     # Per-media-type zero-shot tag vocabulary used to name map regions in Tags
     # mode, replacing the built-in AudioSet-527 / OpenImages-600 lists (one

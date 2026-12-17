@@ -35,7 +35,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from vtscore.concurrency.progress import ProgressCallback
-from vtscore.config import PROJECTION_COMPACT_DEFAULT, PROJECTION_MIN_DIST, PROJECTION_N_NEIGHBORS
+from vtscore.config import (
+    PROJECTION_COMPACT_DEFAULT,
+    PROJECTION_COMPRESS_DEFAULT,
+    PROJECTION_MIN_DIST,
+    PROJECTION_N_NEIGHBORS,
+)
 
 # How often the UMAP fit emits a "still working" heartbeat.  UMAP's
 # ``fit_transform`` is one opaque blocking call (the epoch loop runs inside
@@ -79,6 +84,13 @@ class Projection:
     #: (:data:`~vtscore.config.PROJECTION_SEED`) refits one persisted under any
     #: other seed rather than serving it.
     random_state: int | None = None
+    #: The bin lattice :func:`~vtscore.projection.gridsnap.snap_to_grid`
+    #: compressed this layout onto (``"square"`` or ``"hex"``), or ``None`` for
+    #: a layout left where UMAP placed it.  Stamped so a layout persisted before
+    #: the ``projection_compress`` setting was flipped is refit, and read by
+    #: :func:`~vtscore.projection.pyramid.build_pyramid` to line its bins up
+    #: with the grid.
+    grid: str | None = None
 
     @property
     def bounds(self) -> tuple[float, float, float, float]:
@@ -119,6 +131,7 @@ def remove_ids(projection: Projection, remove: Iterable[int]) -> Projection:
         projection.min_dist,
         projection.compact,
         projection.random_state,
+        projection.grid,
     )
 
 
@@ -217,6 +230,8 @@ def fit_projection(
     min_n_for_umap: int = 10,
     random_state: int | None = None,
     compact: bool = PROJECTION_COMPACT_DEFAULT,
+    compress: bool = PROJECTION_COMPRESS_DEFAULT,
+    grid_shape: str = "square",
     on_progress: ProgressCallback | None = None,
 ) -> Projection:
     """Project the ``(N, d)`` embedding *matrix* to a frozen 2-D :class:`Projection`.
@@ -240,6 +255,15 @@ def fit_projection(
     :data:`~vtscore.config.PROJECTION_COMPACT_DEFAULT` (off — the Part 1 sweep
     measured it as a consistent loss), so a caller that passes nothing gets the
     shipped behaviour rather than a second, disagreeing default.
+
+    ``compress`` goes further and snaps the UMAP layout onto a solid grid of
+    *grid_shape* bins, one item per cell, with
+    :func:`~vtscore.projection.gridsnap.snap_to_grid` (ShuffleSnap): no oceans
+    at all, at the price of every item moving a little off its UMAP position.
+    Pass the bin shape the layout will be tiled with as *grid_shape*, so the
+    grid lines up with the bins.  Like ``compact`` it only engages on the UMAP
+    path, runs after ``compact`` when both are on, and defaults to
+    :data:`~vtscore.config.PROJECTION_COMPRESS_DEFAULT` (off).
 
     Every knob the layout was fit under is stamped onto the returned
     :class:`Projection`, so a persisted layout can later be compared against
@@ -303,4 +327,12 @@ def fit_projection(
         _progress("projecting", "compacting layout", 0, 0)
         coords = compact_layout(coords)
 
-    return Projection(projection_id, list(ids), coords, "umap", n_neighbors, min_dist, compact, random_state)
+    grid: str | None = None
+    if compress:
+        from vtscore.projection.gridsnap import snap_to_grid
+
+        _progress("projecting", "compressing layout onto a grid", 0, 0)
+        coords = snap_to_grid(coords, grid_shape)
+        grid = grid_shape
+
+    return Projection(projection_id, list(ids), coords, "umap", n_neighbors, min_dist, compact, random_state, grid)

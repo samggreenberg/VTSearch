@@ -28,11 +28,13 @@ from vtscore.projection.store import (
 from vtscore.state.core import DatasetContext
 
 
-def _params(n_neighbors: int, min_dist: float, compact: bool, random_state: int | None = None):
+def _params(
+    n_neighbors: int, min_dist: float, compact: bool, random_state: int | None = None, *, compress: bool = False
+):
     """Patch what the active configuration would resolve for any dataset."""
     return patch(
         "vtscore.projection.params.resolve_projection_params",
-        lambda ctx=None: ProjectionParams(n_neighbors, min_dist, compact, random_state),
+        lambda ctx=None: ProjectionParams(n_neighbors, min_dist, compact, random_state, compress),
     )
 
 
@@ -112,6 +114,30 @@ class TestProjectionParamsMatch:
             assert projection_params_match(seed_7) is True
             assert projection_params_match(unseeded) is False
             assert projection_params_match(seed_8) is False
+
+
+    def test_flipping_compress_refits_the_map(self):
+        """A layout matches only while ``projection_compress`` agrees with its grid stamp.
+
+        Without the stamp, turning Compress on would keep serving every map
+        persisted before it, and turning it off would keep serving the grids.
+        A layout from before compression existed has no grid, so it is stale
+        only once Compress is on.
+        """
+        ids = [0, 1, 2]
+        gridded = _projection("p", ids, "umap", 15, 0.1, False, None, "square")
+        plain = _projection("p", ids, "umap", 15, 0.1, False, None, None)
+        legacy = _projection("p", ids, "umap", 15, 0.1, False)
+
+        with _params(15, 0.1, False):
+            assert projection_params_match(plain) is True
+            assert projection_params_match(legacy) is True
+            assert projection_params_match(gridded) is False
+
+        with _params(15, 0.1, False, compress=True):
+            assert projection_params_match(gridded) is True
+            assert projection_params_match(plain) is False
+            assert projection_params_match(legacy) is False
 
 
 class TestPklPathFor:

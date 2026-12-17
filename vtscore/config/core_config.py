@@ -30,6 +30,7 @@ from typing import Any
 
 from vtscore.config.runtime import (
     DEFAULT_BETA,
+    PROJECTION_COMPRESS_DEFAULT,
     PROJECTION_MIN_DIST,
     PROJECTION_N_NEIGHBORS,
 )
@@ -154,6 +155,14 @@ class CoreConfig:
     # working unchanged.
     projection_n_neighbors: int = PROJECTION_N_NEIGHBORS
     projection_min_dist: float = PROJECTION_MIN_DIST
+
+    # Whether Browse maps are compressed onto a solid grid after the UMAP fit
+    # (server-tier ``projection_compress``; see
+    # :mod:`vtscore.projection.gridsnap`).  Resolved, like the UMAP knobs, by
+    # :func:`vtscore.projection.params.resolve_projection_params`, so every fit
+    # path agrees.  Defaulted here so library-only ``CoreConfig(...)``
+    # constructions without the app shim keep working unchanged.
+    projection_compress: bool = PROJECTION_COMPRESS_DEFAULT
 
     # Per-media-type opt-in to the generative signpost captioner (image VLM /
     # audio captioner) instead of the default zero-shot tag texts.  ``{}`` (the

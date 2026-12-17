@@ -319,6 +319,8 @@ def fit_and_install_layout(
         n_neighbors=params.n_neighbors,
         min_dist=params.min_dist,
         compact=params.compact,
+        compress=params.compress,
+        grid_shape=bin_shape,
         random_state=params.random_state,
         on_progress=_on_fit_progress,
     )

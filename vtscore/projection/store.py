@@ -102,6 +102,11 @@ def projection_params_match(proj: Any, ctx: DatasetContext | None = None) -> boo
     before it was recorded, so those layouts correctly fail against today's
     ``compact=False`` and get refit.
 
+    Compression is read off the stamped ``grid``: a layout snapped onto a grid
+    matches only while ``projection_compress`` is on, and an unsnapped one
+    (including every layout written before compression existed) only while it
+    is off, so flipping the setting refits the map on its next build.
+
     The seed only matters one way.  With no seed asked for (the shipped
     default), any layout serves: a seeded fit is as good an unseeded layout as
     any other.  With a seed asked for, only a layout fit under that same seed
@@ -121,6 +126,7 @@ def projection_params_match(proj: Any, ctx: DatasetContext | None = None) -> boo
         stored_n == want.n_neighbors
         and math.isclose(stored_d, want.min_dist, abs_tol=1e-9)
         and stored_c == want.compact
+        and (getattr(proj, "grid", None) is not None) == want.compress
         and (want.random_state is None or getattr(proj, "random_state", None) == want.random_state)
     )
 

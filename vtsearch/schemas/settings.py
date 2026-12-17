@@ -264,6 +264,11 @@ class AppSettingsSchema(Schema):
     # report whether ``POST /api/metrics`` records anything. Not in
     # ``SettingsUpdateSchema`` - not editable via PUT.
     enable_metrics = fields.Boolean(dump_only=True)
+    # Server-tier Browse "Compress" switch: whether maps are snapped onto a
+    # solid grid after the UMAP fit. Set by editing the persisted settings
+    # file; surfaced read-only here so the Server settings tab can report it.
+    # Not in ``SettingsUpdateSchema`` - not editable via PUT.
+    projection_compress = fields.Boolean(dump_only=True)
 
     # AutoFind (per-user, editable from the AutoFind settings tab).
     # ``autofind_detectors`` is each user's own list of detectors that auto-run

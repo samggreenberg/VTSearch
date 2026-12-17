@@ -36,6 +36,7 @@ from typing import Any
 
 import numpy as np
 
+from vtscore.projection.gridsnap import grid_base_radius
 from vtscore.projection.hexbin import SQRT3, hex_center, hexbin_assign
 from vtscore.projection.squarebin import square_center, squarebin_assign
 from vtscore.projection.umap_projection import Projection
@@ -439,7 +440,11 @@ def build_pyramid(
 
     ``base_radius`` (level 0) defaults to a value sized so the projection's
     larger extent spans ~``base_cols`` hex columns; pass it explicitly to
-    override.  ``tile_span`` is the number of hex columns/rows grouped into one
+    override.  A projection compressed onto a grid of this *bin_shape*
+    (``projection.grid``, see :mod:`vtscore.projection.gridsnap`) instead gets
+    the power-of-two multiple of the grid cell that keeps level 0 at most
+    ``base_cols`` across, so the halvings land on one-item bins aligned with
+    the grid rather than aliasing against it.  ``tile_span`` is the number of hex columns/rows grouped into one
     tile.  All of these are tunable knobs, not baked constants (see
     *§Open problems* in the design doc).
 
@@ -457,7 +462,12 @@ def build_pyramid(
     coords = np.ascontiguousarray(projection.coords, dtype=np.float64)
     ids = np.asarray(projection.ids, dtype=np.int64)
     bounds = projection.bounds
-    r0 = base_radius if base_radius is not None else _base_radius_for(bounds, base_cols)
+    if base_radius is not None:
+        r0 = base_radius
+    elif getattr(projection, "grid", None) == bin_shape:
+        r0 = grid_base_radius(bounds, base_cols)
+    else:
+        r0 = _base_radius_for(bounds, base_cols)
 
     adaptive = n_levels is None
     max_levels = max_useful_levels(int(coords.shape[0])) if adaptive else n_levels

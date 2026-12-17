@@ -220,6 +220,7 @@ def register_app_setting_getters() -> None:
         "autofind_cli_delete_dataset": lambda: settings.get_autofind_cli_delete_dataset(),
         "projection_n_neighbors": lambda: settings.get_projection_n_neighbors(),
         "projection_min_dist": lambda: settings.get_projection_min_dist(),
+        "projection_compress": lambda: settings.get_projection_compress(),
         "signpost_captioner": lambda: dict(settings.get_browse_signpost_captioner()),
         "signpost_vocab": lambda: {mt: list(terms) for mt, terms in settings.get_browse_signpost_vocab().items()},
         "default_labelset_source": lambda: settings.get_default_labelset_source(),

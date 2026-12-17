@@ -16,6 +16,7 @@ import pytest
 from vtscore import config
 from vtscore.config import (
     PROJECTION_COMPACT_DEFAULT,
+    PROJECTION_COMPRESS_DEFAULT,
     PROJECTION_MIN_DIST,
     PROJECTION_N_NEIGHBORS,
 )
@@ -88,6 +89,12 @@ class TestResolveProjectionParams:
     def test_compaction_follows_the_shipped_default(self):
         assert resolve_projection_params(_ctx("clip")).compact is PROJECTION_COMPACT_DEFAULT
 
+    def test_compress_is_off_unless_the_setting_turns_it_on(self, override_settings):
+        assert resolve_projection_params(_ctx("clip")).compress is PROJECTION_COMPRESS_DEFAULT is False
+        override_settings(projection_compress=True)
+        assert resolve_projection_params(_ctx("clip")).compress is True
+        assert resolve_projection_params(None).compress is True
+
     def test_the_seed_is_the_env_knob_and_off_by_default(self, monkeypatch):
         # ``PROJECTION_SEED`` is read from ``VTSEARCH_PROJECTION_SEED`` at import
         # time; patch the name the resolver reads rather than reload the config.
@@ -115,3 +122,4 @@ class TestResolveProjectionParams:
         params = resolve_projection_params(_ctx("clip"))
         assert (params.n_neighbors, params.min_dist) == (10, 0.05)
         assert params.compact is PROJECTION_COMPACT_DEFAULT
+        assert params.compress is PROJECTION_COMPRESS_DEFAULT

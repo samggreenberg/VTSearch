@@ -170,14 +170,17 @@ def build_positives_browse_context(
     # positives map fit under different params than the dataset browse would
     # read as a different arrangement of the same items.
     params = resolve_projection_params(ctx)
+    bin_shape = bin_shape_for_media_type(media_type)
     proj = fit_projection(
         matrix,
         sorted_ids,
         n_neighbors=params.n_neighbors,
         min_dist=params.min_dist,
         compact=params.compact,
+        compress=params.compress,
+        grid_shape=bin_shape,
         random_state=params.random_state,
     )
-    pyr = build_pyramid(proj, bin_shape=bin_shape_for_media_type(media_type))
+    pyr = build_pyramid(proj, bin_shape=bin_shape)
     install_layout(ctx, proj, pyr)
     return ctx

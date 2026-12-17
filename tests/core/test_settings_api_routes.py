@@ -314,6 +314,21 @@ class TestSettingsAPI:
         assert data["import_hooks_configured"] is True
         assert not any(__name__ in str(value) for value in data.values())
 
+    def test_projection_compress_is_published_read_only(self, client, isolated_settings):
+        """Browse Compress is the operator's call: GET reports it, a PUT cannot flip it."""
+        from vtscore.config import get_setting
+        from vtsearch import settings as settings_mod
+
+        assert client.get("/api/settings").get_json()["projection_compress"] is False
+        res = client.put("/api/settings", json={"projection_compress": True})
+        assert res.status_code == 200
+        assert settings_mod.get_projection_compress() is False
+
+        settings_mod.set_projection_compress(True)
+        assert client.get("/api/settings").get_json()["projection_compress"] is True
+        # ...and the library tier, which every map fit resolves it through, sees it.
+        assert get_setting("projection_compress") is True
+
     def test_autofind_exporter_excluded_from_defaults(self, client):
         res = client.get("/api/settings/defaults")
         assert res.status_code == 200

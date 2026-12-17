@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import vtscore.projection.umap_projection as up
-from vtscore.config import PROJECTION_COMPACT_DEFAULT
+from vtscore.config import PROJECTION_COMPACT_DEFAULT, PROJECTION_COMPRESS_DEFAULT
 from vtscore.projection.umap_projection import Projection, fit_projection
 
 # Several tests below run *real* umap-learn fits (tiny matrices, but the first
@@ -152,6 +152,26 @@ def test_compaction_preserves_finiteness_and_dtype():
     assert np.isfinite(proj.coords).all()
 
 
+def test_compress_snaps_the_umap_layout_onto_a_grid():
+    """``compress`` puts every item in its own cell of a grid of *grid_shape* bins."""
+    mat = _clustered_matrix(seed=5)
+    ids = list(range(mat.shape[0]))
+    proj = fit_projection(mat, ids, n_neighbors=10, random_state=3, compress=True, grid_shape="square")
+    assert proj.method == "umap"
+    assert proj.grid == "square"
+    assert proj.coords.dtype == np.float32
+    np.testing.assert_allclose(proj.coords - np.floor(proj.coords), 0.5)
+    assert len(np.unique(np.floor(proj.coords), axis=0)) == len(ids)
+
+
+def test_compress_defaults_to_the_shipped_default():
+    """A caller that passes nothing gets ``PROJECTION_COMPRESS_DEFAULT`` (off)."""
+    mat = _clustered_matrix(seed=5)
+    proj = fit_projection(mat, list(range(mat.shape[0])), n_neighbors=10, random_state=3)
+    assert PROJECTION_COMPRESS_DEFAULT is False
+    assert proj.grid is None
+
+
 def test_progress_callback_invoked():
     seen: list[tuple[str, str, int, int]] = []
     fit_projection(
@@ -233,16 +253,19 @@ def test_umap_fit_stamps_params():
     # ...and so is the seed, so a harness that asks for a seeded map can tell
     # a layout fit under its seed from one fit under any other (issue #4296).
     assert proj.random_state == 1
+    # Left where UMAP put it: no grid.
+    assert proj.grid is None
 
 
 def test_pca_fallback_leaves_params_none():
     """The small-N PCA fallback ignores the knobs, so it stamps none of them."""
-    proj = fit_projection(_matrix(6, 8, seed=3), list(range(6)), min_n_for_umap=10, compact=True)
+    proj = fit_projection(_matrix(6, 8, seed=3), list(range(6)), min_n_for_umap=10, compact=True, compress=True)
     assert proj.method == "pca"
     assert proj.n_neighbors is None
     assert proj.min_dist is None
     assert proj.compact is None
     assert proj.random_state is None
+    assert proj.grid is None
 
 
 def test_remove_ids_preserves_stamped_params():
@@ -250,10 +273,11 @@ def test_remove_ids_preserves_stamped_params():
     from vtscore.projection.umap_projection import remove_ids
 
     coords = _matrix(5, 2, seed=1)
-    proj = Projection("pid", [0, 1, 2, 3, 4], coords, "umap", 20, 0.2, False, 9)
+    proj = Projection("pid", [0, 1, 2, 3, 4], coords, "umap", 20, 0.2, False, 9, "hex")
     culled = remove_ids(proj, [1, 3])
     assert culled.n_neighbors == 20
     assert culled.min_dist == 0.2
     assert culled.compact is False
     assert culled.random_state == 9
+    assert culled.grid == "hex"
     assert culled.ids == [0, 2, 4]

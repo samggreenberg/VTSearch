@@ -221,6 +221,17 @@ def test_compact_true_round_trips_distinctly_from_unstamped(tmp_path):
     assert loaded[0].compact is True
 
 
+def test_grid_stamp_round_trips(tmp_path):
+    """A compressed layout's ``grid`` survives persistence, so the freshness check can read it."""
+    path = _make_container(tmp_path)
+    base = _make_projection()
+    proj = Projection(base.projection_id, base.ids, base.coords, "umap", 15, 0.1, False, None, "hex")
+    append_projection(path, proj, build_pyramid(proj, bin_shape="hex", n_levels=3))
+    loaded = read_projection(path, "hex")
+    assert loaded is not None
+    assert loaded[0].grid == "hex"
+
+
 def test_projection_without_params_reads_back_none(tmp_path):
     """A layout stored with no stamped knobs (PCA fallback / legacy) reads None."""
     path = _make_container(tmp_path)
@@ -232,3 +243,4 @@ def test_projection_without_params_reads_back_none(tmp_path):
     assert loaded[0].min_dist is None
     assert loaded[0].compact is None
     assert loaded[0].random_state is None
+    assert loaded[0].grid is None
