@@ -113,7 +113,12 @@ have run; see [cli.md](cli.md#behaviour)), `projection_n_neighbors` (`int`,
 Browse maps are snapped onto a grid after the fit; see
 [projection.md](projection.md#compress-snap-onto-a-grid)),
 `signpost_captioner` (`dict[str, bool]`, `{}`),
-`signpost_vocab` (`dict[str, list[str]]`, `{}`), `default_labelset_source`
+`signpost_vocab` (`dict[str, list[str]]`, `{}`), `signpost_labeler` (`str`,
+`"keyphrase"` - or `"llm"`: what names Browse map regions; see
+[projection.md](projection.md#naming-with-an-llm-and-falling-back)),
+`signpost_llm_provider` (`str`, `"openai"` - or `"ollama"`, `"huggingface"`),
+`signpost_llm_model` (`str`, `""` - empty leaves the LLM unconfigured),
+`signpost_llm_base_url` (`str`, `""` - the provider's default endpoint), `default_labelset_source`
 (`dict[str, Any] | None`, `None` - the deployment-wide labelset source every
 detector syncs its labels to unless it has a binding of its own),
 `detector_sharing_source` (`dict[str, Any] | None`, `None` - the labelset

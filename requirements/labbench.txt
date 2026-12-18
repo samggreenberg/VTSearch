@@ -63,9 +63,15 @@ torch>=2.7
 # behalf because the `--no-deps` install skips them and this image installs
 # the package itself with `--no-deps -e .` (so pyproject.toml's declarations
 # never reach it either). Only the ones with no carrier are listed: jinja2
-# arrives with flask, numba with fast_hdbscan, and httpx / tokenizers with
-# transformers' huggingface_hub. apricot-select ships a legacy setup.py
-# sdist, so it is installed alongside toponymy in that same dedicated step.
+# arrives with flask, numba with fast_hdbscan, and tokenizers with
+# transformers. httpx used to arrive with transformers' huggingface_hub, whose
+# 2.x moved to httpx2, so it is listed too. apricot-select ships a legacy
+# setup.py sdist, so it is installed alongside toponymy in that same dedicated
+# step.
 fast_hdbscan
 vectorizers
 tenacity
+httpx
+# The client toponymy's OpenAINamer talks through: the Browse `llm` signpost
+# labeler (#5797), for OpenAI and every OpenAI-compatible server.
+openai

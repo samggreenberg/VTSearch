@@ -16,8 +16,9 @@ Vectors rule); the labeling pipeline keeps those build-time-only.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from collections import Counter
 from collections.abc import Iterable
+from dataclasses import asdict, dataclass
 
 import numpy as np
 
@@ -69,6 +70,17 @@ class RegionLabelSet:
     def payload(self) -> list[dict]:
         """The labels as JSON-ready dicts (the ``/api/projection/labels`` body)."""
         return [asdict(label) for label in self.labels]
+
+    @property
+    def labeler(self) -> str | None:
+        """Which namer lettered the set (``"keyphrase"``, ``"llm"``, ``"ground-truth"``…).
+
+        The labels' most common ``source``: every builder stamps one source on a
+        whole set, so in practice it is the only one.  ``None`` for an empty set
+        or one whose labels carry no source.
+        """
+        sources = Counter(label.source for label in self.labels if label.source)
+        return sources.most_common(1)[0][0] if sources else None
 
 
 def make_label_set(projection_id: str, labels: Iterable[RegionLabel]) -> RegionLabelSet:

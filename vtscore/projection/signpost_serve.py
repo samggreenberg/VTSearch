@@ -86,6 +86,23 @@ def label_set_for(ctx: DatasetContext, pyr: Pyramid, *, subset: bool) -> RegionL
     return built
 
 
+def labeler_meta(ctx: DatasetContext, label_set: RegionLabelSet | None) -> dict[str, Any]:
+    """The projection meta's ``labeler`` and ``available_labelers`` for *ctx*'s map.
+
+    ``labeler`` is the namer that lettered *label_set* (the set served over the
+    layout; ``None`` when there is none), ``available_labelers`` the namers this
+    server could letter the map with
+    (:func:`~vtscore.projection.signpost_namers.available_labelers`): empty when
+    the media type carries no signposts at all.  Cheap enough for every poll.
+    """
+    from vtscore.projection.signpost_namers import available_labelers  # noqa: PLC0415
+
+    return {
+        "labeler": label_set.labeler if label_set is not None and label_set.labels else None,
+        "available_labelers": available_labelers() if _signposts_enabled_for(ctx) else [],
+    }
+
+
 def _signposts_enabled_for(ctx: DatasetContext) -> bool:
     """Whether *ctx*'s media type may carry signposts (see the module docstring)."""
     from vtscore.projection.signpost_texts import signposts_enabled  # noqa: PLC0415
@@ -224,4 +241,4 @@ def _maybe_build_demo_signposts(proj: Any, pyr: Pyramid, medias) -> RegionLabelS
     return build_category_signposts(proj, medias)
 
 
-__all__ = ["label_set_for", "prep_signposts_best_effort"]
+__all__ = ["label_set_for", "labeler_meta", "prep_signposts_best_effort"]

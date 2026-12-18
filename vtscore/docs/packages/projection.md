@@ -51,6 +51,7 @@ for the background-job runner the builds ride on.
 | `vtscore/projection/signpost_texts.py` | The `object_to_text` layer: one cached text per media, provider per media type |
 | `vtscore/projection/signpost_captioners.py` | The generative text tier (image VLM, audio captioner) |
 | `vtscore/projection/signpost_build.py` | Fit Toponymy over a frozen layout and flatten its topic tree into labels |
+| `vtscore/projection/signpost_namers.py` | Which namer the fit uses (keyphrases, or a configured LLM) and the guard that ends a failing LLM fit |
 | `vtscore/projection/demo_signposts.py` | Ground-truth signposts read from a dataset's hierarchical `category` |
 | `vtscore/projection/signpost_serve.py` | The read side: which set to letter a layout with, and the background self-heal of a stale one |
 
@@ -346,6 +347,40 @@ a library bump can invalidate them silently; when it does, the naming
 retry path burns three `wait_random_exponential(4, 10)` sleeps per
 colliding cluster and says nothing. Warnings from other modules are
 forwarded untouched.
+
+### Naming with an LLM, and falling back
+
+The default namer, `make_keyphrase_namer`, never calls a model: each name
+is built from the keyphrases Toponymy hands it. The `signpost_labeler`
+knob (`"keyphrase"` or `"llm"`) can switch the fit to one of Toponymy's
+own LLM namers (`OpenAINamer`, `OllamaNamer`, `HuggingFaceNamer`), chosen
+by `signpost_llm_provider` and set up by `signpost_llm_model` and
+`signpost_llm_base_url`; the key comes from the `VTSEARCH_LLM_API_KEY`
+environment variable, never a setting. `signpost_namers.build_llm_for_fit`
+builds it once per process, with an English-only, six-words-or-fewer
+prompt, and checks it answers before the fit starts.
+
+The order is **llm → keyphrase → none**, and no step fails the build:
+
+- An LLM that is not set up, has no client package, needs a key it lacks
+  or does not answer the check is skipped, with one warning per process,
+  and the fit names with keyphrases.
+- During the fit `guard_llm_namer` wraps it. A failed call or an answer
+  Toponymy cannot parse goes back to Toponymy's own retries, but is
+  counted: four in a row, or one error the namer calls fatal (a rejected
+  key), raises `LlmNamerTripped`, which Toponymy does not retry.
+  `signpost_build` catches it and refits the layers with keyphrases, so a
+  dead endpoint costs one fit, not one timeout per topic.
+- Without Toponymy at all, the map stays unlettered (see above).
+
+Each label's `source` names the namer that actually ran, and
+`RegionLabelSet.labeler` reads it back. The persisted
+`labeler_signature` starts with that namer (`keyphrase`, or
+`llm:<provider>:<model>:v<prompt version>`), so changing the knobs
+relabels a stored set once, in the background, and a set that fell back
+to keyphrases is tried with the LLM again in the next process. The
+projection meta reports `labeler` and `available_labelers`
+(`signpost_serve.labeler_meta`).
 
 ### Demo signposts
 

@@ -71,7 +71,7 @@ RUN pip install --no-cache-dir --upgrade pip setuptools && \
 # image's transformers stack. That pin is empirically unnecessary for our
 # usage -- see docs/SETUP.md -- so the package goes in bare
 # and its real dependencies (fast_hdbscan, vectorizers, apricot-select,
-# tenacity, jinja2) come from `requirements/$REQUIREMENTS`, which declares
+# tenacity, jinja2, httpx, plus openai for its OpenAINamer) come from `requirements/$REQUIREMENTS`, which declares
 # them on toponymy's behalf through pyproject.toml.
 RUN pip install --no-cache-dir --no-deps "toponymy==0.5.2"
 

@@ -1017,7 +1017,9 @@ class TestProjectionLabels:
         assert first["has_finer"] is True
         assert set(first) == {"level", "x", "y", "text", "score", "source", "has_coarser", "has_finer"}
 
-        assert client.get("/api/projection/meta").get_json()["has_labels"] is True
+        meta = client.get("/api/projection/meta").get_json()
+        assert meta["has_labels"] is True
+        assert meta["labeler"] == "keyphrase"
 
     def test_stale_label_set_is_treated_as_absent(self, client):
         # Labels are pinned to the layout they were computed from: a set left
@@ -1052,6 +1054,42 @@ class TestProjectionLabels:
         body = client.get("/api/projection/labels?subset=1").get_json()
         assert len(body["labels"]) == 2
         assert client.get("/api/projection/meta?subset=1").get_json()["has_labels"] is True
+
+    def test_meta_reports_which_labeler_named_the_map(self, client, monkeypatch):
+        """``labeler`` names the served set's namer; ``available_labelers`` what could (#5797)."""
+        from vtscore.projection import RegionLabel, make_label_set, signpost_build, signpost_namers
+
+        monkeypatch.setattr(signpost_build, "signposting_available", lambda: True)
+        ctx = get_active_context()
+        proj, pyr = self._build_hex_pyramid()
+        ctx._projection = proj
+        ctx._pyramids = {"hex": pyr}
+
+        meta = client.get("/api/projection/meta").get_json()
+        assert meta["labeler"] is None
+        assert meta["available_labelers"] == ["keyphrase"]
+
+        ctx._region_labels = make_label_set(
+            pyr.projection_id, [RegionLabel(level=0, x=0.0, y=0.0, text="Barking Dogs", source="llm")]
+        )
+        monkeypatch.setattr(signpost_namers, "llm_unavailable_reason", lambda spec: None)
+        meta = client.get("/api/projection/meta").get_json()
+        assert meta["labeler"] == "llm"
+        assert meta["available_labelers"] == ["keyphrase", "llm"]
+
+    def test_meta_offers_no_labeler_where_signposts_are_off(self, client, monkeypatch):
+        from vtscore.projection import signpost_build, signpost_serve
+
+        monkeypatch.setattr(signpost_build, "signposting_available", lambda: True)
+        monkeypatch.setattr(signpost_serve, "_signposts_enabled_for", lambda ctx: False)
+        ctx = get_active_context()
+        proj, pyr = self._build_hex_pyramid()
+        ctx._projection = proj
+        ctx._pyramids = {"hex": pyr}
+        ctx._region_labels = self._label_set(pyr.projection_id)
+
+        meta = client.get("/api/projection/meta").get_json()
+        assert (meta["has_labels"], meta["labeler"], meta["available_labelers"]) == (False, None, [])
 
     def test_reset_full_projection_drops_labels(self, client):
         from vtscore.projection.service import reset_full_projection
