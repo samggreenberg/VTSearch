@@ -391,6 +391,21 @@ class TestSettingsAPI:
 
         assert VALID_PROJECTION_COMPRESS == COMPRESS_LEVELS == get_args(ProjectionCompress)
 
+    def test_browse_labelers_and_providers_match_the_library(self):
+        """The settings' labeler and provider lists are the namer module's (#5797)."""
+        from typing import get_args
+
+        from vtscore.projection.signpost_namers import LABELERS, LLM_PROVIDERS
+        from vtsearch.settings.models import (
+            VALID_BROWSE_LABELERS,
+            VALID_BROWSE_LLM_PROVIDERS,
+            BrowseLabeler,
+            BrowseLlmProvider,
+        )
+
+        assert VALID_BROWSE_LABELERS == LABELERS == get_args(BrowseLabeler)
+        assert VALID_BROWSE_LLM_PROVIDERS == LLM_PROVIDERS == get_args(BrowseLlmProvider)
+
     def test_autofind_exporter_excluded_from_defaults(self, client):
         res = client.get("/api/settings/defaults")
         assert res.status_code == 200

@@ -86,12 +86,6 @@ class TestKnobs:
         # The endpoint is not part of it: the same model elsewhere writes the same names.
         assert sn.LlmSpec("openai", "qwen2.5-7b").signature == spec.signature
 
-    def test_the_settings_tier_offers_the_same_labelers_and_providers(self):
-        from vtsearch.settings.models import VALID_BROWSE_LABELERS, VALID_BROWSE_LLM_PROVIDERS
-
-        assert VALID_BROWSE_LABELERS == sn.LABELERS
-        assert VALID_BROWSE_LLM_PROVIDERS == sn.LLM_PROVIDERS
-
 
 class TestAvailability:
     def test_unconfigured(self):
