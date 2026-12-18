@@ -298,15 +298,18 @@ class TestLlmLabeler:
         monkeypatch.setattr(sb, "_fit_topic_layers", fake_fit)
 
     def test_the_signature_names_the_model(self, ctx, stub_pipeline, llm):
-        assert sp.labeler_signature(ctx).startswith(f"{llm.signature}|tags:audioset527:fake_clap|")
-        assert sp.labeler_signature(ctx, "keyphrase").startswith("keyphrase|")
+        active, keyphrase = sp.labeler_signature(ctx), sp.labeler_signature(ctx, "keyphrase")
+        assert active is not None and active.startswith(f"{llm.signature}|tags:audioset527:fake_clap|")
+        assert keyphrase is not None and keyphrase.startswith("keyphrase|")
 
     def test_an_llm_named_set_persists_under_the_llm_signature(self, ctx, stub_pipeline, registered, llm):
         from vtscore.datasets.container import read_region_labels
 
         label_set = sp.prep_signposts(ctx, _proj(ctx), subset=False)
         assert label_set is not None and label_set.labeler == "llm"
-        _, stored_signature = read_region_labels(registered)
+        stored = read_region_labels(registered)
+        assert stored is not None
+        _, stored_signature = stored
         assert stored_signature == sp.labeler_signature(ctx)
 
     def test_a_fallback_set_persists_as_keyphrase_so_the_llm_is_tried_again(
@@ -316,7 +319,9 @@ class TestLlmLabeler:
 
         label_set = sp.prep_signposts(ctx, _proj(ctx), subset=False)
         assert label_set is not None and label_set.labeler == "keyphrase"
-        _, stored_signature = read_region_labels(registered)
+        stored = read_region_labels(registered)
+        assert stored is not None
+        _, stored_signature = stored
         assert stored_signature == sp.labeler_signature(ctx, "keyphrase")
         # Stale against the active (llm) signature: the next process relabels.
         assert stored_signature != sp.labeler_signature(ctx)

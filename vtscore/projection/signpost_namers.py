@@ -272,7 +272,9 @@ def _construct_namer(spec: LlmSpec) -> Any:
         kwargs: dict[str, Any] = {"model": spec.model, "llm_specific_instructions": LLM_INSTRUCTIONS}
         if spec.base_url:
             kwargs["host"] = spec.base_url
-        namer = llm_wrappers.OllamaNamer(**kwargs)
+        # ``Any``: with ``ollama`` missing the name is toponymy's import stub,
+        # which has no ``client``.
+        namer: Any = llm_wrappers.OllamaNamer(**kwargs)
         # OllamaNamer builds its ``ollama.Client`` without a timeout; rebuild it
         # through the same class (``ollama`` is optional, so not imported here).
         namer.client = type(namer.client)(host=spec.base_url or None, timeout=_LLM_TIMEOUT_SECONDS)

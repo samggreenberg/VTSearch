@@ -95,17 +95,17 @@ class TestKnobs:
 
 class TestAvailability:
     def test_unconfigured(self):
-        assert "no LLM is configured" in sn.llm_unavailable_reason(None)
+        assert "no LLM is configured" in (sn.llm_unavailable_reason(None) or "")
 
     def test_a_missing_client_package_makes_the_llm_unavailable(self, packages):
         packages()
         reason = sn.llm_unavailable_reason(sn.LlmSpec("ollama", "llama3.2"))
-        assert "'ollama' package" in reason
+        assert "'ollama' package" in (reason or "")
 
     def test_openai_itself_needs_a_key(self, knobs, packages, monkeypatch):
         packages("openai")
         spec = sn.LlmSpec("openai", "gpt-4o-mini")
-        assert sn.API_KEY_ENV in sn.llm_unavailable_reason(spec)
+        assert sn.API_KEY_ENV in (sn.llm_unavailable_reason(spec) or "")
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
         assert sn.llm_unavailable_reason(spec) is None
 
