@@ -12,6 +12,23 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Added
 
+- **Browse signposts can be named by an LLM** (issue #5797). New `vtscore.projection.signpost_namers` module:
+  the `signpost_labeler` knob (`"keyphrase"`, the default, or `"llm"`) picks the namer, and
+  `signpost_llm_provider` / `signpost_llm_model` / `signpost_llm_base_url` set up one of Toponymy's bundled
+  namers (`OpenAINamer`, `OllamaNamer`, `HuggingFaceNamer`), all four new defaulted `CoreConfig` fields. The key
+  comes from the `VTSEARCH_LLM_API_KEY` environment variable. `build_llm_for_fit()` returns a namer only when
+  one is configured, installed and answers a connection check, and `guard_llm_namer()` raises the new
+  `LlmNamerTripped` after four failed calls in a row, so `build_region_labels` (new keyword `llm_namer=`)
+  refits with keyphrases instead of stalling: the order is llm → keyphrase → none and nothing raises.
+  `_fit_topic_layers` gains a `namer_factory=` hook (type alias `signpost_build.NamerFactory`).
+  `RegionLabelSet.labeler` names the namer that produced a set, `signpost_prep.labeler_signature` gains an
+  optional `labeler=` and now starts with the namer (`keyphrase` or `llm:<provider>:<model>:v<n>`), so stored
+  sets are relabelled once when the namer changes, and `signpost_serve.labeler_meta` feeds the projection meta's
+  new `labeler` / `available_labelers` fields. Runtime dependencies `openai` (for `OpenAINamer`) and `httpx`
+  (which Toponymy imports but no longer gets through `huggingface_hub` 2.x) are now declared. All additive:
+  the default `"keyphrase"` names maps exactly as before. See
+  [`docs/packages/projection.md` § Naming with an LLM](docs/packages/projection.md#naming-with-an-llm-and-falling-back).
+
 - **`vtscore.projection.gridsnap`: compress a Browse layout onto a grid.** `snap_to_grid(coords, shape, *, room=1.0)`
   moves every item of an `(N, 2)` layout to its own cell of a grid with about `room · N` cells (exactly `N` at the
   default, a solid block), built in the geometry of the pyramid's `"square"` or `"hex"` bins, choosing the

@@ -246,6 +246,27 @@
             },
             "type": "object"
           },
+          "browse_labeler": {
+            "enum": [
+              "keyphrase",
+              "llm"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "browse_llm_model": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "browse_llm_provider": {
+            "enum": [
+              "openai",
+              "ollama",
+              "huggingface"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
           "browse_mouse_zooms_per_level": {
             "additionalProperties": {
               "type": "integer"
@@ -7728,6 +7749,15 @@
       "ProjectionMeta": {
         "additionalProperties": false,
         "properties": {
+          "available_labelers": {
+            "default": null,
+            "description": "The namers this server can letter the map with: \"keyphrase\" wherever signposts are possible, plus \"llm\" when the operator has configured a usable language model. Empty when this media type carries no signposts. Which one is used is the server-tier browse_labeler setting.",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "base_radius": {
             "default": null,
             "nullable": true,
@@ -7776,6 +7806,12 @@
           },
           "job_id": {
             "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "labeler": {
+            "default": null,
+            "description": "Which namer lettered the signposts served for this projection: \"keyphrase\" (each region named by its top keyphrase), \"llm\" (a language model named it) or \"ground-truth\" (a demo dataset's own categories). Null when the projection has no signposts.",
             "nullable": true,
             "type": "string"
           },

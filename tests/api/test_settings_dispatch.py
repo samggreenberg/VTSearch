@@ -247,6 +247,10 @@ class TestAppSchemaCoversTheModels:
         # code reads them.
         "projection_n_neighbors",
         "projection_min_dist",
+        # The LLM endpoint that names Browse regions (#5797). An internal host
+        # name is the operator's business; the labeler, provider and model
+        # are published, read-only, for the Settings dialog's Server tab.
+        "browse_llm_base_url",
     }
 
     def test_no_undeclared_omissions(self):

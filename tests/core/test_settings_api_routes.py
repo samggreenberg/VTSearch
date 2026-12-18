@@ -330,6 +330,49 @@ class TestSettingsAPI:
             # ...and the library tier, which every map fit resolves it through, sees it.
             assert get_setting("projection_compress") == level
 
+    def test_the_signpost_labeler_is_published_read_only(self, client, isolated_settings):
+        """The labeler and its model are the operator's (#5797); the endpoint never leaves the server."""
+        from vtscore.config import get_setting
+        from vtsearch import settings as settings_mod
+
+        data = client.get("/api/settings").get_json()
+        assert (data["browse_labeler"], data["browse_llm_provider"], data["browse_llm_model"]) == (
+            "keyphrase",
+            "openai",
+            "",
+        )
+        res = client.put("/api/settings", json={"browse_labeler": "llm", "browse_llm_model": "x"})
+        assert res.status_code == 200
+        assert settings_mod.get_browse_labeler() == "keyphrase"
+        assert settings_mod.get_browse_llm_model() == ""
+
+        settings_mod.set_browse_labeler("llm")
+        settings_mod.set_browse_llm_provider("ollama")
+        settings_mod.set_browse_llm_model("  llama3.2 ")
+        settings_mod.set_browse_llm_base_url("http://gpu-box.internal:11434")
+        data = client.get("/api/settings").get_json()
+        assert (data["browse_labeler"], data["browse_llm_provider"], data["browse_llm_model"]) == (
+            "llm",
+            "ollama",
+            "llama3.2",
+        )
+        assert "browse_llm_base_url" not in data
+        assert not any("gpu-box" in str(value) for value in data.values())
+        # ...and the library tier, which every signpost build reads, sees all four.
+        assert get_setting("signpost_labeler") == "llm"
+        assert get_setting("signpost_llm_provider") == "ollama"
+        assert get_setting("signpost_llm_model") == "llama3.2"
+        assert get_setting("signpost_llm_base_url") == "http://gpu-box.internal:11434"
+
+    def test_the_signpost_labeler_takes_only_a_known_value(self, isolated_settings):
+        from vtsearch import settings as settings_mod
+
+        with pytest.raises(ValueError, match="browse_labeler"):
+            settings_mod.set_browse_labeler("gpt")  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="browse_llm_provider"):
+            settings_mod.set_browse_llm_provider("anthropic")  # type: ignore[arg-type]
+        assert settings_mod.get_browse_labeler() == "keyphrase"
+
     def test_projection_compress_takes_only_a_level(self, isolated_settings):
         """The settings file names a level; anything else is refused, never half-read."""
         from vtsearch import settings as settings_mod
@@ -347,6 +390,21 @@ class TestSettingsAPI:
         from vtsearch.settings.models import VALID_PROJECTION_COMPRESS, ProjectionCompress
 
         assert VALID_PROJECTION_COMPRESS == COMPRESS_LEVELS == get_args(ProjectionCompress)
+
+    def test_browse_labelers_and_providers_match_the_library(self):
+        """The settings' labeler and provider lists are the namer module's (#5797)."""
+        from typing import get_args
+
+        from vtscore.projection.signpost_namers import LABELERS, LLM_PROVIDERS
+        from vtsearch.settings.models import (
+            VALID_BROWSE_LABELERS,
+            VALID_BROWSE_LLM_PROVIDERS,
+            BrowseLabeler,
+            BrowseLlmProvider,
+        )
+
+        assert VALID_BROWSE_LABELERS == LABELERS == get_args(BrowseLabeler)
+        assert VALID_BROWSE_LLM_PROVIDERS == LLM_PROVIDERS == get_args(BrowseLlmProvider)
 
     def test_autofind_exporter_excluded_from_defaults(self, client):
         res = client.get("/api/settings/defaults")

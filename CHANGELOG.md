@@ -22,6 +22,14 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ### Added
 
+- **Browse map regions can be named by a language model** (issue #5797). Four new server settings in `data/settings.json`:
+  `"browse_labeler": "llm"` with `"browse_llm_provider"` (`"openai"` for any OpenAI-compatible endpoint, `"ollama"`
+  or `"huggingface"`), `"browse_llm_model"` and `"browse_llm_base_url"` have a model name each region in a few words
+  of English; the API key goes in the `VTSEARCH_LLM_API_KEY` environment variable. When the model is not set up, is
+  unreachable or keeps failing, the map is named with keyphrases as before, and the log says why. The Settings
+  dialog's Server tab shows which namer is configured, and a map already named is relabelled once in the background
+  when the namer changes. The default stays `"keyphrase"`.
+
 - **Browse maps can be compressed onto a grid.** A new server setting, `"projection_compress"` in
   `data/settings.json`, snaps each Browse map onto a grid after it is laid out, with one item per cell. Items land in
   the free cell nearest where the layout put them, using [ShuffleSnap](https://arxiv.org/abs/2612.06808), so the map

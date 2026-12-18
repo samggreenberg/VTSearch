@@ -40,6 +40,31 @@ class ProjectionMetaSchema(Schema):
             ),
         },
     )
+    labeler = fields.String(
+        load_default=None,
+        allow_none=True,
+        metadata={
+            "description": (
+                "Which namer lettered the signposts served for this projection: "
+                '"keyphrase" (each region named by its top keyphrase), "llm" (a '
+                'language model named it) or "ground-truth" (a demo dataset\'s own '
+                "categories). Null when the projection has no signposts."
+            ),
+        },
+    )
+    available_labelers = fields.List(
+        fields.String(),
+        load_default=None,
+        metadata={
+            "description": (
+                "The namers this server can letter the map with: "
+                '"keyphrase" wherever signposts are possible, plus "llm" when the '
+                "operator has configured a usable language model. Empty when this "
+                "media type carries no signposts. Which one is used is the "
+                "server-tier browse_labeler setting."
+            ),
+        },
+    )
     content_version = fields.Integer(
         load_default=0,
         metadata={

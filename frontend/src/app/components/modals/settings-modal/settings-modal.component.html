@@ -443,6 +443,10 @@
             <div class="server-value">{{ compressDisplay() }}</div>
           </div>
           <div class="form-group">
+            <label class="form-label" title="What names the regions of Browse maps. Keyphrases names each region by the phrase that best sets it apart, with no model. LLM has a language model write each name, and falls back to keyphrases whenever the model can't be reached. Set with the browse_labeler and browse_llm_* settings in the server's settings file; takes effect the next time a map is opened.">Name Browse regions with:</label>
+            <div class="server-value">{{ labelerDisplay() }}</div>
+          </div>
+          <div class="form-group">
             <label class="form-label" title="When set, this server is streamlined to a single media type: the Add Dataset picker hides importers and tabs that can't produce it (and preselects it on the rest), the New Detector media picker and Import Defaults collapse to this type, converters that output other types are filtered out, and fields that could only name this type (Find Results, the metadata panes, the Dashboard's Type columns) are hidden. Set with --solo-media-type or the solo_media_type setting.">Solo media type:</label>
             <div class="server-value" [class.server-value--empty]="!effectiveSoloMediaType">{{ soloMediaTypeDisplay }}</div>
           </div>

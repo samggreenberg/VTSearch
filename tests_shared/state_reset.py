@@ -254,6 +254,13 @@ def reset_shared_state(medias_snapshot) -> None:
 
     reset_sharing_warnings_for_tests()
 
+    # The Browse LLM namers built and the misconfigurations reported (#5797):
+    # a stubbed namer cached by one test must not answer the next, and a
+    # reason logged once must be logged again for a test that looks for it.
+    from vtscore.projection.signpost_namers import reset_namers_for_tests
+
+    reset_namers_for_tests()
+
     # Same for an Evidence baseline a learned sort left to be drawn (#5120).
     from vtscore.detectors.evidence_baseline import reset_baseline_draws_for_tests
 

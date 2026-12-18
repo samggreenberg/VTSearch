@@ -200,7 +200,6 @@ layerdrop  # noqa: F821 - transformers AutoConfig field, read when building the 
 log_logit_scale  # noqa: F821 - torch.nn.Parameter; lives in the checkpoint's state_dict
 padding_side  # noqa: F821 - transformers tokenizer setting, read during batched generation
 show_progress_bar  # noqa: F821 - sentence-transformers ``encode()`` shape that toponymy calls
-supports_system_prompts  # noqa: F821 - toponymy LLMWrapper property, read by the base class
 init_poolmanager  # noqa: F821 - requests HTTPAdapter override, called by requests
 _pool_connections  # noqa: F821 - the three attributes that make a requests adapter picklable
 _pool_maxsize  # noqa: F821

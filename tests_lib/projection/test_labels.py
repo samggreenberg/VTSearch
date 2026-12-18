@@ -13,6 +13,17 @@ from vtscore.projection import RegionLabel, make_label_set
 
 
 class TestRegionLabelSet:
+    def test_labeler_is_the_namer_its_labels_name(self):
+        def labels(*sources):
+            return [RegionLabel(level=0, x=0.0, y=0.0, text=f"s{i}", source=src) for i, src in enumerate(sources)]
+
+        assert make_label_set("p", labels("llm", "llm")).labeler == "llm"
+        assert make_label_set("p", labels("ground-truth")).labeler == "ground-truth"
+        # Unstamped labels don't count; a set with no source has no labeler.
+        assert make_label_set("p", labels("", "keyphrase")).labeler == "keyphrase"
+        assert make_label_set("p", labels("")).labeler is None
+        assert make_label_set("p", []).labeler is None
+
     def test_payload_is_json_ready(self):
         label_set = make_label_set(
             "proj-1",

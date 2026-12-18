@@ -40,7 +40,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from vtscore.projection import store
-from vtscore.projection.signpost_serve import label_set_for, prep_signposts_best_effort
+from vtscore.projection.signpost_serve import label_set_for, labeler_meta, prep_signposts_best_effort
 
 if TYPE_CHECKING:
     from vtscore.projection.pyramid import Pyramid
@@ -187,6 +187,7 @@ def layout_meta(ctx: DatasetContext, bin_shape: str, *, subset: bool) -> dict:
         meta["content_version"] = ctx._subset_content_version if subset else 0
         label_set = label_set_for(ctx, pyr, subset=subset)
         meta["has_labels"] = bool(label_set and label_set.labels)
+        meta.update(labeler_meta(ctx, label_set))
         return meta
 
     job_id = ctx._subset_job_id if subset else ctx._full_job_id
