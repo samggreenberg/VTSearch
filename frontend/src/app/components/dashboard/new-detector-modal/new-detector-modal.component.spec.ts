@@ -406,7 +406,23 @@ describe('NewDetectorModalComponent', () => {
 
     it('shows no auto-export section when the server has no default target', () => {
       expect(component.autoExportSource()).toBeNull();
-      expect(fixture.nativeElement.querySelector('vt-labelset-source-fields')).toBeFalsy();
+      expect(fixture.nativeElement.querySelector('[id^="nd-autoexport-"]')).toBeFalsy();
+    });
+
+    // #5816: the open fields render through the shared plugin-fields form; a
+    // sync target's path names somewhere to write, so it gets a plain box.
+    it('renders the open fields through the shared form, a path as a plain box', async () => {
+      component.autoExportSource.set(autoExport as any);
+      await settleZoneless(fixture);
+      const path = fixture.nativeElement.querySelector('#nd-autoexport-filepath') as HTMLInputElement;
+      expect(path).toBeTruthy();
+      expect(path.closest('vt-file-browser')).toBeNull();
+      expect(component.autoExportState().blocker).toBe('Save to (server path) is required');
+
+      path.value = '/backups/mine.json';
+      path.dispatchEvent(new Event('input'));
+      expect(component.autoExportReady()).toBe(true);
+      expect(component.autoExportState().values).toEqual({ filepath: '/backups/mine.json' });
     });
 
     it('holds Create until the open fields are filled, then stores them on the new detector', () => {
@@ -416,7 +432,13 @@ describe('NewDetectorModalComponent', () => {
       expect(component.canSubmitBlank).toBe(false);
       expect(component.blankSubmitTitle).toContain('auto-exported');
 
-      component.autoExportValues.set({ filepath: '/backups/{detector_name}.json' });
+      // What the form reports once the path is typed.
+      component.autoExportState.set({
+        values: { filepath: '/backups/{detector_name}.json' },
+        file: null,
+        fileFieldKey: null,
+        blocker: '',
+      });
       expect(component.canSubmitBlank).toBe(true);
       component.submit();
 
@@ -436,7 +458,7 @@ describe('NewDetectorModalComponent', () => {
     it('still finishes the create when the values are refused', () => {
       vi.spyOn(component.created, 'emit');
       component.autoExportSource.set(autoExport as any);
-      component.autoExportValues.set({ filepath: '../escape.json' });
+      component.autoExportState.set({ values: { filepath: '../escape.json' }, file: null, fileFieldKey: null, blocker: '' });
       component.pendingText.set('dog barking');
       component.submit();
 

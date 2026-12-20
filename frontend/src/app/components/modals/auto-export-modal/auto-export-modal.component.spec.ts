@@ -42,10 +42,10 @@ describe('AutoExportModalComponent', () => {
 
   afterEach(() => httpMock.verify());
 
-  async function load(binding: object | null): Promise<void> {
+  async function load(binding: object | null, sources: object[] = [jsonSource]): Promise<void> {
     await fixture.whenStable();
     httpMock.expectOne('/api/detectors/det1/labelset-source').flush(binding);
-    httpMock.expectOne('/api/labelset-sources').flush([jsonSource]);
+    httpMock.expectOne('/api/labelset-sources').flush(sources);
     await settleZoneless(fixture);
   }
 
@@ -58,9 +58,10 @@ describe('AutoExportModalComponent', () => {
       fixed_keys: ['filepath'],
       missing_fields: [],
     });
-    const inputs = fixture.nativeElement.querySelectorAll('vt-labelset-source-fields input');
+    const inputs = fixture.nativeElement.querySelectorAll('vt-plugin-fields-form input');
     expect(inputs.length).toBe(1);
-    expect(component.values()).toEqual({ note: 'mine' });
+    expect((fixture.nativeElement.querySelector('#ae-note') as HTMLInputElement).value).toBe('mine');
+    expect(component.fieldsState().values).toEqual({ note: 'mine' });
     expect(fixture.nativeElement.textContent).toContain('Server JSON File');
   });
 
@@ -75,8 +76,13 @@ describe('AutoExportModalComponent', () => {
     });
     const save = (): HTMLButtonElement => fixture.nativeElement.querySelector('.btn--primary');
     expect(save().disabled).toBe(true);
+    expect(save().title).toBe('Save to (server path) is required');
+    // A sync target's path names somewhere to write: a plain box, not Browse.
+    const path = fixture.nativeElement.querySelector('#ae-filepath') as HTMLInputElement;
+    expect(path.closest('vt-file-browser')).toBeNull();
 
-    component.values.set({ filepath: '/backups/barks.json', note: '' });
+    path.value = '/backups/barks.json';
+    path.dispatchEvent(new Event('input'));
     await settleZoneless(fixture);
     expect(save().disabled).toBe(false);
 
@@ -87,7 +93,7 @@ describe('AutoExportModalComponent', () => {
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({
       source_name: 'server_json_file',
-      field_values: { filepath: '/backups/barks.json', note: '' },
+      field_values: { filepath: '/backups/barks.json' },
     });
     req.flush({ ok: true, message: 'Labels will be auto-exported to Server JSON File.' });
     await settleZoneless(fixture);
@@ -115,5 +121,50 @@ describe('AutoExportModalComponent', () => {
     await load(null);
     expect(fixture.nativeElement.textContent).toContain('not auto-exported anywhere');
     expect(fixture.nativeElement.querySelector('.btn--primary')).toBeFalsy();
+  });
+
+  // #5840: the source's own routes fill in a dynamic select and back a
+  // plugin_path field's browser, rather than the form falling back to the
+  // declared options and a bare text box.
+  it('fetches a dynamic select from the bound source and gives a plugin_path field its browser', async () => {
+    const projectSource = {
+      ...jsonSource,
+      name: 'projects',
+      display_name: 'Projects',
+      fields: [
+        { key: 'account', label: 'Account', field_type: 'text', required: true },
+        {
+          key: 'project',
+          label: 'Project',
+          field_type: 'select',
+          required: true,
+          dynamic_options: true,
+          depends_on: ['account'],
+        },
+        { key: 'folder', label: 'Folder', field_type: 'plugin_path', required: false, pick: 'folder' },
+      ],
+    };
+    await load(
+      {
+        source_name: 'projects',
+        display_name: 'Projects',
+        field_values: { account: 'birds' },
+        inherited: false,
+        fixed_keys: [],
+        missing_fields: [],
+      },
+      [projectSource],
+    );
+
+    const req = httpMock.expectOne('/api/labelset-sources/field-options/projects');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.field_key).toBe('project');
+    expect(req.request.body.values.account).toBe('birds');
+    req.flush({ options: [{ value: 'p-17', label: 'Robins' }] });
+    await settleZoneless(fixture);
+
+    const select = fixture.nativeElement.querySelector('#ae-project') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent?.trim())).toContain('Robins');
+    expect(fixture.nativeElement.querySelector('vt-plugin-path-field')).toBeTruthy();
   });
 });

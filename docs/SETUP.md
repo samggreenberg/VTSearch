@@ -278,7 +278,9 @@ to end. So:
   pip rejects `--no-deps` there. It cannot be declared in `pyproject.toml`
   either, because that would put its pins back in the resolver.
 - Its real dependencies (`fast_hdbscan`, `vectorizers`, `apricot-select`,
-  `tenacity`, `jinja2`) are declared in `pyproject.toml` on its behalf. The
+  `tenacity`, `jinja2`, `httpx`) are declared in `pyproject.toml` on its
+  behalf, along with `openai`, the client its `OpenAINamer` needs for the
+  `llm` signpost labeler ([SETTINGS.md](SETTINGS.md), `browse_labeler`). The
   slim images install the package itself `--no-deps -e .`, so
   pyproject's declarations never reach them; their requirements files list the
   dependencies that nothing else already pulls in.

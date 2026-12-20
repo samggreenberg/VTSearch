@@ -14,6 +14,9 @@ routes here mirror the same list / run / field-options trio:
         the OpenAPI spec, file-field plugins use multipart)
 * ``POST /api/seed-import/<importer_name>/options`` -> dynamic select
         options, same contract as the dataset-importer variant.
+* ``POST /api/seed-import/<importer_name>/listing`` -> one folder of a
+        ``plugin_path`` field's tree, same contract as the dataset-importer
+        variant.
 
 The run endpoint saves every returned item's bytes into the per-user
 ``example_media/`` directory and returns one ``{filename, original_name,
@@ -29,10 +32,12 @@ from __future__ import annotations
 from flask_smorest import Blueprint, abort
 
 from vtscore.seed_importers import get_seed_importer, list_seed_importers
-from vtsearch.routes._plugins import get_plugin_or_404, plugin_field_options, validate_plugin_args
+from vtsearch.routes._plugins import get_plugin_or_404, plugin_field_listing, plugin_field_options, validate_plugin_args
 from vtsearch.schemas.datasets.importer_fields import (
     ImporterFieldOptionsRequestSchema,
     ImporterFieldOptionsResponseSchema,
+    PluginFieldListingRequestSchema,
+    PluginFieldListingResponseSchema,
 )
 from vtsearch.schemas.media import (
     SeedImportersListResponseSchema,
@@ -150,3 +155,27 @@ def seed_importer_field_options(body: dict, importer_name: str):
     assert importer is not None  # narrowed by err check
 
     return plugin_field_options(importer, body)
+
+
+@seed_importers_bp.route("/api/seed-import/<importer_name>/listing", methods=["POST"])
+@seed_importers_bp.arguments(PluginFieldListingRequestSchema)
+@seed_importers_bp.response(200, PluginFieldListingResponseSchema)
+@seed_importers_bp.alt_response(400, description="Unknown or non-plugin_path field key.")
+@seed_importers_bp.alt_response(404, description="Unknown seed importer name.")
+@seed_importers_bp.alt_response(500, description="get_field_listing did not return a listing.")
+@seed_importers_bp.alt_response(501, description="Seed importer does not implement get_field_listing.")
+@seed_importers_bp.alt_response(502, description="Remote service backing the listing raised an error.")
+def seed_importer_field_listing(body: dict, importer_name: str):
+    """List one folder of a ``plugin_path`` field's tree.
+
+    Same contract as ``POST /api/dataset/import/<name>/listing``: the
+    plugin's ``get_field_listing(field_key, path, current_values)`` lists
+    one folder of the field's tree, and plugin errors surface as a 502 with
+    the original message so the browser can show it inline.
+    """
+    importer, err = get_plugin_or_404(get_seed_importer, list_seed_importers, importer_name, "seed importer")
+    if err:
+        return err
+    assert importer is not None  # narrowed by err check
+
+    return plugin_field_listing(importer, body)

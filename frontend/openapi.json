@@ -246,6 +246,27 @@
             },
             "type": "object"
           },
+          "browse_labeler": {
+            "enum": [
+              "keyphrase",
+              "llm"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "browse_llm_model": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "browse_llm_provider": {
+            "enum": [
+              "openai",
+              "ollama",
+              "huggingface"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
           "browse_mouse_zooms_per_level": {
             "additionalProperties": {
               "type": "integer"
@@ -444,6 +465,15 @@
               "type": "integer"
             },
             "type": "object"
+          },
+          "projection_compress": {
+            "enum": [
+              "off",
+              "mostly",
+              "fully"
+            ],
+            "readOnly": true,
+            "type": "string"
           },
           "saved_datasets_dir": {
             "readOnly": true,
@@ -5015,6 +5045,7 @@
               "number",
               "select",
               "server_path",
+              "plugin_path",
               "checkbox"
             ],
             "type": "string"
@@ -5047,6 +5078,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "pick": {
+            "description": "For ``plugin_path`` fields: whether the browser picks a ``file`` or a ``folder``. The browser's listings come from the plugin family's listing route (e.g. ``POST /api/dataset/import/<importer>/listing``).",
+            "enum": [
+              "file",
+              "folder"
+            ],
+            "type": "string"
           },
           "placeholder": {
             "description": "Hint shown as placeholder text inside the input widget.",
@@ -7416,6 +7455,84 @@
         ],
         "type": "object"
       },
+      "PluginFieldListingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "field_key": {
+            "description": "Key of the ``plugin_path`` field being browsed.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "description": "The folder to list, ``/``-separated from the plugin's root. Empty means the root.",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {},
+            "description": "Snapshot of the form's current values, as for the options route.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "field_key"
+        ],
+        "type": "object"
+      },
+      "PluginFieldListingResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "current_path": {
+            "description": "The folder listed: the one asked for, unless the plugin named another.",
+            "type": "string"
+          },
+          "directories": {
+            "items": {
+              "$ref": "#/components/schemas/PluginPathEntry"
+            },
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PluginPathEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "current_path",
+          "directories",
+          "files"
+        ],
+        "type": "object"
+      },
+      "PluginPathEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "modified_at": {
+            "description": "Modification time as text; empty when unknown.",
+            "type": "string"
+          },
+          "name": {
+            "description": "What the browser shows on the row.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The entry's path from the plugin's root, ``/``-separated; what picking it submits as the field's value.",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "A file's size in bytes; ``null`` when unknown. Absent on folders.",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
       "PrecisionCheckResponse": {
         "additionalProperties": false,
         "properties": {
@@ -7632,6 +7749,15 @@
       "ProjectionMeta": {
         "additionalProperties": false,
         "properties": {
+          "available_labelers": {
+            "default": null,
+            "description": "The namers this server can letter the map with: \"keyphrase\" wherever signposts are possible, plus \"llm\" when the operator has configured a usable language model. Empty when this media type carries no signposts. Which one is used is the server-tier browse_labeler setting.",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "base_radius": {
             "default": null,
             "nullable": true,
@@ -7680,6 +7806,12 @@
           },
           "job_id": {
             "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "labeler": {
+            "default": null,
+            "description": "Which namer lettered the signposts served for this projection: \"keyphrase\" (each region named by its top keyphrase), \"llm\" (a language model named it) or \"ground-truth\" (a demo dataset's own categories). Null when the projection has no signposts.",
             "nullable": true,
             "type": "string"
           },
@@ -11145,6 +11277,70 @@
         ]
       }
     },
+    "/api/dataset/import/{importer_name}/listing": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "The importer's ``get_field_listing(field_key, path, current_values)``\nis called with the folder to list (``\"\"`` is the root) and a snapshot\nof the current form values. Errors from the plugin (network failure,\na folder that does not exist, etc.) are surfaced as a 502 with the\noriginal message so the browser can show them inline.",
+        "operationId": "importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree.",
+        "tags": [
+          "datasets_staging"
+        ]
+      }
+    },
     "/api/dataset/import/{importer_name}/options": {
       "parameters": [
         {
@@ -12184,6 +12380,70 @@
           }
         },
         "summary": "Fetch one media item via the named datasource importer.",
+        "tags": [
+          "datasource_importers"
+        ]
+      }
+    },
+    "/api/datasource-import/{importer_name}/listing": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "datasource_importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown datasource importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Datasource importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree.",
         "tags": [
           "datasource_importers"
         ]
@@ -13452,11 +13712,14 @@
         }
       ],
       "post": {
-        "description": "The detector's head is (re)trained from its on-disk labelset in the active\ndataset's embedder space - exactly as Find does - then serialised to an ONNX\nscorer and zipped with a manifest and README.  No embeddings or raw media\nare written; only the trained classifier, the embedder name, and the\nthreshold travel in the bundle.",
+        "description": "The detector's head is (re)trained from its on-disk labelset in the active\ndataset's embedder space - exactly as Find does - then serialised to an ONNX\nscorer and zipped with a manifest and README.  No embeddings or raw media\nare written; only the trained classifier, the embedder name, and the\nthreshold travel in the bundle.\n\nThe caller must be the detector's creator or one of its readers; anyone\nelse gets 403 before the route reads the labelset or trains anything.",
         "operationId": "export_portable_bundle",
         "responses": {
           "400": {
             "description": "No medias loaded, or the detector has no labels for scoring."
+          },
+          "403": {
+            "description": "Access denied for the current user."
           },
           "404": {
             "description": "Detector not found."
@@ -13631,11 +13894,14 @@
         }
       ],
       "post": {
-        "description": "Unlike the regular ``/api/label-importers/import/`` route, this does\n**not** require a dataset to be loaded.  The imported label entries are\nmerged directly into the detector's persisted labelset, and the\ndetector-registry entry is updated so the dashboard reflects the new\ncount.\n\nWhen the detector is loaded into memory, the new labels are also resolved\nagainst the loaded dataset's medias, applied to the detector's votes, and\na fresh head is trained with a cross-validated threshold, all inside the\nloaded detector context.\n\nPlugin-dependent body shape: the accepted keys are the named\nplugin's declared ``fields``, so they cannot be enumerated in a\nstatic OpenAPI schema.  Fetch them at runtime from\n``GET /api/label-importers``, whose ``fields`` array carries each key's\n``field_type``, ``required`` flag, and any ``options`` / bounds.",
+        "description": "Unlike the regular ``/api/label-importers/import/`` route, this does\n**not** require a dataset to be loaded.  The imported label entries are\nmerged directly into the detector's persisted labelset, and the\ndetector-registry entry is updated so the dashboard reflects the new\ncount.\n\nWhen the detector is loaded into memory, the new labels are also resolved\nagainst the loaded dataset's medias, applied to the detector's votes, and\na fresh head is trained with a cross-validated threshold, all inside the\nloaded detector context.\n\nPlugin-dependent body shape: the accepted keys are the named\nplugin's declared ``fields``, so they cannot be enumerated in a\nstatic OpenAPI schema.  Fetch them at runtime from\n``GET /api/label-importers``, whose ``fields`` array carries each key's\n``field_type``, ``required`` flag, and any ``options`` / bounds.\n\nTraining takes access, not ownership, so a reader may import.  Access is\nchecked before the importer runs, so a refused caller runs no plugin.",
         "operationId": "import_labels_into_detector",
         "responses": {
           "400": {
             "description": "Invalid request body or field value, or the importer rejected the run."
+          },
+          "403": {
+            "description": "Access denied for the current user."
           },
           "404": {
             "description": "Detector not found, or unknown label importer name."
@@ -13672,7 +13938,7 @@
         }
       ],
       "post": {
-        "description": "Reads good_votes/bad_votes from global state and the current medias to\nbuild a LabelSet for the *active dataset*, then merges it into the\ndetector's persisted labelset and writes it back.  The merge is\nnon-destructive across datasets: entries owned by the active dataset are\nreconciled against the current votes, while entries accumulated under\nother datasets are preserved verbatim.  This mirrors\n:func:`~vtscore.detectors.label_sync.sync_labels_to_loaded_detector`, so\nan explicit save never discards the cross-dataset labels that the\nautomatic post-vote sync deliberately keeps.\n\nRequires both context headers: with the request-missing sentinels in\nplace, ``validated_vote_snapshot`` reports ``safe=True`` over frozen-empty\nvotes/medias.  Because the save now merges rather than full-replaces, a\nheader-less request that slips past the 409 guard would reconcile *no*\nactive-dataset keys and thus leave the persisted labelset untouched, but\nthe ``@require_*_header`` decorators reject it up front regardless.",
+        "description": "Reads good_votes/bad_votes from global state and the current medias to\nbuild a LabelSet for the *active dataset*, then merges it into the\ndetector's persisted labelset and writes it back.  The merge is\nnon-destructive across datasets: entries owned by the active dataset are\nreconciled against the current votes, while entries accumulated under\nother datasets are preserved verbatim.  This mirrors\n:func:`~vtscore.detectors.label_sync.sync_labels_to_loaded_detector`, so\nan explicit save never discards the cross-dataset labels that the\nautomatic post-vote sync deliberately keeps.\n\nRequires both context headers: with the request-missing sentinels in\nplace, ``validated_vote_snapshot`` reports ``safe=True`` over frozen-empty\nvotes/medias.  Because the save now merges rather than full-replaces, a\nheader-less request that slips past the 409 guard would reconcile *no*\nactive-dataset keys and thus leave the persisted labelset untouched, but\nthe ``@require_*_header`` decorators reject it up front regardless.\n\nTraining takes access, not ownership, so a reader may save.",
         "operationId": "save_detector_labels",
         "responses": {
           "200": {
@@ -13687,6 +13953,9 @@
           },
           "400": {
             "description": "X-Dataset-Id / X-Detector-Id header missing."
+          },
+          "403": {
+            "description": "Access denied for the current user."
           },
           "404": {
             "description": "Detector not found."
@@ -13719,6 +13988,9 @@
             },
             "description": "OK"
           },
+          "403": {
+            "description": "Access denied for the current user."
+          },
           "404": {
             "description": "Detector not found."
           },
@@ -13748,6 +14020,9 @@
         "description": "Resolves the element via its origin (using the importer's\n``resolve_file()`` hook) and serves the raw bytes with a mimetype\nchosen by the detector's ``media_type``.  Returns 404 if the element\nis unknown or its file cannot be located.",
         "operationId": "preview_detector_label",
         "responses": {
+          "403": {
+            "description": "Access denied for the current user."
+          },
           "404": {
             "description": "Detector, element, or media file not found."
           },
@@ -13786,6 +14061,9 @@
         "description": "Mirrors :func:`vtsearch.routes.media.content.media_image` for the right pane:\naudio elements get a waveform PNG, video elements a mid-frame PNG, image\nelements get the file bytes. When the element resolves into the active\ndataset we serve the cached in-memory ``thumbnail_bytes`` (fast path);\notherwise we resolve the underlying file via the importer and generate\non the fly. Much smaller than ``/preview`` (which serves the full file).",
         "operationId": "thumbnail_detector_label",
         "responses": {
+          "403": {
+            "description": "Access denied for the current user."
+          },
           "404": {
             "description": "Detector, element, or media file not found."
           },
@@ -13844,7 +14122,7 @@
         }
       ],
       "post": {
-        "description": "Body: ``{\"target\": \"good\"}``, ``{\"target\": \"bad\"}``, or\n``{\"target\": \"remove\"}``.\n\nAbsolute-target semantics mirror :func:`~vtsearch.state.set_vote`:\n``\"good\"`` / ``\"bad\"`` set the element's label (a re-assert of the\ncurrent label is an idempotent no-op), ``\"remove\"`` drops the element.\nWhen the element resolves into the active dataset, the detector's\nin-memory ``good_votes`` / ``bad_votes`` are kept in sync so head\nretraining and learned-sort see the change.\n\nAn optional ``provenance`` block records how the element was surfaced,\ndefaulting to ``{\"flow\": \"labelset_review\"}`` - this route is the\ndashboard's review of already-saved labels, not a draw off any ranking.\nIt is written only when the label actually flips.",
+        "description": "Body: ``{\"target\": \"good\"}``, ``{\"target\": \"bad\"}``, or\n``{\"target\": \"remove\"}``.\n\nAbsolute-target semantics mirror :func:`~vtsearch.state.set_vote`:\n``\"good\"`` / ``\"bad\"`` set the element's label (a re-assert of the\ncurrent label is an idempotent no-op), ``\"remove\"`` drops the element.\nWhen the element resolves into the active dataset, the detector's\nin-memory ``good_votes`` / ``bad_votes`` are kept in sync so head\nretraining and learned-sort see the change.\n\nAn optional ``provenance`` block records how the element was surfaced,\ndefaulting to ``{\"flow\": \"labelset_review\"}`` - this route is the\ndashboard's review of already-saved labels, not a draw off any ranking.\nIt is written only when the label actually flips.\n\nTraining takes access, not ownership, so a reader may vote.",
         "operationId": "vote_detector_label",
         "requestBody": {
           "content": {
@@ -13869,6 +14147,9 @@
           },
           "400": {
             "description": "provenance is malformed."
+          },
+          "403": {
+            "description": "Access denied for the current user."
           },
           "404": {
             "description": "Detector or label element not found."
@@ -14318,6 +14599,70 @@
           }
         },
         "summary": "Run the named exporter on the supplied auto-detect results.",
+        "tags": [
+          "exporters"
+        ]
+      }
+    },
+    "/api/exporters/field-listing/{exporter_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "exporter_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "exporter_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown exporter name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Exporter does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on an exporter.",
         "tags": [
           "exporters"
         ]
@@ -14919,6 +15264,70 @@
         ]
       }
     },
+    "/api/label-importers/field-listing/{importer_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "label_importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown label importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Label importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on a label importer.",
+        "tags": [
+          "label_importers"
+        ]
+      }
+    },
     "/api/label-importers/field-options/{importer_name}": {
       "parameters": [
         {
@@ -15416,6 +15825,134 @@
           }
         },
         "summary": "Return the deployment-wide labelset source, or null.",
+        "tags": [
+          "sync_sources"
+        ]
+      }
+    },
+    "/api/labelset-sources/field-listing/{source_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "source_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``, with the\ndeployment default's fixed values laid over the ``values`` snapshot as\nfor ``POST /api/labelset-sources/field-options/<name>``.",
+        "operationId": "labelset_source_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown labelset source name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Labelset source does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on a labelset source.",
+        "tags": [
+          "sync_sources"
+        ]
+      }
+    },
+    "/api/labelset-sources/field-options/{source_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "source_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as the other plugin families' options routes (see\n``POST /api/label-importers/field-options/<name>``), for the auto-export\nforms.  One difference: when *source_name* is the deployment default's\nsource, the values its admin fixed are laid over the ``values``\nsnapshot, winning over any the snapshot carries, since the form never\nholds them.",
+        "operationId": "labelset_source_field_options",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImporterFieldOptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImporterFieldOptionsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-dynamic field key."
+          },
+          "404": {
+            "description": "Unknown labelset source name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_options did not return a list."
+          },
+          "501": {
+            "description": "Labelset source does not implement get_field_options."
+          },
+          "502": {
+            "description": "Remote service backing dynamic options raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Return dropdown options for a dynamic-options field on a labelset source.",
         "tags": [
           "sync_sources"
         ]
@@ -17353,6 +17890,70 @@
         ]
       }
     },
+    "/api/seed-import/{importer_name}/listing": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "seed_importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown seed importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Seed importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree.",
+        "tags": [
+          "seed_importers"
+        ]
+      }
+    },
     "/api/seed-import/{importer_name}/options": {
       "parameters": [
         {
@@ -17842,6 +18443,70 @@
         ]
       }
     },
+    "/api/settings-exporters/field-listing/{exporter_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "exporter_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "settings_exporter_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown settings exporter name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Settings exporter does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on a settings exporter.",
+        "tags": [
+          "settings_io"
+        ]
+      }
+    },
     "/api/settings-exporters/field-options/{exporter_name}": {
       "parameters": [
         {
@@ -17928,6 +18593,70 @@
           }
         },
         "summary": "Return a list of all registered settings importers.",
+        "tags": [
+          "settings_io"
+        ]
+      }
+    },
+    "/api/settings-importers/field-listing/{importer_name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "importer_name",
+          "required": true,
+          "schema": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "Same contract as ``POST /api/dataset/import/<name>/listing``: the\nplugin's ``get_field_listing(field_key, path, current_values)`` lists\none folder of the field's tree, and plugin errors surface as a 502 with\nthe original message so the browser can show it inline.",
+        "operationId": "settings_importer_field_listing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginFieldListingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginFieldListingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "Unknown or non-plugin_path field key."
+          },
+          "404": {
+            "description": "Unknown settings importer name."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "500": {
+            "description": "get_field_listing did not return a listing."
+          },
+          "501": {
+            "description": "Settings importer does not implement get_field_listing."
+          },
+          "502": {
+            "description": "Remote service backing the listing raised an error."
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "List one folder of a ``plugin_path`` field's tree on a settings importer.",
         "tags": [
           "settings_io"
         ]

@@ -54,15 +54,20 @@ _ALWAYS_REQUIRED: frozenset[str] = frozenset(
         # docs/SETUP.md) AND these images install the
         # package with `--no-deps -e .`, so pyproject.toml's declarations
         # never reach them either. Only the ones with no carrier are listed:
-        # jinja2 arrives with flask, numba with fast_hdbscan, httpx and
-        # tokenizers with transformers' huggingface_hub, and apricot-select
-        # is installed alongside toponymy in that same dedicated step
-        # because it ships a legacy setup.py sdist. Omitting these is how
+        # jinja2 arrives with flask, numba with fast_hdbscan, tokenizers
+        # with transformers, and apricot-select is installed alongside
+        # toponymy in that same dedicated step because it ships a legacy
+        # setup.py sdist. httpx is listed: it used to arrive with
+        # huggingface_hub, whose 2.x moved to httpx2. Omitting these is how
         # issue #3852 stayed half-fixed: `toponymy` imports at build time,
         # so a missing one is an ImportError in the signpost path.
         "fast_hdbscan",
         "vectorizers",
         "tenacity",
+        "httpx",
+        # The client behind toponymy's OpenAINamer, the `llm` signpost
+        # labeler (#5797).
+        "openai",
     }
 )
 

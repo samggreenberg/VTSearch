@@ -3,6 +3,7 @@
 Exercises the standalone-bundle export end-to-end: train a detector on the
 active dataset, stream the zip, and verify it carries a valid ONNX scorer plus a
 manifest/README describing the embedder and threshold - and nothing else.
+:class:`TestPortableExportAccess` pins who may export one (#5831).
 """
 
 from __future__ import annotations
@@ -159,3 +160,59 @@ class TestPortableExport:
         entry = register_detector(name="portable-empty", media_type="audio", num_training=0)
         resp = _export(client, entry["id"])
         assert resp.status_code == 400
+
+
+class TestPortableExportAccess:
+    """Exporting a bundle takes access to the detector, as reading or training it does (#5831).
+
+    The test client is the ``"default"`` user; the detectors here belong to
+    :attr:`OTHER`.  The bundle carries the trained head and its threshold, so a
+    stranger who has the id is refused before the route trains anything.
+    """
+
+    OTHER = "other_user"
+
+    def _seed(self, name, readers=None):
+        return setup_trainable_model_in_registry(
+            name,
+            good_ids=[1, 2, 3],
+            bad_ids=[18, 19, 20],
+            snap=snapshot_medias(),
+            created_by=self.OTHER,
+            readers=readers,
+        )
+
+    def test_a_stranger_is_refused_before_anything_is_trained(self, client, monkeypatch):
+        import vtscore.detectors.model_loading as model_loading  # noqa: PLC0415
+
+        def _must_not_train(*_a, **_kw):
+            raise AssertionError("the route trained a detector the caller cannot access")
+
+        monkeypatch.setattr(model_loading, "resolve_or_train_detector", _must_not_train)
+        detector_id = self._seed("portable-theirs")
+
+        resp = _export(client, detector_id)
+
+        assert resp.status_code == 403, resp.get_data(as_text=True)
+        assert resp.get_json()["message"] == "You do not have access to this detector"
+
+    def test_a_stranger_is_refused_even_with_no_medias_loaded(self, client):
+        """The access check runs before every other check, the no-medias 400 included."""
+        detector_id = self._seed("portable-theirs-empty")
+        saved = dict(medias)
+        medias.clear()
+        try:
+            assert _export(client, detector_id).status_code == 403
+        finally:
+            medias.update(saved)
+
+    @pytest.mark.parametrize("readers", [["default"], ["*"]], ids=["named-reader", "wildcard-reader"])
+    def test_a_reader_exports(self, client, readers):
+        detector_id = self._seed("portable-shared", readers=readers)
+
+        resp = _export(client, detector_id)
+
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+        assert resp.mimetype == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(resp.data)) as zf:
+            assert json.loads(zf.read("manifest.json"))["detector_name"] == "portable-shared"

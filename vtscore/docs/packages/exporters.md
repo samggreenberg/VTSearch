@@ -192,8 +192,11 @@ Field semantics - `field_type` literals, `dynamic_options`,
 [`plugins.md#pluginfield`](plugins.md#pluginfield).
 
 A `dynamic_options` select is filled by the exporter's
-`get_field_options(field_key, current_values)`, which the app calls
-wherever it renders an exporter's fields.
+`get_field_options(field_key, current_values)`, and a `"plugin_path"`
+field's browser by its `get_field_listing(field_key, path,
+current_values)` (see
+[`plugins.md` § Plugin-served path fields](plugins.md#plugin-served-path-fields));
+the app calls both wherever it renders an exporter's fields.
 
 ## Built-in exporters
 

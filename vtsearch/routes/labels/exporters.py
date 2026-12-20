@@ -16,6 +16,10 @@ POST /api/exporters/field-options/<exporter_name>
     remote queue) can populate its select in the Export modal and in the
     AutoFind results-exporter settings.
 
+POST /api/exporters/field-listing/<exporter_name>
+    List one folder of a ``plugin_path`` field's tree.  Delegates to
+    ``get_field_listing(field_key, path, current_values)`` on the exporter.
+
 POST /api/exporters/export
     Run a specific exporter on the payload supplied in the request body.
     ``payload_kind`` says whether that payload is a scored run
@@ -54,10 +58,17 @@ from vtscore.exporters import get_exporter, list_exporters
 from vtscore.exporters.base import ResultsExporter
 from vtscore.security.url_validation import validate_browser_url
 from vtsearch.auth import get_current_user
-from vtsearch.routes._plugins import get_plugin_or_404, plugin_field_options, validate_exporter_field_values
+from vtsearch.routes._plugins import (
+    get_plugin_or_404,
+    plugin_field_listing,
+    plugin_field_options,
+    validate_exporter_field_values,
+)
 from vtsearch.schemas.datasets.importer_fields import (
     ImporterFieldOptionsRequestSchema,
     ImporterFieldOptionsResponseSchema,
+    PluginFieldListingRequestSchema,
+    PluginFieldListingResponseSchema,
 )
 from vtsearch.schemas.labels import (
     ExporterEntrySchema,
@@ -190,6 +201,30 @@ def exporter_field_options(body: dict, exporter_name: str):
     assert exporter is not None  # narrowed by err check
 
     return plugin_field_options(exporter, body)
+
+
+@exporters_bp.route("/api/exporters/field-listing/<exporter_name>", methods=["POST"])
+@exporters_bp.arguments(PluginFieldListingRequestSchema)
+@exporters_bp.response(200, PluginFieldListingResponseSchema)
+@exporters_bp.alt_response(400, description="Unknown or non-plugin_path field key.")
+@exporters_bp.alt_response(404, description="Unknown exporter name.")
+@exporters_bp.alt_response(500, description="get_field_listing did not return a listing.")
+@exporters_bp.alt_response(501, description="Exporter does not implement get_field_listing.")
+@exporters_bp.alt_response(502, description="Remote service backing the listing raised an error.")
+def exporter_field_listing(body: dict, exporter_name: str):
+    """List one folder of a ``plugin_path`` field's tree on an exporter.
+
+    Same contract as ``POST /api/dataset/import/<name>/listing``: the
+    plugin's ``get_field_listing(field_key, path, current_values)`` lists
+    one folder of the field's tree, and plugin errors surface as a 502 with
+    the original message so the browser can show it inline.
+    """
+    exporter, err = get_plugin_or_404(get_exporter, list_exporters, exporter_name, "exporter")
+    if err:
+        return err
+    assert exporter is not None  # narrowed by err check
+
+    return plugin_field_listing(exporter, body)
 
 
 @exporters_bp.route("/api/exporters/export", methods=["POST"])

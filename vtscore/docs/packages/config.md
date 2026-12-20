@@ -108,8 +108,17 @@ keyed by exporter name), `autofind_cli_delete_dataset` (`bool`, `False` -
 whether a saving CLI run deletes the dataset it imported once its detectors
 have run; see [cli.md](cli.md#behaviour)), `projection_n_neighbors` (`int`,
 `PROJECTION_N_NEIGHBORS`), `projection_min_dist` (`float`,
-`PROJECTION_MIN_DIST`), `signpost_captioner` (`dict[str, bool]`, `{}`),
-`signpost_vocab` (`dict[str, list[str]]`, `{}`), `default_labelset_source`
+`PROJECTION_MIN_DIST`), `projection_compress` (`str`,
+`PROJECTION_COMPRESS_DEFAULT` - `"off"`, `"mostly"` or `"fully"`: how tightly
+Browse maps are snapped onto a grid after the fit; see
+[projection.md](projection.md#compress-snap-onto-a-grid)),
+`signpost_captioner` (`dict[str, bool]`, `{}`),
+`signpost_vocab` (`dict[str, list[str]]`, `{}`), `signpost_labeler` (`str`,
+`"keyphrase"` - or `"llm"`: what names Browse map regions; see
+[projection.md](projection.md#naming-with-an-llm-and-falling-back)),
+`signpost_llm_provider` (`str`, `"openai"` - or `"ollama"`, `"huggingface"`),
+`signpost_llm_model` (`str`, `""` - empty leaves the LLM unconfigured),
+`signpost_llm_base_url` (`str`, `""` - the provider's default endpoint), `default_labelset_source`
 (`dict[str, Any] | None`, `None` - the deployment-wide labelset source every
 detector syncs its labels to unless it has a binding of its own),
 `detector_sharing_source` (`dict[str, Any] | None`, `None` - the labelset
@@ -245,6 +254,7 @@ when one is in scope). Tests rely on this: they override
 | `PROJECTION_N_NEIGHBORS` / `PROJECTION_MIN_DIST` | `15` / `0.1` | - | Global UMAP defaults for the browse projection (see [`projection.md`](projection.md)). |
 | `PROJECTION_DEFAULTS_BY_EMBEDDER` | dict | - | Per-embedder `(n_neighbors, min_dist)` overrides of the globals (e.g. `"siglip": (10, 0.05)`). |
 | `PROJECTION_COMPACT_DEFAULT` | `False` | - | Default for layout compaction.                                                                                |
+| `PROJECTION_COMPRESS_DEFAULT` | `"off"` | - | Default for Browse Compress (`projection_compress`): `"mostly"` / `"fully"` snap maps onto a grid. |
 | `PROJECTION_SEED`        | `None`  | `VTSEARCH_PROJECTION_SEED`    | Seed for the browse projection's UMAP fit. Unset is an unseeded, parallel fit; an integer gives the same layout (and signposts) every time, fit single-threaded. |
 | `SPOT_CHECK_SEED`        | `None`  | `VTSEARCH_SPOT_CHECK_SEED`    | Seed the app's route passes to `SpotCheck.start_balance` for the line's spot check. Unset draws fresh picks every check; an integer deals the same picks from the same candidate every time. |
 

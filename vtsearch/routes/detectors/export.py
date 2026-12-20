@@ -7,6 +7,12 @@ This is the sanctioned exception to the "No Persisted Vectors or MLPs" rule
 (``CLAUDE.md``): the bundle persists the trained head - never embeddings or raw
 media - so other parties can score their own media without VTSearch.
 
+Exporting a detector takes access to it, as reading or training one does: its
+creator or one of its readers, else 403 (#5831).  The bundle carries the
+trained head and threshold, which is the detector itself, and a detector id is
+not a secret: it travels in URLs and logs, and outlives a revoked ``readers``
+grant.
+
 Structural (SIFT/VLAD) detectors are rejected outright (409): their stage-2
 RANSAC verification isn't representable as a scoring-only ONNX graph.  Patch
 (DINOv2/v3, EUPE) detectors export normally in a degraded whole-item-only
@@ -30,6 +36,7 @@ from flask import send_file
 from flask_smorest import Blueprint, abort
 
 from vtsearch.routes._context import require_dataset_header
+from vtsearch.routes.detectors.registry._common import _entry_or_404, _require_access
 from vtsearch.state import snapshot_medias
 
 logger = logging.getLogger(__name__)
@@ -43,6 +50,7 @@ detectors_export_bp = Blueprint(
 
 @detectors_export_bp.route("/api/detectors/<detector_id>/portable-bundle", methods=["POST"])
 @detectors_export_bp.alt_response(400, description="No medias loaded, or the detector has no labels for scoring.")
+@detectors_export_bp.alt_response(403, description="Access denied for the current user.")
 @detectors_export_bp.alt_response(404, description="Detector not found.")
 @detectors_export_bp.alt_response(
     409,
@@ -60,12 +68,14 @@ def export_portable_bundle(detector_id: str):
     scorer and zipped with a manifest and README.  No embeddings or raw media
     are written; only the trained classifier, the embedder name, and the
     threshold travel in the bundle.
+
+    The caller must be the detector's creator or one of its readers; anyone
+    else gets 403 before the route reads the labelset or trains anything.
     """
     import vtsearch  # noqa: PLC0415
     from vtscore.datasets.labelset import LabelSet  # noqa: PLC0415
     from vtscore.detectors import portable_bundle as pb  # noqa: PLC0415
     from vtscore.detectors.model_loading import resolve_or_train_detector  # noqa: PLC0415
-    from vtscore.detectors.registry import get_detector as reg_get_detector  # noqa: PLC0415
     from vtscore.detectors.store import _detector_path, _read_detector, _slug  # noqa: PLC0415
     from vtscore.detectors.training import serialize_weights  # noqa: PLC0415
     from vtscore.embedding.binding import keying_embedder_for_type  # noqa: PLC0415
@@ -76,9 +86,8 @@ def export_portable_bundle(detector_id: str):
         _type_incompatible_message,
     )
 
-    d = reg_get_detector(detector_id)
-    if d is None:
-        abort(404, message=f"Detector '{detector_id}' not found")
+    d = _entry_or_404(detector_id)
+    _require_access(d)
 
     snap = snapshot_medias()
     if not snap:

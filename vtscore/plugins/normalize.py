@@ -35,6 +35,9 @@ behaviours every plugin needs, so no plugin author implements them:
    see :func:`~vtscore.security.path_validation.get_file_access_base_dir`),
    and the *approved* path is written back into ``field_values`` so the
    plugin body consumes exactly what was validated.
+   ``field_type="plugin_path"`` values are deliberately *not* path-checked:
+   they name an entry in a tree the plugin serves, not a server file, so
+   only the plugin can say what a valid one is.
 
 Plugin bodies are expected to trust the resulting dict - no more
 ``if not foo: raise ValueError`` boilerplate, no more manual
@@ -63,7 +66,7 @@ from vtscore.plugins import inactive_field_keys
 if TYPE_CHECKING:
     from vtscore.plugins import PluginBase, PluginField
 
-_TEXT_LIKE_TYPES = frozenset({"text", "url", "email", "password", "folder", "server_path", "select"})
+_TEXT_LIKE_TYPES = frozenset({"text", "url", "email", "password", "folder", "server_path", "plugin_path", "select"})
 
 #: strftime format per date/time template var. ``YYYYMMDD-HHMMSS`` is unique
 #: per run; the date-only forms let a scheduled (e.g. daily) AutoFind write

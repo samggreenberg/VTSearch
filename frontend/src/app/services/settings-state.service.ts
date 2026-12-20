@@ -43,8 +43,8 @@ function scalar(value: unknown): { value?: MetricsAttributeValue } {
  * key in `keys` whose value differs between `before` and `after`, carrying
  * the new value when it is a scalar. A per-media-type dict (panel widths,
  * thumbnail sizes, focus modes, …) yields one event per media type that
- * changed, with the type as `entry`, so the Settings dialog's whole-object
- * save counts only what actually moved.
+ * changed, with the type as `entry`, so a write that carries a whole dict, or
+ * every key (the Settings dialog's Reset), counts only what actually moved.
  */
 export function settingChangeEvents(
   keys: readonly string[],

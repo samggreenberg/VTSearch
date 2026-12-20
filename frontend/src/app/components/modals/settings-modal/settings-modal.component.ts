@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnDestroy, OnInit, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  linkedSignal,
+  OnDestroy,
+  OnInit,
+  output,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { FormsModule } from '@angular/forms';
@@ -19,6 +31,7 @@ import { SettingsStateService } from '../../../services/settings-state.service';
 import { HuggingFaceAuthService } from '../../../services/huggingface-auth.service';
 import { DatasetsListingsApiService } from '../../../services/datasets-listings-api.service';
 import type { AppSettings } from '../../../generated/api-client/models/app-settings';
+import type { SettingsUpdate } from '../../../generated/api-client/models/settings-update';
 import { MediaTypeInfo } from '../../../models/api.models';
 import { Theme, ThemeService } from '../../../services/theme.service';
 import { formatVersion } from '../../../utils/format-date';
@@ -99,7 +112,27 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   /** A settings import was applied. */
   readonly imported = output<void>();
 
-  readonly settings = signal<AppSettings>({ volume: 50 });
+  /**
+   * This modal's writes the server has not answered yet, by key. The store
+   * adopts a value only once its PUT returns, so these are laid over it to
+   * show a change at once.
+   */
+  private readonly pending = signal<Record<string, unknown>>({});
+  /** The latest write of each key, so an older write's answer never takes a
+   *  newer one's value out of `pending`. */
+  private readonly pendingSeq = new Map<string, number>();
+
+  /**
+   * The settings the panes show: the app's live settings, with this modal's
+   * unanswered writes laid over them. Reading the live store rather than a
+   * copy taken when the modal opened keeps every control on what other
+   * components write meanwhile (a view popping its panel tight saves a new
+   * width while the modal is open), and lets a per-media-type change merge
+   * into its dict as the dict stands now (#5823).
+   */
+  readonly settings = computed<AppSettings>(
+    () => ({ ...this.settingsState.settingsSignal(), ...this.pending() }) as AppSettings,
+  );
   readonly mediaTypes = signal<MediaTypeInfo[]>([]);
   /** The media types the per-type tab bars (Scroll Style, Browse Map) offer: just
    *  the server's one type when it is locked to one (#5106), so a bar with
@@ -112,13 +145,46 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   });
   readonly tabs = SETTINGS_TABS;
   readonly activeSettingsTab = signal<SettingsTabId>('general');
-  readonly activeViewTab = signal('');
-  /** Active media-type tab within the Browse Map pane. */
-  readonly activeBrowseTab = signal('');
+  /**
+   * Active media-type tab within the Panels pane: the caller's preselected
+   * type when the bar offers it, else the first. It follows the bar rather
+   * than being picked once on open, because the bar narrows to the server's
+   * one type (#5106) only once the settings have loaded, which can be after
+   * the media types.
+   */
+  readonly activeViewTab = linkedSignal<{ types: MediaTypeInfo[]; preselected: string }, string>({
+    source: () => ({ types: this.tabMediaTypes(), preselected: this.preselectedViewTab() }),
+    computation: ({ types, preselected }, previous) => {
+      const offered = (id: string | undefined): id is string => !!id && types.some((mt) => mt.type_id === id);
+      if (offered(previous?.value)) return previous.value;
+      return offered(preselected) ? preselected : (types[0]?.type_id ?? '');
+    },
+  });
+  /** Active media-type tab within the Browse Map pane: the first type the bar
+   *  offers, until the user picks another. */
+  readonly activeBrowseTab = linkedSignal<MediaTypeInfo[], string>({
+    source: this.tabMediaTypes,
+    computation: (types, previous) =>
+      previous && types.some((mt) => mt.type_id === previous.value) ? previous.value : (types[0]?.type_id ?? ''),
+  });
   /** Upper bound for the pile-thumbnail border number input (template-bound). */
   readonly maxThumbnailBorder = MAX_THUMBNAIL_BORDER;
-  readonly loading = signal(true);
-  readonly error = signal('');
+  /** The media types and the version, which only this modal fetches, have
+   *  landed; `openFailed` says one of them failed. */
+  private readonly opened = signal(false);
+  private readonly openFailed = signal(false);
+  /** Nothing has loaded and the store's fetch failed. A failed refetch keeps
+   *  the last good settings, so it does not count. */
+  private readonly settingsFailed = computed(
+    () => this.settingsState.settingsSignal() === null && this.settingsState.error() != null,
+  );
+  readonly loading = computed(
+    () => !this.opened() || (this.settingsState.settingsSignal() === null && this.settingsState.isLoading()),
+  );
+  private readonly saveError = signal('');
+  readonly error = computed(() =>
+    this.openFailed() || this.settingsFailed() ? 'Failed to load settings' : this.saveError(),
+  );
   showImporterModal = false;
   // A signal: "Export first…" in the reset confirmation opens it after an
   // `await` (`resetDefaults()`), where a plain field write repaints nothing.
@@ -166,35 +232,26 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
       this.browserBlocksMotion.set(reduced),
     );
 
+    // The panes read the app's settings store (see `settings`); refresh it in
+    // place, so they open on the server's values without a blank in between.
+    this.settingsState.load();
     forkJoin({
-      settings: this.settingsApi.getSettings(),
       mediaTypes: this.datasetsListingsApi.getMediaTypes(),
       version: this.settingsApi.getVersion(),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
       next: (res) => {
-        this.settings.set(res.settings);
         this.version.set(formatVersion(res.version.version));
         // Feed the same reading to the skew service, so the stale-bundle chip
         // is correct even if the startup check hasn't landed (or failed).
         this.buildSkew.serverVersion.set((res.version.version || '').trim());
         this.mediaTypes.set(res.mediaTypes.media_types || []);
-        const mediaTypes = this.tabMediaTypes();
-        if (mediaTypes.length > 0) {
-          const preselected = this.preselectedViewTab();
-          if (preselected && mediaTypes.some((mt) => mt.type_id === preselected)) {
-            this.activeViewTab.set(preselected);
-          } else {
-            this.activeViewTab.set(mediaTypes[0].type_id);
-          }
-          this.activeBrowseTab.set(mediaTypes[0].type_id);
-        }
-        this.loading.set(false);
+        this.opened.set(true);
       },
       error: () => {
-        this.loading.set(false);
-        this.error.set('Failed to load settings');
+        this.openFailed.set(true);
+        this.opened.set(true);
       },
     });
   }
@@ -211,9 +268,8 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
 
   onThemeChange(theme: string): void {
     const t = theme as Theme;
-    this.settings.update((s) => ({ ...s, theme: t }));
     this.themeService.setTheme(t);
-    this.save();
+    this.save({ theme: t });
   }
 
   /**
@@ -223,18 +279,14 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
    * mirrors the choice onto `<html>` for the global stylesheet.
    */
   onAnimationModeChange(mode: string): void {
-    const m = mode as AppSettings['show_animations'];
-    this.settings.update((s) => ({ ...s, show_animations: m }));
-    this.save();
+    this.save({ show_animations: mode as SettingsUpdate['show_animations'] });
   }
 
   /** Persist the "RAM / Disk bars" pulldown: when the Dashboard shows its
    *  server usage bars ("Default" = once a detector exists; see
    *  `DashboardComponent.showUsageBars`). */
   onUsageBarsModeChange(mode: string): void {
-    const m = mode as AppSettings['show_usage_bars'];
-    this.settings.update((s) => ({ ...s, show_usage_bars: m }));
-    this.save();
+    this.save({ show_usage_bars: mode as SettingsUpdate['show_usage_bars'] });
   }
 
   /** Display name of the admin-set solo media type for the read-only
@@ -246,6 +298,30 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
     if (!value) return 'Show everything';
     return this.mediaTypes().find((mt) => mt.type_id === value)?.name || value;
   }
+
+  /** The server's Browse "Compress" level, for the read-only Server
+   *  settings row. Anything but a known level reads as Off, the default. */
+  readonly compressDisplay = computed(() => {
+    switch (this.settings().projection_compress) {
+      case 'fully':
+        return 'Fully (solid grid)';
+      case 'mostly':
+        return 'Mostly (grid with gaps)';
+      default:
+        return 'Off';
+    }
+  });
+
+  /** The server's signpost labeler (#5797), for the read-only Server settings
+   *  row: Keyphrases (the default), or LLM with the model that names regions.
+   *  Anything but ``llm`` reads as Keyphrases, as the backend reads it. */
+  readonly labelerDisplay = computed(() => {
+    const settings = this.settings();
+    if (settings.browse_labeler !== 'llm') return 'Keyphrases';
+    const model = settings.browse_llm_model?.trim();
+    if (!model) return 'LLM (no model set: using keyphrases)';
+    return `LLM: ${model} (${settings.browse_llm_provider || 'openai'})`;
+  });
 
   /** Toasty's hints (#4680): Hide All has nothing to do once "Hide all
    *  hints" is on, and Show All has nothing to do while no hint is hidden,
@@ -260,44 +336,41 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
 
   /** Hide All: the same switch as a hint's "Hide all hints" box. */
   onHideAllHints(): void {
-    this.settings.update((s) => ({ ...s, hide_all_hints: true }));
-    this.save();
+    this.save({ hide_all_hints: true });
   }
 
   /** Show All: every hint back, including ones hidden one at a time and ones
    *  a feature's first use retired. */
   onShowAllHints(): void {
-    this.settings.update((s) => ({ ...s, hide_all_hints: false, hidden_hints: [], used_features: [] }));
-    this.save();
+    this.save({ hide_all_hints: false, hidden_hints: [], used_features: [] });
   }
 
   onToggle(key: string, value: boolean): void {
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), [key]: value }) as AppSettings);
-    this.save();
+    this.save({ [key]: value });
   }
 
   async onToggleEnableAchievements(value: boolean): Promise<void> {
     if (!value) {
+      // Hold the click while asking, so a No moves the bound value back to
+      // on, and the checkbox with it.
+      const asking = this.hold({ enable_achievements: false });
       const ok = await this.dialog.confirmDestructive(
         'Turn off achievements?',
         'All achievement counters, tier progress, and unlocks will be reset to zero. The trophy button and unlock pop-ups will be hidden until you turn this back on.',
         'Turn off',
       );
       if (!ok) {
-        // Force-rebind to the previous value so the checkbox snaps back.
-        this.settings.update((s) => ({ ...s, enable_achievements: true }));
+        this.release(asking);
         return;
       }
     }
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), enable_achievements: value }) as AppSettings);
-    this.save();
+    this.save({ enable_achievements: value });
   }
 
   onGridIconSizeChange(side: 'grid_icon_size_left' | 'grid_icon_size_right', typeId: string, value: string): void {
     const dict = { ...((this.settings()[side] as Record<string, string>) || {}) };
     dict[typeId] = value;
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), [side]: dict }) as AppSettings);
-    this.save();
+    this.save({ [side]: dict });
   }
 
   getGridIconSize(side: 'grid_icon_size_left' | 'grid_icon_size_right', typeId: string): string {
@@ -309,8 +382,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   onFocusModeChange(side: 'focus_mode_left' | 'focus_mode_right', typeId: string, value: string): void {
     const dict = { ...((this.settings()[side] as Record<string, string>) || {}) };
     dict[typeId] = value;
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), [side]: dict }) as AppSettings);
-    this.save();
+    this.save({ [side]: dict });
   }
 
   getFocusMode(side: 'focus_mode_left' | 'focus_mode_right', typeId: string): string {
@@ -339,8 +411,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   ): void {
     const dict = { ...((this.settings()[key] as Record<string, string> | undefined) || {}) };
     dict[typeId] = value;
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), [key]: dict }) as AppSettings);
-    this.save();
+    this.save({ [key]: dict });
   }
 
   getBrowseColormap(typeId: string): string {
@@ -387,8 +458,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
       ...((this.settings().browse_thumbnail_border as Record<string, number> | undefined) || {}),
     };
     dict[typeId] = n;
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), browse_thumbnail_border: dict }) as AppSettings);
-    this.save();
+    this.save({ browse_thumbnail_border: dict });
   }
 
   /**
@@ -409,9 +479,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
    * probes the client. The canvas picks the change up live.
    */
   onBrowseGraphicsChange(mode: string): void {
-    const m = mode as AppSettings['browse_graphics'];
-    this.settings.update((s) => ({ ...s, browse_graphics: m }));
-    this.save();
+    this.save({ browse_graphics: mode as SettingsUpdate['browse_graphics'] });
   }
 
   /** Mouse-zooms per pyramid level for *typeId* (1..3), defaulting to 2 when
@@ -432,10 +500,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
       ...((this.settings().browse_mouse_zooms_per_level as Record<string, number> | undefined) || {}),
     };
     dict[typeId] = n;
-    this.settings.update(
-      (s) => ({ ...(s as Record<string, unknown>), browse_mouse_zooms_per_level: dict }) as AppSettings,
-    );
-    this.save();
+    this.save({ browse_mouse_zooms_per_level: dict });
   }
 
   /** Whether the browse canvas draws region signposts (the named "street sign"
@@ -451,8 +516,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   onBrowseSignpostsChange(typeId: string, value: boolean): void {
     const dict = { ...((this.settings().browse_signposts as Record<string, boolean> | undefined) || {}) };
     dict[typeId] = value;
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), browse_signposts: dict }) as AppSettings);
-    this.save();
+    this.save({ browse_signposts: dict });
   }
 
   /** Whether *typeId*'s maps can carry signposts at all. Images can't: their
@@ -486,10 +550,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   onBrowseSignpostCaptionerChange(typeId: string, value: boolean): void {
     const dict = { ...((this.settings().browse_signpost_captioner as Record<string, boolean> | undefined) || {}) };
     dict[typeId] = value;
-    this.settings.update(
-      (s) => ({ ...(s as Record<string, unknown>), browse_signpost_captioner: dict }) as AppSettings,
-    );
-    this.save();
+    this.save({ browse_signpost_captioner: dict });
   }
 
   // --- Browse Map pane: right-click bin-popup thumbnail size ---
@@ -506,16 +567,14 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   onPopupGridIconSizeChange(typeId: string, value: string): void {
     const dict = { ...((this.settings().grid_icon_size_popup as Record<string, string> | undefined) || {}) };
     dict[typeId] = value;
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), grid_icon_size_popup: dict }) as AppSettings);
-    this.save();
+    this.save({ grid_icon_size_popup: dict });
   }
 
   // ``null`` is a legal value for nullable numeric settings: clearing the
   // Held-out fraction input writes null, which the server stores as "no
   // explicit split" (the per-embedder automatic default applies).
   onNumberChange(key: string, value: number | null): void {
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), [key]: value }) as AppSettings);
-    this.save();
+    this.save({ [key]: value });
   }
 
   /** Current per-mediaType import-defaults map, normalised to a plain
@@ -526,8 +585,7 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   }
 
   onImportDefaultsChange(value: ImportDefaultsByMediaType): void {
-    this.settings.update((s) => ({ ...(s as Record<string, unknown>), import_defaults_by_media_type: value }) as AppSettings);
-    this.save();
+    this.save({ import_defaults_by_media_type: value });
   }
 
   /** The admin-set solo mediaType in force, or ``null`` when the server
@@ -556,12 +614,10 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
 
   /** Persist the user's AutoFind results-exporter choice + field values. */
   onAutofindExporterChange(change: AutoFindExporterChange): void {
-    this.settings.update((s) => ({
-      ...(s as Record<string, unknown>),
+    this.save({
       autofind_exporter: change.exporter,
       autofind_exporter_field_values: change.fieldValues,
-    }) as AppSettings);
-    this.save();
+    });
   }
 
   /** Effective hidden-plugins map flattened to ``[{family, names}]`` rows
@@ -636,11 +692,11 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (defaults) => {
-          this.settings.set(defaults);
           if (defaults.theme) {
             this.themeService.setTheme(defaults.theme as Theme);
           }
-          this.save();
+          // Every key: a reset is the one write that means all of them.
+          this.save(defaults as SettingsUpdate);
         },
       });
   }
@@ -651,40 +707,77 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
   }
 
   onImportComplete(): void {
-    // Applied server-side already, so say so now: closing before the reload
-    // below lands would cancel it.
+    // Applied server-side already, so say so now. The shell reloads the
+    // settings store on it, which is what these panes read.
     this.imported.emit();
-    // Reload settings from the server after import
-    this.settingsApi
-      .getSettings()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (s) => {
-          this.settings.set(s);
-          if (s.theme) {
-            this.themeService.setTheme(s.theme as Theme);
-          }
-        },
-      });
+    // The store does not apply a theme, so fetch the imported one and apply
+    // it. Not torn down with the modal: closing it straight after an import
+    // must not leave the old theme on screen.
+    this.settingsApi.getSettings().subscribe({
+      next: (s) => {
+        if (s.theme) {
+          this.themeService.setTheme(s.theme as Theme);
+        }
+      },
+    });
   }
 
   openExporter(): void {
     this.showExporterModal.set(true);
   }
 
-  private save(): void {
-    this.settingsState
-      .update(this.settings())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.error.set('');
-          this.flashSaved();
-        },
-        error: () => {
-          this.error.set('Failed to save settings');
-        },
-      });
+  /**
+   * Write `changes`, and only those keys: `PUT /api/settings` applies every
+   * key it is sent, so a key this modal did not change would write back
+   * whatever it last saw, over what another component saved since (#5823).
+   *
+   * Not torn down with the modal. Closing it straight after a change used to
+   * abort the PUT, which could still reach the server while
+   * `SettingsStateService` never adopted its answer, leaving the open view on
+   * the old value; on a slow link the abort could beat the request and lose
+   * the change outright. The write and its adoption now run to completion
+   * either way; only this modal's own feedback minds whether it is still open.
+   */
+  private save(changes: SettingsUpdate): void {
+    const held = this.hold(changes);
+    const settle = (error: string) => {
+      this.release(held);
+      if (this.destroyRef.destroyed) return;
+      this.saveError.set(error);
+      if (!error) this.flashSaved();
+    };
+    this.settingsState.update(changes).subscribe({
+      // `update()` has adopted the answer into the store by now, so dropping
+      // the held values shows the server's, with no flash of the old ones.
+      next: () => settle(''),
+      // A failed write shows the stored value again, beside the error.
+      error: () => settle('Failed to save settings'),
+    });
+  }
+
+  /** Show `changes` over the live settings until {@link release}. Returns
+   *  each key's write number, so the release spares a newer write's value. */
+  private hold(changes: object): Map<string, number> {
+    const held = new Map<string, number>();
+    for (const key of Object.keys(changes)) {
+      const n = (this.pendingSeq.get(key) ?? 0) + 1;
+      this.pendingSeq.set(key, n);
+      held.set(key, n);
+    }
+    this.pending.update((p) => ({ ...p, ...changes }));
+    return held;
+  }
+
+  /** Drop the values {@link hold} laid over the live settings, unless a later
+   *  hold of the same key has replaced them. */
+  private release(held: Map<string, number>): void {
+    this.pending.update((p) => {
+      const next = { ...p };
+      for (const [key, n] of held) {
+        if (this.pendingSeq.get(key) === n) delete next[key];
+      }
+      return next;
+    });
   }
 
   private flashSaved(): void {

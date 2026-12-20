@@ -6,7 +6,7 @@ import { ActiveContextService } from '../../../services/active-context.service';
 import { DatasetStateService } from '../../../services/dataset-state.service';
 import { ToastService } from '../../../services/toast.service';
 import { provideZoneless } from '../../../testing/zoneless-testbed';
-import { settleResource } from '../../../testing/settle-resource';
+import { settleResource, settleZoneless } from '../../../testing/settle-resource';
 import { provideHttpTesting } from '../../../testing/test-providers';
 
 describe('ExportModalComponent', () => {
@@ -92,6 +92,44 @@ describe('ExportModalComponent', () => {
     await settleResource();
   }
 
+  /** Export through *exporter*'s tab, as its action button would. */
+  function exportVia(exporter: unknown): void {
+    component.selectExporterTab(exporter as never);
+    component.submitExporterTab();
+  }
+
+  /** The values the active tab's form would export. */
+  function values(): Readonly<Record<string, string>> {
+    return component.fieldsState().values;
+  }
+
+  function host(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  /** Click the exporter tab labelled *label*, as the user would. */
+  async function openTab(label: string): Promise<void> {
+    const tab = [...host().querySelectorAll<HTMLButtonElement>('.export-tab')].find(
+      (t) => t.textContent?.trim() === label,
+    );
+    expect(tab).toBeDefined();
+    tab!.click();
+    await settleZoneless(fixture);
+  }
+
+  /** Type *value* into the control with DOM id *id*. */
+  async function typeInto(id: string, value: string): Promise<void> {
+    const input = host().querySelector<HTMLInputElement>(`#${id}`)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await settleZoneless(fixture);
+  }
+
+  /** The active exporter tab's action button. */
+  function actionButton(): HTMLButtonElement {
+    return host().querySelector<HTMLButtonElement>('.tab-pane > .btn--primary')!;
+  }
+
   it('should create', async () => {
     await flushInit();
     expect(component).toBeTruthy();
@@ -114,7 +152,7 @@ describe('ExportModalComponent', () => {
 
   it('tells the API which payload kind it is sending', async () => {
     await flushInit();
-    component.startExporter(mockExporters[0] as never);
+    exportVia(mockExporters[0]);
     const req = httpMock.expectOne('/api/exporters/export');
     expect(req.request.body.payload_kind).toBe('labelset');
     req.flush({ success: true });
@@ -128,7 +166,7 @@ describe('ExportModalComponent', () => {
     fixture.componentRef.setInput('detectorName', 'Sirens');
     await flushInit();
     TestBed.inject(ActiveContextService).setActivePair('ds1', 'active-det');
-    component.startExporter(mockExporters[0] as never);
+    exportVia(mockExporters[0]);
     const req = httpMock.expectOne('/api/exporters/export');
     expect(req.request.body.detector_id).toBe('row-det');
     req.flush({ success: true });
@@ -137,7 +175,7 @@ describe('ExportModalComponent', () => {
   it('leaves the run on the active detector when no detector is named', async () => {
     await flushInit();
     TestBed.inject(ActiveContextService).setActivePair('ds1', 'active-det');
-    component.startExporter(mockExporters[0] as never);
+    exportVia(mockExporters[0]);
     const req = httpMock.expectOne('/api/exporters/export');
     expect('detector_id' in req.request.body).toBe(false);
     req.flush({ success: true });
@@ -190,7 +228,7 @@ describe('ExportModalComponent', () => {
 
     // Plugin exports still get them appended - there the exporter receives the
     // real dict and serializes it as JSON.
-    component.startExporter(mockExporters[0] as never);
+    exportVia(mockExporters[0]);
     const req = httpMock.expectOne('/api/exporters/export');
     expect(req.request.body.results.selected_columns).toEqual([
       'md5',
@@ -273,7 +311,7 @@ describe('ExportModalComponent', () => {
       fixture.componentRef.setInput('initialFilter', 'good');
       await flushInit();
       const successSpy = vi.spyOn(TestBed.inject(ToastService), 'success');
-      component.startExporter(mockExporters[0] as never);
+      exportVia(mockExporters[0]);
       httpMock.expectOne('/api/exporters/export').flush({ success: true });
       expect(successSpy.mock.calls[0][0].message).toBe(
         'Exported 2 results to Server JSON',
@@ -338,7 +376,7 @@ describe('ExportModalComponent', () => {
     await flushInit();
     vi.spyOn(component.exported, 'emit');
     // A fieldless exporter exports immediately.
-    component.startExporter(mockExporters[0] as never);
+    exportVia(mockExporters[0]);
     httpMock.expectOne('/api/exporters/export').flush({ success: true });
     expect(component.exported.emit).toHaveBeenCalled();
   });
@@ -348,7 +386,7 @@ describe('ExportModalComponent', () => {
     const toast = TestBed.inject(ToastService);
     const successSpy = vi.spyOn(toast, 'success');
     component.labelFilter = 'good'; // two matching labels in the fixture
-    component.startExporter(mockExporters[0] as never);
+    exportVia(mockExporters[0]);
     httpMock.expectOne('/api/exporters/export').flush({ success: true });
     expect(successSpy).toHaveBeenCalledTimes(1);
     expect(successSpy.mock.calls[0][0].message).toBe(
@@ -399,7 +437,7 @@ describe('ExportModalComponent', () => {
       await flushInit();
       const win = fakeWindow();
       const openSpy = stubWindowOpen(win);
-      component.startExporter(openUrlExporter as never);
+      exportVia(openUrlExporter);
 
       // Opened before the response — with no URL yet to give it.
       expect(openSpy).toHaveBeenCalledWith('', '_blank');
@@ -421,7 +459,7 @@ describe('ExportModalComponent', () => {
       // `window.open` returning null is what a popup blocker looks like.
       const openSpy = stubWindowOpen(null);
       const successSpy = vi.spyOn(TestBed.inject(ToastService), 'success');
-      component.startExporter(openUrlExporter as never);
+      exportVia(openUrlExporter);
       httpMock
         .expectOne('/api/exporters/export')
         .flush({ success: true, open_url: 'https://example.com/r' });
@@ -447,7 +485,7 @@ describe('ExportModalComponent', () => {
       stubWindowOpen(fakeWindow());
       const successSpy = vi.spyOn(TestBed.inject(ToastService), 'success');
       component.labelFilter = 'good'; // two matching labels in the fixture
-      component.startExporter(openUrlExporter as never);
+      exportVia(openUrlExporter);
       httpMock
         .expectOne('/api/exporters/export')
         .flush({ success: true, open_url: 'https://example.com/r' });
@@ -464,7 +502,7 @@ describe('ExportModalComponent', () => {
       const win = fakeWindow();
       stubWindowOpen(win);
       const successSpy = vi.spyOn(TestBed.inject(ToastService), 'success');
-      component.startExporter(openUrlExporter as never);
+      exportVia(openUrlExporter);
       win.closed = true;
       httpMock
         .expectOne('/api/exporters/export')
@@ -483,7 +521,7 @@ describe('ExportModalComponent', () => {
       await flushInit();
       const win = fakeWindow();
       stubWindowOpen(win);
-      component.startExporter(openUrlExporter as never);
+      exportVia(openUrlExporter);
       httpMock
         .expectOne('/api/exporters/export')
         .flush({ success: true, open_url: url });
@@ -497,7 +535,7 @@ describe('ExportModalComponent', () => {
       await flushInit();
       const win = fakeWindow();
       stubWindowOpen(win);
-      component.startExporter(openUrlExporter as never);
+      exportVia(openUrlExporter);
       httpMock
         .expectOne('/api/exporters/export')
         .flush(
@@ -511,7 +549,7 @@ describe('ExportModalComponent', () => {
       await flushInit();
       const openSpy = stubWindowOpen(fakeWindow());
       // `mockExporters[0]` doesn't declare `opens_url`, so no tab is claimed.
-      component.startExporter(mockExporters[0] as never);
+      exportVia(mockExporters[0]);
       httpMock.expectOne('/api/exporters/export').flush({ success: true });
       expect(openSpy).not.toHaveBeenCalled();
     });
@@ -525,10 +563,10 @@ describe('ExportModalComponent', () => {
     });
   });
 
-  it('seeds formValues from field defaults and carries field_values on the POST', async () => {
+  it('seeds the form from field defaults and carries field_values on the POST', async () => {
     await flushInit();
-    // An exporter with a required field opens its form (rather than exporting
-    // immediately) with each field's default seeded into `formValues`.
+    // An exporter with a required field opens its form with each field's
+    // default seeded.
     const exporter = {
       name: 'server_json_file',
       display_name: 'Server JSON',
@@ -542,12 +580,11 @@ describe('ExportModalComponent', () => {
         },
       ],
     };
-    component.startExporter(exporter as never);
-    expect(component.selectedExporter).toBe(exporter);
-    expect(component.formValues['format']).toBe('csv');
+    component.selectExporterTab(exporter as never);
+    expect(values()['format']).toBe('csv');
 
     // Submitting the form carries the seeded field values on the run-export POST.
-    component.submitForm();
+    component.submitExporterTab();
     const req = httpMock.expectOne('/api/exporters/export');
     expect(req.request.body.field_values).toEqual({ format: 'csv' });
     req.flush({ success: true });
@@ -567,8 +604,8 @@ describe('ExportModalComponent', () => {
         },
       ],
     };
-    component.startExporter(exporter as never);
-    expect(component.formValues['q']).toBe('');
+    component.selectExporterTab(exporter as never);
+    expect(values()['q'] ?? '').toBe('');
   });
 
   describe('default filename', () => {
@@ -597,22 +634,69 @@ describe('ExportModalComponent', () => {
       component.selectExporterTab(fileExporter as never);
       // No category prefix: a detector-scoped export opens on All, and the
       // whole labelset is what the plain name describes.
-      expect(component.formValues['filepath']).toBe(
+      expect(values()['filepath']).toBe(
         'data/Sirens-My Dataset.json',
       );
     });
 
     it('prefixes the category once the export is narrowed to one', async () => {
       fixture.componentRef.setInput('detectorName', 'Sirens');
-      // This one flips the radio *after* picking the tab, so the exporter has
-      // to be resolvable by name off the loaded list, not just passed in.
       await flushInit([fileExporter]);
-      component.selectExporterTab(fileExporter as never);
-      component.labelFilter = 'good';
-      component.onLabelFilterChange();
-      expect(component.formValues['filepath']).toBe(
+      await openTab('Server JSON');
+      host().querySelector<HTMLInputElement>('input[name="labelFilter"][value="good"]')!.click();
+      await settleZoneless(fixture);
+      expect(values()['filepath']).toBe(
         'data/Good-Sirens-My Dataset.json',
       );
+      expect(host().querySelector<HTMLInputElement>('#field-filepath')!.value).toBe(
+        'data/Good-Sirens-My Dataset.json',
+      );
+    });
+
+    it('exports what the user typed, and keeps it when the open tab is clicked again', async () => {
+      fixture.componentRef.setInput('detectorName', 'Sirens');
+      await flushInit([fileExporter]);
+      await openTab('Server JSON');
+      await typeInto('field-filepath', 'data/mine.json');
+      await openTab('Server JSON');
+      expect(host().querySelector<HTMLInputElement>('#field-filepath')!.value).toBe(
+        'data/mine.json',
+      );
+
+      actionButton().click();
+      const req = httpMock.expectOne('/api/exporters/export');
+      expect(req.request.body.field_values).toEqual({ filepath: 'data/mine.json' });
+      req.flush({ success: true });
+    });
+
+    it('exports on Enter in a field', async () => {
+      fixture.componentRef.setInput('detectorName', 'Sirens');
+      await flushInit([fileExporter]);
+      await openTab('Server JSON');
+      host()
+        .querySelector<HTMLInputElement>('#field-filepath')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      const req = httpMock.expectOne('/api/exporters/export');
+      expect(req.request.body.field_values).toEqual({
+        filepath: 'data/Sirens-My Dataset.json',
+      });
+      req.flush({ success: true });
+    });
+
+    // Back from the Clipboard tab, the form opens fresh rather than on the
+    // state of a form that is gone.
+    it('re-seeds the form on the way back from the Clipboard tab', async () => {
+      fixture.componentRef.setInput('detectorName', 'Sirens');
+      await flushInit([fileExporter]);
+      await openTab('Server JSON');
+      await typeInto('field-filepath', 'data/mine.json');
+      await openTab('Clipboard');
+      expect(host().querySelector('vt-plugin-fields-form')).toBeNull();
+      await openTab('Server JSON');
+      expect(host().querySelector<HTMLInputElement>('#field-filepath')!.value).toBe(
+        'data/Sirens-My Dataset.json',
+      );
+      expect(values()['filepath']).toBe('data/Sirens-My Dataset.json');
     });
 
     // The lifecycle gap behind issue #2819: the filename is built once, at
@@ -622,25 +706,61 @@ describe('ExportModalComponent', () => {
       await flushInit();
       TestBed.inject(ActiveContextService).setActivePair('ds1', 'd1');
       component.selectExporterTab(fileExporter as never);
-      expect(component.formValues['filepath']).toBe('data/My Dataset.json');
+      expect(values()['filepath']).toBe('data/My Dataset.json');
 
       flushRegistry();
       TestBed.tick();
       expect(component.effectiveDetectorName()).toBe('Birdsong');
-      expect(component.formValues['filepath']).toBe(
+      expect(values()['filepath']).toBe(
         'data/Birdsong-My Dataset.json',
       );
     });
 
     it('leaves a user-edited filename alone when the name arrives late', async () => {
-      await flushInit();
+      await flushInit([fileExporter]);
       TestBed.inject(ActiveContextService).setActivePair('ds1', 'd1');
-      component.selectExporterTab(fileExporter as never);
-      component.formValues['filepath'] = 'data/mine.json';
+      await openTab('Server JSON');
+      await typeInto('field-filepath', 'data/mine.json');
 
       flushRegistry();
-      TestBed.tick();
-      expect(component.formValues['filepath']).toBe('data/mine.json');
+      await settleZoneless(fixture);
+      expect(values()['filepath']).toBe('data/mine.json');
+      expect(host().querySelector<HTMLInputElement>('#field-filepath')!.value).toBe(
+        'data/mine.json',
+      );
+    });
+
+    // The rendered form takes the late name too, not just the export body.
+    it('shows the backfilled name in the open form', async () => {
+      await flushInit([fileExporter]);
+      TestBed.inject(ActiveContextService).setActivePair('ds1', 'd1');
+      await openTab('Server JSON');
+      const input = () => host().querySelector<HTMLInputElement>('#field-filepath')!;
+      expect(input().value).toBe('data/My Dataset.json');
+
+      flushRegistry();
+      await settleZoneless(fixture);
+      expect(input().value).toBe('data/Birdsong-My Dataset.json');
+    });
+
+    // An exporter writes a file that need not exist yet, so its path is a
+    // plain box rather than a browser for picking an existing file.
+    it('asks for a server path to write in a plain box', async () => {
+      const pathExporter = {
+        name: 'server_csv_file',
+        display_name: 'Server CSV',
+        supported_payloads: ['labelset'],
+        fields: [
+          { key: 'filepath', label: 'Save to', field_type: 'server_path', default: 'data/labels.csv' },
+        ],
+      };
+      fixture.componentRef.setInput('detectorName', 'Sirens');
+      await flushInit([pathExporter]);
+      await openTab('Server CSV');
+      expect(host().querySelector('vt-file-browser')).toBeNull();
+      expect(host().querySelector<HTMLInputElement>('#field-filepath')!.value).toBe(
+        'data/Sirens-My Dataset.csv',
+      );
     });
   });
 
@@ -652,6 +772,7 @@ describe('ExportModalComponent', () => {
     const namedExporter = {
       name: 'labelset_api',
       display_name: 'Labelset API',
+      supported_payloads: ['labelset'],
       fields: [
         {
           key: 'label_set_name',
@@ -680,7 +801,7 @@ describe('ExportModalComponent', () => {
       fixture.componentRef.setInput('detectorName', 'Sirens');
       await flushInit();
       component.selectExporterTab(namedExporter as never);
-      expect(component.formValues['label_set_name']).toBe('Sirens');
+      expect(values()['label_set_name']).toBe('Sirens');
     });
 
     it('previews detector_id as the named detector, not the active one', async () => {
@@ -701,7 +822,7 @@ describe('ExportModalComponent', () => {
       await flushInit();
       TestBed.inject(ActiveContextService).setActivePair('ds1', 'active-det');
       component.selectExporterTab(idExporter as never);
-      expect(component.formValues['target']).toBe('labels/row-det');
+      expect(values()['target']).toBe('labels/row-det');
     });
 
     it('leaves a placeholder the field never declared', async () => {
@@ -710,35 +831,35 @@ describe('ExportModalComponent', () => {
       component.selectExporterTab(namedExporter as never);
       // `portable_detector` withholds the declaration on purpose so it can
       // substitute per-detector itself; the preview must respect that.
-      expect(component.formValues['undeclared']).toBe('{detector_name}');
+      expect(values()['undeclared']).toBe('{detector_name}');
     });
 
     it('leaves the placeholder for the server when no detector is known', async () => {
       await flushInit();
       component.selectExporterTab(namedExporter as never);
-      expect(component.formValues['label_set_name']).toBe('{detector_name}');
+      expect(values()['label_set_name']).toBe('{detector_name}');
     });
 
     it('backfills the name when the detector registry resolves late', async () => {
       await flushInit();
       TestBed.inject(ActiveContextService).setActivePair('ds1', 'd1');
       component.selectExporterTab(namedExporter as never);
-      expect(component.formValues['label_set_name']).toBe('{detector_name}');
+      expect(values()['label_set_name']).toBe('{detector_name}');
 
       flushRegistry();
       TestBed.tick();
-      expect(component.formValues['label_set_name']).toBe('Birdsong');
+      expect(values()['label_set_name']).toBe('Birdsong');
     });
 
     it('leaves a user-edited value alone when the name arrives late', async () => {
-      await flushInit();
+      await flushInit([namedExporter]);
       TestBed.inject(ActiveContextService).setActivePair('ds1', 'd1');
-      component.selectExporterTab(namedExporter as never);
-      component.formValues['label_set_name'] = 'mine';
+      await openTab('Labelset API');
+      await typeInto('field-label_set_name', 'mine');
 
       flushRegistry();
-      TestBed.tick();
-      expect(component.formValues['label_set_name']).toBe('mine');
+      await settleZoneless(fixture);
+      expect(values()['label_set_name']).toBe('mine');
     });
   });
 
@@ -858,84 +979,83 @@ describe('ExportModalComponent', () => {
 
     it('fetches the option list when the exporter tab is selected', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectExporterTab(dynamicExporter as never);
+      await openTab('Remote Queue');
 
-      flushOptions({ account: 'personal', queue: '' }, [
+      flushOptions({ account: 'personal' }, [
         { value: 'p-1', label: 'Personal 1' },
         { value: 'p-2', label: 'Personal 2' },
       ]);
-      await settleResource();
+      await settleZoneless(fixture);
 
-      const field = component.activeTabExporterFields[1];
-      expect(component.fieldOptions.optionsFor(field)).toEqual([
-        { value: 'p-1', label: 'Personal 1' },
-        { value: 'p-2', label: 'Personal 2' },
+      const options = [...host().querySelectorAll<HTMLOptionElement>('#field-queue option')];
+      expect(options.map((o) => [o.value, o.textContent?.trim()])).toEqual([
+        ['p-1', 'Personal 1'],
+        ['p-2', 'Personal 2'],
       ]);
       // Required with no default: the first fetched option is selected, so the
       // export body carries a real value rather than a blank.
-      expect(component.formValues['queue']).toBe('p-1');
+      expect(values()['queue']).toBe('p-1');
     });
 
-    it('renders the fetched options in the select', async () => {
+    // #5533: a required field still blank (here, until its list arrives)
+    // holds the action back and says why.
+    it('holds the action until the required field has a value', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectExporterTab(dynamicExporter as never);
-      flushOptions({ account: 'personal', queue: '' }, [
+      await openTab('Remote Queue');
+      expect(actionButton().disabled).toBe(true);
+      expect(actionButton().title).toBe('Queue is required');
+
+      flushOptions({ account: 'personal' }, [
         { value: 'p-1', label: 'Personal 1' },
       ]);
-      await settleResource();
-
-      const labels = Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll(
-          '.tab-field select option',
-        ),
-      ).map((o) => o.textContent?.trim());
-      expect(labels).toContain('Personal 1');
+      await settleZoneless(fixture);
+      expect(actionButton().disabled).toBe(false);
+      expect(actionButton().title).toBe('Send exported data to the selected destination');
     });
 
     it('re-fetches a dependent field when its dependency changes', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectExporterTab(dynamicExporter as never);
-      flushOptions({ account: 'personal', queue: '' }, [
+      await openTab('Remote Queue');
+      flushOptions({ account: 'personal' }, [
         { value: 'p-1', label: 'Personal 1' },
       ]);
-      await settleResource();
+      await settleZoneless(fixture);
 
-      component.formValues['account'] = 'team';
-      component.onFieldChanged('account');
+      const account = host().querySelector<HTMLSelectElement>('#field-account')!;
+      account.value = 'team';
+      account.dispatchEvent(new Event('change'));
+      await settleZoneless(fixture);
       flushOptions({ account: 'team', queue: '' }, [
         { value: 't-1', label: 'Team 1' },
       ]);
-      await settleResource();
+      await settleZoneless(fixture);
 
       // The stale personal-account selection is gone, replaced by one the new
       // list offers.
-      expect(component.formValues['queue']).toBe('t-1');
+      expect(values()['queue']).toBe('t-1');
     });
 
     it('surfaces a fetch failure inline instead of silently emptying the dropdown', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectExporterTab(dynamicExporter as never);
+      await openTab('Remote Queue');
       httpMock
         .expectOne('/api/exporters/field-options/remote_queue')
         .flush(
           { message: 'queue service down' },
           { status: 502, statusText: 'Bad Gateway' },
         );
-      await settleResource();
+      await settleZoneless(fixture);
 
-      expect(component.fieldOptions.error()['queue']).toBe(
-        'queue service down',
-      );
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      expect(host().querySelector('.tab-pane .error-text')?.textContent).toContain(
         'queue service down',
       );
     });
 
     it('does not fetch anything for an exporter with only static fields', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectExporterTab(mockExporters[0] as never);
       // `httpMock.verify()` in `afterEach` fails the test if a request was made.
-      expect(component.fieldOptions.options()).toEqual({});
+      await openTab('Server JSON');
+      expect(host().querySelector('vt-plugin-fields-form')).not.toBeNull();
     });
   });
 
@@ -975,21 +1095,12 @@ describe('ExportModalComponent', () => {
       fields: fixedUrlExporter.fields.map((f) => ({ ...f, hidden: true })),
     };
 
-    it('leaves a hidden field out of the rendered form', async () => {
-      await flushInit([...mockExporters, fixedUrlExporter]);
-      component.selectExporterTab(fixedUrlExporter as never);
-      expect(component.activeTabExporterFields.map((f) => f.key)).toEqual([
-        'separator',
-      ]);
-    });
-
     it('renders no input for a hidden field', async () => {
       await flushInit([...mockExporters, fixedUrlExporter]);
-      component.selectExporterTab(fixedUrlExporter as never);
-      fixture.detectChanges();
-      const host = fixture.nativeElement as HTMLElement;
-      expect(host.querySelector('#field-url_template')).toBeNull();
-      expect(host.querySelector('#field-separator')).not.toBeNull();
+      await openTab('Open in Our Site');
+      expect(host().querySelector('#field-url_template')).toBeNull();
+      expect(host().querySelector('#field-separator')).not.toBeNull();
+      expect(host().querySelectorAll('.tab-pane .form-group').length).toBe(1);
     });
 
     // Hiding the widget must not hide the value: the export still has to run
@@ -1013,23 +1124,20 @@ describe('ExportModalComponent', () => {
 
     it('collapses to a bare button when every field is hidden', async () => {
       await flushInit([...mockExporters, allHiddenExporter]);
-      component.selectExporterTab(allHiddenExporter as never);
-      fixture.detectChanges();
-      expect(component.activeTabExporterFields).toEqual([]);
-      const host = fixture.nativeElement as HTMLElement;
-      expect(host.querySelectorAll('.tab-field').length).toBe(0);
-      expect(host.textContent).toContain('Open Labels in Open in Our Site');
+      await openTab('Open in Our Site');
+      expect(host().querySelectorAll('.tab-pane .form-group').length).toBe(0);
+      expect(actionButton().textContent).toContain('Open Labels in Open in Our Site');
     });
 
-    // `startExporter` short-circuits when there is nothing to ask the user.
-    // It used to post `{}` in that case, which was harmless while "no fields"
-    // meant "no values"; with hidden fields it would drop the author's.
-    it('exports immediately on the hidden defaults when nothing is visible', async () => {
+    // With nothing to ask, the bare button runs on the author's values. An
+    // export that posted `{}` here, as "no fields" once meant, would drop them.
+    it('exports the hidden defaults from the bare button', async () => {
       await flushInit([...mockExporters, allHiddenExporter]);
       const openSpy = vi
         .spyOn(window, 'open')
         .mockReturnValue({ closed: false, opener: {}, location: { href: '' }, close: vi.fn() } as never);
-      component.startExporter(allHiddenExporter as never);
+      await openTab('Open in Our Site');
+      actionButton().click();
       const req = httpMock.expectOne('/api/exporters/export');
       expect(req.request.body.field_values).toEqual({
         url_template: 'https://our-site/review?ids={ids}',
@@ -1097,8 +1205,7 @@ describe('ExportModalComponent', () => {
         supported_payloads: ['labelset'],
         fields: [{ key: 'filepath', field_type: 'text', default: 'data/labels.json' }],
       } as never);
-      TestBed.tick();
-      expect(component.formValues['filepath']).toBe('data/Sirens.json');
+      expect(values()['filepath']).toBe('data/Sirens.json');
     });
   });
 });

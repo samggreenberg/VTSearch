@@ -59,6 +59,11 @@ dependencies = [
     # threadpool-controller warm-up (also a scikit-learn dependency).
     "threadpoolctl",
     "umap-learn",
+    # VTSBrowse's Compress option (`projection_compress`): snaps the UMAP map
+    # onto a solid grid, one item per bin (vtscore.projection.gridsnap). MIT,
+    # numpy-only, a compiled kernel with wheels for CPython 3.9-3.14. Held on
+    # one minor: it is alpha and rewrote its API at 0.4.
+    "shufflesnap~=0.6.0",
     # EmbeddingGemma 2 (#4837) needs 5.18; that needs torch>=2.7 below (#4838).
     "transformers>=5.18",
     # Imported directly by vtscore.media.embedder for the Hub metadata
@@ -141,6 +146,16 @@ dependencies = [
     "apricot-select",
     "tenacity",
     "jinja2",
+    # Another real toponymy dependency (its llm_wrappers imports it at module
+    # load), and imported directly by vtscore.projection.signpost_namers for
+    # the OpenAI namer's request timeout. It used to arrive with
+    # huggingface_hub, whose 2.x moved to httpx2, so it is declared here.
+    "httpx",
+    # The client behind toponymy's OpenAINamer, the Browse ``llm`` signpost
+    # labeler (#5797): one client for OpenAI and every OpenAI-compatible server
+    # (vLLM, Ollama's /v1, llama.cpp, LM Studio). toponymy imports it; our code
+    # never does.
+    "openai",
 ]
 
 [project.optional-dependencies]
@@ -403,6 +418,9 @@ DEP002 = [
     "apricot-select",
     "tenacity",
     "jinja2",
+    # The client toponymy's OpenAINamer talks through (the ``llm`` signpost
+    # labeler); toponymy imports it, our code never does.
+    "openai",
 ]
 
 [tool.pytest.ini_options]

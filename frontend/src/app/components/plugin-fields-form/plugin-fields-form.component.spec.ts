@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Observable, Subject } from 'rxjs';
+import { Observable, of, Subject } from 'rxjs';
 
-import { FieldOptions } from '../../models/api.models';
+import { FieldOptions, PluginFieldListingResponse } from '../../models/api.models';
 import { settleZoneless } from '../../testing/settle-resource';
 import { configureZoneless } from '../../testing/zoneless-testbed';
 import {
@@ -22,6 +22,8 @@ describe('PluginFieldsFormComponent', () => {
   let fixture: ComponentFixture<PluginFieldsFormComponent>;
   let component: PluginFieldsFormComponent;
   let requests: OptionsRequest[];
+  /** Every ``plugin_path`` listing the form asked for, as ``key:path``. */
+  let listings: string[];
   let states: PluginFieldsState[];
   let submits: number;
 
@@ -43,6 +45,7 @@ describe('PluginFieldsFormComponent', () => {
   beforeEach(async () => {
     await configureZoneless({ imports: [PluginFieldsFormComponent] }).compileComponents();
     requests = [];
+    listings = [];
     states = [];
     submits = 0;
 
@@ -55,6 +58,13 @@ describe('PluginFieldsFormComponent', () => {
         const reply = new Subject<{ options: FieldOptions[] }>();
         requests.push({ key, values, reply });
         return reply;
+      },
+    );
+    fixture.componentRef.setInput(
+      'fetchListing',
+      (key: string, path: string): Observable<PluginFieldListingResponse> => {
+        listings.push(`${key}:${path}`);
+        return of({ directories: [{ name: 'Birds', path: 'birds' }], files: [], current_path: path });
       },
     );
     component.stateChange.subscribe((s) => states.push(s));
@@ -98,6 +108,57 @@ describe('PluginFieldsFormComponent', () => {
 
     expect(component.values()).toEqual({ y: 'd' });
     expect(lastState().values).toEqual({ y: 'd' });
+  });
+
+  // --- Host-supplied values ---
+
+  it('starts from the host\'s initial values, a blank one falling back to the default (#3874)', () => {
+    fixture.componentRef.setInput('initialValues', { to: 'me@example.com', subject: '', stale: 'gone' });
+    setFields([
+      { key: 'to', field_type: 'email', default: 'nobody@example.com' },
+      { key: 'subject', field_type: 'text', default: 'Results' },
+      { key: 'mode', field_type: 'select', options: ['a', 'b'] },
+    ]);
+
+    // `stale` names no declared field, so it is not reported.
+    expect(lastState().values).toEqual({ to: 'me@example.com', subject: 'Results', mode: 'a' });
+  });
+
+  it('reads initial values only when it seeds, never over what the user typed', () => {
+    fixture.componentRef.setInput('initialValues', { name: 'saved' });
+    setFields([{ key: 'name', field_type: 'text' }]);
+    component.setValue('name', 'typed');
+
+    fixture.componentRef.setInput('initialValues', { name: 'saved again' });
+    TestBed.tick();
+
+    expect(lastState().values).toEqual({ name: 'typed' });
+  });
+
+  it('writes a patched value as an edit: reported, and its dependents re-fetched', () => {
+    setFields([
+      { key: 'path', field_type: 'text', default: 'a.csv' },
+      { key: 'sheet', field_type: 'select', dynamic_options: true, depends_on: ['path'] },
+    ]);
+    answer('sheet', []);
+
+    component.patchValues({ path: 'b.csv', nope: 'x' });
+
+    expect(lastState().values).toEqual({ path: 'b.csv', sheet: '' });
+    expect(requests.length).toBe(2);
+    expect(requests[1].values['path']).toBe('b.csv');
+  });
+
+  it('offers a dynamic field its declared options when the family has no options endpoint', () => {
+    fixture.componentRef.setInput('fetchOptions', null);
+    const field = { key: 'bucket', field_type: 'select', dynamic_options: true, options: ['x', 'y'], required: true };
+    setFields([field]);
+
+    expect(component.fieldOptions.optionsFor(field as never)).toEqual([
+      { value: 'x', label: 'x' },
+      { value: 'y', label: 'y' },
+    ]);
+    expect(lastState().values).toEqual({ bucket: 'x' });
   });
 
   // --- Dynamic options ---
@@ -207,6 +268,20 @@ describe('PluginFieldsFormComponent', () => {
 
     expect(component.fieldOptions.error()['q']).toBe('boom');
     expect((fixture.nativeElement as HTMLElement).querySelector('.error-text')?.textContent).toContain('boom');
+  });
+
+  it('fetches nothing for a hidden field, and never blanks its fixed value', () => {
+    setFields([
+      { key: 'account', field_type: 'select', options: ['a', 'b'] },
+      { key: 'queue', field_type: 'select', hidden: true, dynamic_options: true, depends_on: ['account'], default: 'fixed' },
+    ]);
+    expect(requests).toEqual([]);
+
+    component.setValue('account', 'b');
+    component.onFieldChanged('account');
+
+    expect(requests).toEqual([]);
+    expect(lastState().values).toEqual({ account: 'b', queue: 'fixed' });
   });
 
   it('coerces static string options into {value,label} pairs', () => {
@@ -335,6 +410,77 @@ describe('PluginFieldsFormComponent', () => {
 
     expect(lastState().values['path']).toBe('/data/labels.csv');
     expect(requests[requests.length - 1].values['path']).toBe('/data/labels.csv');
+  });
+
+  it('browses a plugin_path field through the host\'s listing fetcher', async () => {
+    setFields([{ key: 'dataset', field_type: 'plugin_path', pick: 'folder' }]);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const browse = Array.from(el.querySelectorAll('vt-plugin-path-field button')).find(
+      (b) => b.textContent?.trim() === 'Browse',
+    ) as HTMLButtonElement;
+
+    browse.click();
+    await settleZoneless(fixture);
+
+    expect(listings).toEqual(['dataset:']);
+    expect(el.querySelector('#t-dataset')).not.toBeNull();
+    expect(el.querySelector('.vfb-row--dir .vfb-name')?.textContent?.trim()).toBe('Birds');
+  });
+
+  it('blanks a plugin_path field when a field it depends on is committed', () => {
+    setFields([
+      { key: 'bucket', field_type: 'text' },
+      { key: 'key', field_type: 'plugin_path', depends_on: ['bucket'] },
+    ]);
+    component.setValue('key', 'photos/2024');
+    component.setValue('bucket', 'other-bucket');
+
+    component.onFieldChanged('bucket');
+
+    expect(lastState().values).toEqual({ bucket: 'other-bucket', key: '' });
+  });
+
+  // A host with no listing route to call still gets a box the user can type
+  // the path into, rather than a browser that can only fail.
+  it('renders a plugin_path field as a plain box when the family has no listing route', async () => {
+    fixture.componentRef.setInput('fetchListing', null);
+    setFields([{ key: 'dataset', field_type: 'plugin_path' }]);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector('#t-dataset') as HTMLInputElement;
+
+    expect(el.querySelector('vt-plugin-path-field')).toBeNull();
+    input.value = 'surveys/2024';
+    input.dispatchEvent(new Event('input'));
+    expect(lastState().values['dataset']).toBe('surveys/2024');
+  });
+
+  it('gives a save path a plain box: Browse picks only a file that exists', async () => {
+    fixture.componentRef.setInput('serverPathMode', 'save');
+    setFields([{ key: 'filepath', field_type: 'server_path', default: 'data/out.csv' }]);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector('#t-filepath') as HTMLInputElement;
+
+    expect(el.querySelector('vt-file-browser')).toBeNull();
+    expect(input.value).toBe('data/out.csv');
+    input.value = 'data/new.csv';
+    input.dispatchEvent(new Event('input'));
+    expect(lastState().values['filepath']).toBe('data/new.csv');
+  });
+
+  // A host's own styles cannot reach this template, so the row layout a
+  // tabbed exporter pane needs is a flag on the form, off unless asked for.
+  it('marks itself for a row layout only when asked', async () => {
+    setFields([{ key: 'a', field_type: 'text' }]);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.classList.contains('row-layout')).toBe(false);
+
+    fixture.componentRef.setInput('layout', 'row');
+    await settleZoneless(fixture);
+    expect(el.classList.contains('row-layout')).toBe(true);
   });
 
   it('keeps a number field\'s value a number', async () => {

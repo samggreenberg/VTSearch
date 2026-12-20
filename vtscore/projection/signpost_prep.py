@@ -97,14 +97,27 @@ def _text_embedder(ctx: Any) -> Any | None:
     return embedder
 
 
-def labeler_signature(ctx: Any) -> str | None:
+def labeler_signature(ctx: Any, labeler: str | None = None) -> str | None:
     """The signature the active pipeline would stamp on freshly built signs.
 
     Persisted label sets carry the signature they were built under; a set
-    whose signature no longer matches is stale (different provider, embedder,
-    or toponymy version) and is not served.  ``None`` when signposting isn't
-    possible for this dataset at all.
+    whose signature no longer matches is stale (different namer, provider,
+    embedder, or toponymy version) and is not served.  ``None`` when
+    signposting isn't possible for this dataset at all.
+
+    The namer part is the labeler a build would start with
+    (:func:`~vtscore.projection.signpost_namers.active_namer_signature`): an
+    ``llm`` one names its model, so switching labeler or model relabels
+    persisted maps.  Pass *labeler* (a set's own
+    :attr:`~vtscore.projection.labels.RegionLabelSet.labeler`) for the signature
+    of signs a given namer built instead, which is what a set that fell back
+    from ``llm`` to ``keyphrase`` is persisted under: the next process then sees
+    it as stale and tries the LLM again.
     """
+    from vtscore.projection.signpost_namers import (  # noqa: PLC0415
+        active_namer_signature,
+        namer_signature,
+    )
     from vtscore.projection.signpost_texts import texts_signature  # noqa: PLC0415
 
     if not signposting_available():
@@ -115,7 +128,8 @@ def labeler_signature(ctx: Any) -> str | None:
     texts_sig = texts_signature(ctx.medias, embedder)
     if texts_sig is None:
         return None
-    return f"keyphrase|{texts_sig}|toponymy={toponymy_version()}"
+    namer = namer_signature(labeler) if labeler is not None else active_namer_signature()
+    return f"{namer}|{texts_sig}|toponymy={toponymy_version()}"
 
 
 def ensure_texts_for_dataset(ctx: Any, on_progress: ProgressFn | None = None) -> None:
@@ -195,6 +209,7 @@ def prep_signposts(
         object_description=object_description,
         corpus_description=f"a collection of {object_description}",
         on_progress=on_progress,
+        llm_namer=_llm_namer(on_progress),
     )
     if not label_set.labels:
         # Nothing worth lettering (tiny corpus, degenerate tree).  Leave the
@@ -209,6 +224,25 @@ def prep_signposts(
         ctx._region_labels = label_set
         _persist_region_labels(ctx, label_set)
     return label_set
+
+
+def _llm_namer(on_progress: ProgressFn | None) -> Any | None:
+    """The LLM namer for this fit, or ``None`` to name with keyphrases.
+
+    Built (and its endpoint probed) only when the operator chose the ``llm``
+    labeler; see :func:`~vtscore.projection.signpost_namers.build_llm_for_fit`.
+    """
+    from vtscore.projection.signpost_namers import (  # noqa: PLC0415
+        LABELER_LLM,
+        build_llm_for_fit,
+        configured_labeler,
+    )
+
+    if configured_labeler() != LABELER_LLM:
+        return None
+    if on_progress is not None:
+        on_progress(0, 0, "Connecting to the naming model…")
+    return build_llm_for_fit()
 
 
 def _ensure_texts(
@@ -303,8 +337,12 @@ def _aligned_matrices(ctx: Any, ids: list[int], embedder: Any) -> tuple[Any, Any
 
 
 def _persist_region_labels(ctx: Any, label_set: "RegionLabelSet") -> None:
-    """Best-effort save of a full-dataset label set into the dataset container."""
-    signature = labeler_signature(ctx)
+    """Best-effort save of a full-dataset label set into the dataset container.
+
+    Stamped with the signature of the namer that actually lettered it, which
+    is ``keyphrase`` for a set whose LLM fell back (see :func:`labeler_signature`).
+    """
+    signature = labeler_signature(ctx, label_set.labeler or "")
     if signature is None:
         return
     try:

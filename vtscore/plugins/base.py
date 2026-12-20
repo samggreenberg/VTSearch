@@ -11,10 +11,11 @@ Import it from :mod:`vtscore.plugins`, which re-exports it.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from vtscore.concurrency.notifications import Notification, notify
+from vtscore.plugins.browse import PathListing
 from vtscore.plugins.field import FieldOption, PluginField, inactive_field_keys
 
 
@@ -321,7 +322,7 @@ class PluginBase:
         """
         return self.display_name
 
-    # -- Dynamic field options ----------------------------------------------
+    # -- Dynamic field options and listings ---------------------------------
 
     def get_field_options(self, field_key: str, current_values: dict[str, Any]) -> list[FieldOption]:
         """Return the dropdown options for a ``dynamic_options`` field.
@@ -351,6 +352,45 @@ class PluginBase:
                 delegate to ``super()`` for keys they do not recognise.
         """
         raise NotImplementedError(f"{type(self).__name__}.get_field_options({field_key!r}) is not implemented")
+
+    def get_field_listing(
+        self, field_key: str, path: str, current_values: dict[str, Any]
+    ) -> PathListing | Mapping[str, Any]:
+        """Return what is inside folder *path* of a ``"plugin_path"`` field's tree.
+
+        Override this on any plugin declaring a :class:`PluginField` with
+        ``field_type="plugin_path"``.  The frontend calls it through that
+        family's listing route (e.g.
+        ``POST /api/dataset/import/<name>/listing``) when the user opens the
+        field's browser, and again for each folder they open.  It runs on the
+        server, so an API key or a token the call needs stays there.
+
+        Args:
+            field_key: :attr:`PluginField.key` of the field being browsed.
+            path: The folder to list, ``/``-separated from the plugin's own
+                root, which is ``""``.  It is a path a previous listing
+                returned, or one the user typed: treat it as untrusted input,
+                and raise for one that names nothing.
+            current_values: Snapshot of every form field's current value,
+                keyed by :attr:`PluginField.key`, as for
+                :meth:`get_field_options`.
+
+        Returns:
+            A :class:`~vtscore.plugins.browse.PathListing` (or a mapping with
+            its keys) of the folders and files inside *path*.  An entry may be
+            a :class:`~vtscore.plugins.browse.PathEntry`, a mapping, or a bare
+            name; see :func:`~vtscore.plugins.browse.normalize_path_listing`.
+
+        Raises:
+            NotImplementedError: When the plugin declares no ``plugin_path``
+                field, or does not handle *field_key*.  Subclasses should
+                delegate to ``super()`` for keys they do not recognise.
+
+        Any other exception (a network failure, a 404 from the API, a path
+        that does not exist) reaches the user as the browser's error line,
+        with its message verbatim.
+        """
+        raise NotImplementedError(f"{type(self).__name__}.get_field_listing({field_key!r}) is not implemented")
 
     # -- User notifications -------------------------------------------------
 

@@ -632,11 +632,18 @@ def _confine_origin_field_paths(importer, field_values: dict) -> None:
     heuristic also sweeps up non-path strings (URLs and the like) that must
     not be turned into filesystem paths.
 
+    A ``plugin_path`` field is skipped: its value names an entry in a tree
+    the plugin serves, not a server file, so it is not this check's to judge
+    (and the first import never checked it either).
+
     Aborts 400 when a value escapes the user's allowed directory.
     """
     base = _paths.get_file_access_base_dir()
     path_field_keys = {f.key for f in importer.fields if f.field_type in ("server_path", "folder")}
+    plugin_path_keys = {f.key for f in importer.fields if f.field_type == "plugin_path"}
     for key, val in list(field_values.items()):
+        if key in plugin_path_keys:
+            continue
         if not isinstance(val, str) or ("/" not in val and "\\" not in val):
             continue
         try:

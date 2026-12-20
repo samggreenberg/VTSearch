@@ -142,6 +142,7 @@
             <vt-plugin-fields-form
               [fields]="selectedLabelImporterFields"
               [fetchOptions]="fetchLabelImporterOptions"
+              [fetchListing]="fetchLabelImporterListing"
               idPrefix="nmm-"
               emptyText="This importer requires no additional configuration."
               (stateChange)="onLabelImporterStateChange($event)"
@@ -175,12 +176,15 @@
             so a copy outside VTSearch stays current.
           </p>
         </div>
-        <vt-labelset-source-fields
-          idPrefix="nd-autoexport"
+        <!-- A labelset source's paths name somewhere to write. -->
+        <vt-plugin-fields-form
+          idPrefix="nd-autoexport-"
           [fields]="autoExportFields()"
-          [values]="autoExportValues()"
-          (valuesChange)="autoExportValues.set($event)"
-        />
+          [fetchOptions]="fetchAutoExportOptions"
+          [fetchListing]="fetchAutoExportListing"
+          serverPathMode="save"
+          (stateChange)="autoExportState.set($event)"
+        ></vt-plugin-fields-form>
       }
 
       <!-- Opened from the footer's "Advanced" toggle (#4305), so the options

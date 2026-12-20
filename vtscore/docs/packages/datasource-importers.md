@@ -30,6 +30,7 @@ class DataSourceImporter(PluginBase):
 
     def fetch(self, field_values: dict[str, Any]) -> FetchedMediaItem: ...   # must override
     def get_field_options(self, field_key, current_values) -> list[FieldOption]: ...  # for dynamic_options fields
+    def get_field_listing(self, field_key, path, current_values) -> PathListing: ...  # for plugin_path fields
 ```
 
 `field_values` arrives **already validated and normalised** - text

@@ -14,6 +14,8 @@ Settings sources:
 Labelset sources:
     GET  /api/labelset-sources                       (list available source plugins)
     GET  /api/labelset-sources/default               (the deployment-wide default, or null)
+    POST /api/labelset-sources/field-options/<name>  (one dynamic select's options)
+    POST /api/labelset-sources/field-listing/<name>  (one folder of a plugin_path field's tree)
     GET  /api/detectors/<name>/labelset-source       (get detector's source)
     PUT  /api/detectors/<name>/labelset-source       (set or clear source)
     POST /api/detectors/<name>/labelset-source/sync  (force import from source)
@@ -31,6 +33,14 @@ from typing import NoReturn
 from flask import jsonify
 from flask_smorest import Blueprint, abort
 
+from vtscore.labels.sources import get_labelset_source, list_labelset_sources
+from vtsearch.routes._plugins import get_plugin_or_404, plugin_field_listing, plugin_field_options
+from vtsearch.schemas.datasets.importer_fields import (
+    ImporterFieldOptionsRequestSchema,
+    ImporterFieldOptionsResponseSchema,
+    PluginFieldListingRequestSchema,
+    PluginFieldListingResponseSchema,
+)
 from vtsearch.schemas.settings_io import (
     DefaultLabelsetSourceSchema,
     DetectorLabelsetSourceSchema,
@@ -198,6 +208,84 @@ def get_default_labelset_source():
     return entry
 
 
+def _fixed_values_for(source) -> dict:
+    """The values the deployment default fixes for *source*: none unless it is the default's source."""
+    from vtscore.labels.binding import deployment_default_labelset_source, fixed_field_values
+
+    default = deployment_default_labelset_source()
+    if not default or default["source_name"].strip() != source.name:
+        return {}
+    return fixed_field_values(default)
+
+
+def _with_fixed_values(source, body: dict) -> dict:
+    """*body* with the admin's fixed values laid over its ``values`` snapshot.
+
+    The form never holds those values (they stay on the server), so without
+    them a field that depends on one would be looked up blank.  They win over
+    whatever the snapshot says for the same key, as they do on a push: a
+    client cannot point a fixed field elsewhere, even for one lookup.
+    """
+    fixed = {k: str(v) for k, v in _fixed_values_for(source).items()}
+    if not fixed:
+        return body
+    return {**body, "values": {**(body.get("values") or {}), **fixed}}
+
+
+def _labelset_source_or_404(source_name: str):
+    """The registered labelset source *source_name*, or a 404 error tuple."""
+    return get_plugin_or_404(get_labelset_source, list_labelset_sources, source_name, "labelset source")
+
+
+@sync_sources_bp.route("/api/labelset-sources/field-options/<source_name>", methods=["POST"])
+@sync_sources_bp.arguments(ImporterFieldOptionsRequestSchema)
+@sync_sources_bp.response(200, ImporterFieldOptionsResponseSchema)
+@sync_sources_bp.alt_response(400, description="Unknown or non-dynamic field key.")
+@sync_sources_bp.alt_response(404, description="Unknown labelset source name.")
+@sync_sources_bp.alt_response(500, description="get_field_options did not return a list.")
+@sync_sources_bp.alt_response(501, description="Labelset source does not implement get_field_options.")
+@sync_sources_bp.alt_response(502, description="Remote service backing dynamic options raised an error.")
+def labelset_source_field_options(body: dict, source_name: str):
+    """Return dropdown options for a dynamic-options field on a labelset source.
+
+    Same contract as the other plugin families' options routes (see
+    ``POST /api/label-importers/field-options/<name>``), for the auto-export
+    forms.  One difference: when *source_name* is the deployment default's
+    source, the values its admin fixed are laid over the ``values``
+    snapshot, winning over any the snapshot carries, since the form never
+    holds them.
+    """
+    source, err = _labelset_source_or_404(source_name)
+    if err:
+        return err
+    assert source is not None  # narrowed by err check
+
+    return plugin_field_options(source, _with_fixed_values(source, body))
+
+
+@sync_sources_bp.route("/api/labelset-sources/field-listing/<source_name>", methods=["POST"])
+@sync_sources_bp.arguments(PluginFieldListingRequestSchema)
+@sync_sources_bp.response(200, PluginFieldListingResponseSchema)
+@sync_sources_bp.alt_response(400, description="Unknown or non-plugin_path field key.")
+@sync_sources_bp.alt_response(404, description="Unknown labelset source name.")
+@sync_sources_bp.alt_response(500, description="get_field_listing did not return a listing.")
+@sync_sources_bp.alt_response(501, description="Labelset source does not implement get_field_listing.")
+@sync_sources_bp.alt_response(502, description="Remote service backing the listing raised an error.")
+def labelset_source_field_listing(body: dict, source_name: str):
+    """List one folder of a ``plugin_path`` field's tree on a labelset source.
+
+    Same contract as ``POST /api/dataset/import/<name>/listing``, with the
+    deployment default's fixed values laid over the ``values`` snapshot as
+    for ``POST /api/labelset-sources/field-options/<name>``.
+    """
+    source, err = _labelset_source_or_404(source_name)
+    if err:
+        return err
+    assert source is not None  # narrowed by err check
+
+    return plugin_field_listing(source, _with_fixed_values(source, body))
+
+
 def _registered_detector(detector_ref: str) -> dict:
     """The registry entry *detector_ref* names (by id, else by name), or 404."""
     from vtscore.detectors.registry import find_by_name, get_detector
@@ -258,12 +346,10 @@ def _validated_binding(entry: dict, source, field_values: dict) -> dict:
     them - the way a push will: required fields present, templates resolvable,
     paths and URLs allowed.
     """
-    from vtscore.labels.binding import deployment_default_labelset_source, fixed_field_values
     from vtscore.plugins.normalize import normalize_field_values
     from vtscore.state.core import DetectorContext, override_detector_context
 
-    default = deployment_default_labelset_source()
-    fixed = fixed_field_values(default) if default and default["source_name"].strip() == source.name else {}
+    fixed = _fixed_values_for(source)
     keys = {f.key for f in source.fields}
     own = {
         str(k): "" if v is None else str(v)

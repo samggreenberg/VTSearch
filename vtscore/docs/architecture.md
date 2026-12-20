@@ -154,8 +154,9 @@ library actually reads:
 - Optional, defaulted fields: `autofind_exporter`,
   `autofind_exporter_field_values`, `autofind_cli_delete_dataset`,
   `projection_n_neighbors`,
-  `projection_min_dist`, `signpost_captioner`, `signpost_vocab`,
-  `default_labelset_source`, `detector_sharing_source`,
+  `projection_min_dist`, `projection_compress`, `signpost_captioner`,
+  `signpost_vocab`, `signpost_labeler`, `signpost_llm_provider`,
+  `signpost_llm_model`, `signpost_llm_base_url`, `default_labelset_source`, `detector_sharing_source`,
   `labelset_source_push_interval`, `beta`
   (the balance new detectors are seeded with), and the deprecated
   `hide_ingest_eta` (ignored) and `inclusion` (only `0` is accepted).

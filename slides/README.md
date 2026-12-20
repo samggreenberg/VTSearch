@@ -569,9 +569,13 @@ dir**, `data/.slides-app`, emptied every run, and stops it at the end, as
 uses the `VTSEARCH_DATA_DIR` it inherits, which may be a live install's: on the
 GRID, `~/.bashrc` exports the live app's, and a run that inherited it imported
 `photos-train` into the live registry (#4697). The model cache is shared
-(`VTSEARCH_MODELS_DIR`, else `data/models`). An app you started yourself is
-used as it is, with its own data, so its first frame shows whatever that app
-already holds.
+(`VTSEARCH_MODELS_DIR`, else `data/models`). It seeds that app as `refresh.sh`
+seeds its own: `VTSEARCH_PROJECTION_SEED` for the Browse map, and
+`VTSEARCH_SPOT_CHECK_SEED` for the spot check's picks, which the train loop
+answers as they are served, so an unseeded run voted on different photos and
+ended on a different frame every time (#5829). An app you started yourself is
+used as it is, with its own data and seeds, so its first frame shows whatever
+that app already holds.
 
 The corpus and the detector are the **Book example**
 (`scripts/screenshots/book-example.mjs`). The user guide's screenshots use the

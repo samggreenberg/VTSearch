@@ -1435,6 +1435,12 @@ async function ensureApp() {
       // lays the Vision pile out differently every run, and the books' spot
       // would move with it.
       VTSEARCH_PROJECTION_SEED: process.env.VTSEARCH_PROJECTION_SEED || '0',
+      // The spot check's picks seeded, as refresh.sh seeds them (#4330). The
+      // train loop answers whatever autopilot serves, and its Spot Check step
+      // draws each round's picks at random: unseeded, every run voted on
+      // different photos, so its last frame, its piles and the head `find`
+      // ranks with all changed from one reshoot to the next (#5829).
+      VTSEARCH_SPOT_CHECK_SEED: process.env.VTSEARCH_SPOT_CHECK_SEED || '0',
     },
     stdio: 'ignore',
     detached: false,

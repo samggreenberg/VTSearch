@@ -36,6 +36,7 @@ from typing import Any
 
 import numpy as np
 
+from vtscore.projection.gridsnap import grid_base_radius
 from vtscore.projection.hexbin import SQRT3, hex_center, hexbin_assign
 from vtscore.projection.squarebin import square_center, squarebin_assign
 from vtscore.projection.umap_projection import Projection
@@ -180,6 +181,19 @@ def _base_radius_for(bounds: tuple[float, float, float, float], base_cols: float
     if extent <= 0 or base_cols <= 0:
         return 1.0  # all points coincide (or degenerate) — any positive radius works
     return (extent / base_cols) / SQRT3
+
+
+def _level0_radius(projection: Projection, bin_shape: str, base_cols: float) -> float:
+    """The default level-0 radius for tiling *projection* with *bin_shape* bins.
+
+    A layout compressed onto a grid of these same bins
+    (:mod:`vtscore.projection.gridsnap`) gets a power-of-two multiple of the
+    grid cell, so the levels line up with the grid; any other layout gets
+    :func:`_base_radius_for`.
+    """
+    if getattr(projection, "grid", None) == bin_shape:
+        return grid_base_radius(projection.bounds, base_cols)
+    return _base_radius_for(projection.bounds, base_cols)
 
 
 def _hex_tile_index(q: np.ndarray, r: np.ndarray, tile_span: float) -> tuple[np.ndarray, np.ndarray]:
@@ -439,7 +453,11 @@ def build_pyramid(
 
     ``base_radius`` (level 0) defaults to a value sized so the projection's
     larger extent spans ~``base_cols`` hex columns; pass it explicitly to
-    override.  ``tile_span`` is the number of hex columns/rows grouped into one
+    override.  A projection compressed onto a grid of this *bin_shape*
+    (``projection.grid``, see :mod:`vtscore.projection.gridsnap`) instead gets
+    the power-of-two multiple of the grid cell that keeps level 0 at most
+    ``base_cols`` across, so the halvings land on one-item bins aligned with
+    the grid rather than aliasing against it.  ``tile_span`` is the number of hex columns/rows grouped into one
     tile.  All of these are tunable knobs, not baked constants (see
     *§Open problems* in the design doc).
 
@@ -457,7 +475,7 @@ def build_pyramid(
     coords = np.ascontiguousarray(projection.coords, dtype=np.float64)
     ids = np.asarray(projection.ids, dtype=np.int64)
     bounds = projection.bounds
-    r0 = base_radius if base_radius is not None else _base_radius_for(bounds, base_cols)
+    r0 = base_radius if base_radius is not None else _level0_radius(projection, bin_shape, base_cols)
 
     adaptive = n_levels is None
     max_levels = max_useful_levels(int(coords.shape[0])) if adaptive else n_levels

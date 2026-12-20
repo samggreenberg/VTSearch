@@ -282,6 +282,29 @@ coincide for plain-string options and differ for `(value, label)` tuples).
 400 (unknown / non-dynamic field), 404 (unknown importer), 501 (not
 implemented), 502 (remote error).
 
+### Importer field listing (plugin-served browser)
+
+```
+POST /api/dataset/import/{importer_name}/listing
+```
+
+**Body:** `{"field_key": "dataset", "path": "surveys/2024", "values": {...}}`
+(`path` is `/`-separated and relative to the plugin's root, `""` or omitted
+for the root; `values` is the current form snapshot, optional).
+
+Calls the importer's `get_field_listing(field_key, path, values)` and returns
+one folder of a [`plugin_path` field's](../EXTENDING-plugins.md#plugin-served-path-browsers)
+tree, for the browser beside that field.
+
+→ `{"directories": [{"name": "q1", "path": "surveys/2024/q1", "modified_at": ""}],
+"files": [{"name": "notes.wav", "path": "surveys/2024/notes.wav",
+"modified_at": "2024-03-01 09:30", "size_bytes": 48000}],
+"current_path": "surveys/2024"}`
+
+400 (unknown field, or not a `plugin_path` field), 404 (unknown importer),
+422 (no `field_key`), 500 (the plugin returned a malformed listing), 501
+(not implemented), 502 (the plugin raised; its message is the error).
+
 ### Importer suggested dataset name
 
 ```
@@ -937,7 +960,7 @@ also fits the dataset's 1-D similarity order once the map is ready, the order
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/api/projection/build` | Body (optional) `{"ids": [...], "force": false}`. Returns at once: `{"status": "ready", "projection_id"}` when a layout is cached or persisted, otherwise starts the background fit and returns `{"status": "building", "job_id"}`; poll `meta` until ready. `ids` fits a subset layout over just those items (e.g. a Find run's positives); `force` discards the existing layout and re-fits ("Re-project"). 422 if `ids` is not a list of integers; 409 if the dataset (or the `ids` selection) is empty or has no embeddings. |
-| GET | `/api/projection/meta` | Build status (`status`, plus `current` / `total` / `step` / `overall` / `eta_seconds` / `error` while building) and, once ready, `projection_id`, `bounds`, `levels` (`{level, n_cells, radius}`), `base_radius`, `tile_span`, `point_count`, `media_type`, `bin_shape`, `has_labels`, `content_version`. |
+| GET | `/api/projection/meta` | Build status (`status`, plus `current` / `total` / `step` / `overall` / `eta_seconds` / `error` while building) and, once ready, `projection_id`, `bounds`, `levels` (`{level, n_cells, radius}`), `base_radius`, `tile_span`, `point_count`, `media_type`, `bin_shape`, `has_labels`, `labeler` (which namer named the regions: `"keyphrase"` or `"llm"`; `null` before any are named), `available_labelers` (the namers this server can use now; `[]` where the map carries no signposts), `content_version`. |
 | GET | `/api/projection/tiles/{level}/{tx}/{ty}` | One tile's cells: `{"level", "tx", "ty", "cells": [{q, r, cx, cy, count, rep_id, member_ids?}]}`. Tile coordinates may be negative. Immutable for a given layout, so the response is browser-cacheable (`Vary: X-Dataset-Id`). 404 until the projection is built. |
 | GET | `/api/projection/tiles` | Several tiles of one level at once: `?level=1&tiles=0:0,1:0,-1:2` (`tx:ty` pairs, at most 128) answers `{"tiles": [...]}`, one entry per requested tile in request order (repeats dropped), each shaped like the single-tile response. What the Browse canvas and minimap fetch, in sorted batches, so a view needs a round trip or two rather than one per tile. Cacheable the same way; 422 on a malformed `tiles`; 404 until the projection is built. |
 | GET | `/api/projection/labels` | Region signpost labels: `{"status", "projection_id", "labels": [{text, x, y, level, score?, source?, has_coarser?, has_finer?}]}`. An empty list (not an error) when labeling hasn't run; `status` is `"idle"` only when no projection exists. |

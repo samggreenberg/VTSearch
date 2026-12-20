@@ -219,16 +219,6 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-lg);
-
-  .form-group {
-    flex: 1 1 200px;
-    min-width: 0;
-    margin-bottom: 0;
-  }
-
-  .info-text {
-    margin: 0;
-  }
 }
 
 // The AutoFind tab (#5584): what Export will do, read-only, on the full width.

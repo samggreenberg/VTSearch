@@ -1,10 +1,12 @@
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
 
 import { HttpTestingController } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
 import { AUTOFIND_TAB, AutoDetectResultsModalComponent, THUMB_SETTLE_MS } from './autodetect-results-modal.component';
+import { PluginFieldsFormComponent } from '../../plugin-fields-form/plugin-fields-form.component';
 import { provideZoneless } from '../../../testing/zoneless-testbed';
 import { settleZoneless } from '../../../testing/settle-resource';
 import { provideHttpTesting } from '../../../testing/test-providers';
@@ -98,6 +100,11 @@ describe('AutoDetectResultsModalComponent', () => {
     await settleZoneless(fixture);
     httpMock.expectOne('/api/exporters').flush(exporters);
     await settleZoneless(fixture);
+  }
+
+  /** The open exporter tab's shared fields form, or ``undefined``. */
+  function fieldsForm(): PluginFieldsFormComponent | undefined {
+    return fixture.debugElement.query(By.directive(PluginFieldsFormComponent))?.componentInstance;
   }
 
   it('should create', async () => {
@@ -379,6 +386,7 @@ describe('AutoDetectResultsModalComponent', () => {
     expect(component.activeTab()).toBe('csv');
     expect(component.exporterFields().length).toBe(1);
     expect(fixture.nativeElement.querySelector('#adr-path')).toBeTruthy();
+    expect(fieldsForm()).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.tab-content vt-clipboard-copy')).toBeNull();
   });
 
@@ -520,7 +528,8 @@ describe('AutoDetectResultsModalComponent', () => {
     it('sends the run to the chosen exporter as find_results and confirms', async () => {
       await flushInit();
       component.selectTab('csv');
-      component.exportFieldValues['path'] = '/tmp/out.csv';
+      await settleZoneless(fixture);
+      fieldsForm()!.setValue('path', '/tmp/out.csv');
       component.exportResults();
 
       const req = httpMock.expectOne('/api/exporters/export');
@@ -600,10 +609,16 @@ describe('AutoDetectResultsModalComponent', () => {
     const queueOptions = () =>
       Array.from(fixture.nativeElement.querySelectorAll('#adr-queue option')).map((o) => (o as HTMLElement).textContent?.trim());
 
+    /** Open the exporter's tab and let its form render, which is when it
+     *  asks for its option lists. */
+    async function openTab(name = 'remote_queue'): Promise<void> {
+      component.selectTab(name);
+      await settleZoneless(fixture);
+    }
+
     it('fetches the option list when the tab opens, and selects the first for a required field', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectTab('remote_queue');
-      await settleZoneless(fixture);
+      await openTab();
       expect(queueOptions()).toEqual(['Loading…']);
 
       flushOptions({ account: 'personal' }, [
@@ -612,17 +627,17 @@ describe('AutoDetectResultsModalComponent', () => {
       ]);
       await settleZoneless(fixture);
 
-      expect(component.fieldOptions.optionsFor(queueField())).toEqual([
+      expect(fieldsForm()!.fieldOptions.optionsFor(queueField())).toEqual([
         { value: 'p-1', label: 'Personal 1' },
         { value: 'p-2', label: 'Personal 2' },
       ]);
       expect(queueOptions()).toEqual(['Personal 1', 'Personal 2']);
-      expect(component.exportFieldValues['queue']).toBe('p-1');
+      expect(component.exportFieldsState().values['queue']).toBe('p-1');
     });
 
     it('sends the fetched choice with the export', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectTab('remote_queue');
+      await openTab();
       flushOptions({ account: 'personal' }, [{ value: 'p-1', label: 'Personal 1' }]);
       await settleZoneless(fixture);
 
@@ -632,9 +647,25 @@ describe('AutoDetectResultsModalComponent', () => {
       req.flush({ success: true });
     });
 
+    // #5816: Export used to run with a required field empty, and failed only
+    // once it reached the exporter.
+    it('holds Export while a required field is empty, and says which', async () => {
+      await flushInit([...mockExporters, dynamicExporter]);
+      await openTab();
+      const exportButton = () => fixture.nativeElement.querySelectorAll('.form-actions button')[1] as HTMLButtonElement;
+      expect(component.exportBlocker).toBe('Queue is required');
+      expect(exportButton().disabled).toBe(true);
+      expect(exportButton().title).toBe('Queue is required');
+
+      flushOptions({ account: 'personal' }, [{ value: 'p-1', label: 'Personal 1' }]);
+      await settleZoneless(fixture);
+      expect(component.exportBlocker).toBe('');
+      expect(exportButton().disabled).toBe(false);
+    });
+
     it('re-fetches a dependent field when its dependency changes', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectTab('remote_queue');
+      await openTab();
       flushOptions({ account: 'personal' }, [{ value: 'p-1', label: 'Personal 1' }]);
       await settleZoneless(fixture);
 
@@ -644,29 +675,32 @@ describe('AutoDetectResultsModalComponent', () => {
       flushOptions({ account: 'team', queue: '' }, [{ value: 't-1', label: 'Team 1' }]);
       await settleZoneless(fixture);
 
-      expect(component.exportFieldValues['queue']).toBe('t-1');
+      expect(component.exportFieldsState().values['queue']).toBe('t-1');
       expect(queueOptions()).toEqual(['Team 1']);
     });
 
     it('shows a failed fetch inline rather than an empty select', async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectTab('remote_queue');
+      await openTab();
       httpMock.expectOne(OPTIONS_URL).flush({ message: 'queue service down' }, { status: 502, statusText: 'Bad Gateway' });
       await settleZoneless(fixture);
 
-      expect(component.fieldOptions.error()['queue']).toBe('queue service down');
+      expect(fieldsForm()!.fieldOptions.error()['queue']).toBe('queue service down');
       expect(fixture.nativeElement.querySelector('.tab-content .error-text')?.textContent).toContain('queue service down');
     });
 
     it("drops a late answer once the user has left the exporter's tab", async () => {
       await flushInit([...mockExporters, dynamicExporter]);
-      component.selectTab('remote_queue');
+      await openTab();
       const req = httpMock.expectOne(OPTIONS_URL);
+      const form = fieldsForm()!;
       component.selectTab('clipboard');
+      await settleZoneless(fixture);
       req.flush({ options: [{ value: 'p-1', label: 'Personal 1' }] });
       await settleZoneless(fixture);
 
-      expect(component.fieldOptions.options()).toEqual({});
+      expect(fieldsForm()).toBeUndefined();
+      expect(form.fieldOptions.options()).toEqual({});
     });
 
     it('offers a free-text select as a combobox filled from the fetched list', async () => {
@@ -675,13 +709,13 @@ describe('AutoDetectResultsModalComponent', () => {
         fields: [{ key: 'queue', field_type: 'select', label: 'Queue', dynamic_options: true, allow_free_text: true }],
       };
       await flushInit([...mockExporters, freeText]);
-      component.selectTab('remote_queue');
+      await openTab();
       flushOptions({}, [{ value: 'p-1', label: 'Personal 1' }]);
       await settleZoneless(fixture);
 
       expect(fixture.nativeElement.querySelector('.tab-content vt-plugin-combobox')).toBeTruthy();
       expect(fixture.nativeElement.querySelector('select#adr-queue')).toBeNull();
-      expect(component.fieldOptions.optionsFor(queueField())).toEqual([{ value: 'p-1', label: 'Personal 1' }]);
+      expect(fieldsForm()!.fieldOptions.optionsFor(queueField())).toEqual([{ value: 'p-1', label: 'Personal 1' }]);
     });
 
     it("does not fetch for a hidden field, whose value is its author's", async () => {
@@ -690,10 +724,34 @@ describe('AutoDetectResultsModalComponent', () => {
         fields: [{ key: 'queue', field_type: 'select', hidden: true, dynamic_options: true, default: 'fixed' }],
       };
       await flushInit([...mockExporters, hidden]);
-      component.selectTab('remote_queue');
-      await settleZoneless(fixture);
+      await openTab();
       // `httpMock.verify()` in `afterEach` fails the test if a request was made.
-      expect(component.exportFieldValues['queue']).toBe('fixed');
+      expect(component.exportFieldsState().values['queue']).toBe('fixed');
+    });
+
+    it('opens a templated default showing the name it resolves to (#3199)', async () => {
+      const templated = {
+        name: 'mailer',
+        supported_payloads: ['find_results'],
+        fields: [{ key: 'subject', field_type: 'text', default: 'Hits {YYYY}', template_vars: ['YYYY'] }],
+      };
+      await flushInit([...mockExporters, templated]);
+      await openTab('mailer');
+      const value = (fixture.nativeElement.querySelector('#adr-subject') as HTMLInputElement).value;
+      expect(value).toBe(`Hits ${new Date().getFullYear()}`);
+      expect(value).toBe(component.exportFieldsState().values['subject']);
+    });
+
+    it('gives a server path a plain box: it names a file to write', async () => {
+      const server = {
+        name: 'server_csv',
+        supported_payloads: ['find_results'],
+        fields: [{ key: 'filepath', field_type: 'server_path', default: 'data/hits.csv' }],
+      };
+      await flushInit([...mockExporters, server]);
+      await openTab('server_csv');
+      expect(fixture.nativeElement.querySelector('.tab-content vt-file-browser')).toBeNull();
+      expect((fixture.nativeElement.querySelector('#adr-filepath') as HTMLInputElement).value).toBe('data/hits.csv');
     });
   });
 

@@ -30,6 +30,7 @@ from typing import Any
 
 from vtscore.config.runtime import (
     DEFAULT_BETA,
+    PROJECTION_COMPRESS_DEFAULT,
     PROJECTION_MIN_DIST,
     PROJECTION_N_NEIGHBORS,
 )
@@ -155,6 +156,15 @@ class CoreConfig:
     projection_n_neighbors: int = PROJECTION_N_NEIGHBORS
     projection_min_dist: float = PROJECTION_MIN_DIST
 
+    # How tightly Browse maps are compressed onto a grid after the UMAP fit:
+    # ``"off"``, ``"mostly"`` or ``"fully"`` (server-tier
+    # ``projection_compress``; see
+    # :mod:`vtscore.projection.gridsnap`).  Resolved, like the UMAP knobs, by
+    # :func:`vtscore.projection.params.resolve_projection_params`, so every fit
+    # path agrees.  Defaulted here so library-only ``CoreConfig(...)``
+    # constructions without the app shim keep working unchanged.
+    projection_compress: str = PROJECTION_COMPRESS_DEFAULT
+
     # Per-media-type opt-in to the generative signpost captioner (image VLM /
     # audio captioner) instead of the default zero-shot tag texts.  ``{}`` (the
     # default) means tags for every type.  Read by
@@ -172,6 +182,22 @@ class CoreConfig:
     # library-only ``CoreConfig(...)`` constructions without the app shim keep
     # working unchanged.
     signpost_vocab: dict[str, list[str]] = field(default_factory=dict)
+
+    # Which namer letters Browse map regions (#5797; the app populates these
+    # from the server-tier ``browse_labeler`` / ``browse_llm_*`` settings):
+    # ``"keyphrase"`` (the default; no model) or ``"llm"``, plus the ``llm``
+    # labeler's client (``"openai"`` / ``"ollama"`` / ``"huggingface"``), model
+    # id and endpoint (an OpenAI-compatible base URL or an Ollama host; ``""``
+    # = the client's default).  Read by
+    # :mod:`vtscore.projection.signpost_namers`, which falls back to
+    # ``"keyphrase"`` whenever the model is not usable.  The API key is not a
+    # knob: it comes from the ``VTSEARCH_LLM_API_KEY`` environment variable.
+    # Defaulted here so library-only ``CoreConfig(...)`` constructions without
+    # the app shim keep working unchanged.
+    signpost_labeler: str = "keyphrase"
+    signpost_llm_provider: str = "openai"
+    signpost_llm_model: str = ""
+    signpost_llm_base_url: str = ""
 
     # Deployment-wide labelset source every detector syncs its labels to unless
     # it has a binding of its own (#4913; the app populates it from the

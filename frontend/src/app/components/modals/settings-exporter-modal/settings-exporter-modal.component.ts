@@ -1,19 +1,22 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, output, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 
-import { FormsModule } from '@angular/forms';
 import { ModalComponent } from '../../modal/modal.component';
 import { IconComponent } from '../../icon/icon.component';
-import { FieldHintIconComponent } from '../../field-hint-icon/field-hint-icon.component';
 import { SettingsIoApiService } from '../../../services/settings-io-api.service';
 import { ImporterField } from '../../../models/api.models';
 import { visibleFields } from '../../../utils/plugin-fields';
 import type { SettingsExporterEntry } from '../../../generated/api-client/models/settings-exporter-entry';
 import type { RunSettingsExportResponse } from '../../../generated/api-client/models/run-settings-export-response';
 import { apiErrorMessage } from '../../../utils/api-error';
-import { DynamicFieldOptions } from '../../../utils/dynamic-field-options';
-import { PluginCheckboxComponent } from '../../plugin-checkbox/plugin-checkbox.component';
-import { PluginComboboxComponent } from '../../plugin-combobox/plugin-combobox.component';
+import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
+import type { FieldListingFetcher } from '../../../utils/plugin-field-listing';
+import {
+  EMPTY_PLUGIN_FIELDS_STATE,
+  PluginFieldsFormComponent,
+  PluginFieldsState,
+  seededFieldsState,
+} from '../../plugin-fields-form/plugin-fields-form.component';
 
 type ModalView = 'picker' | 'form';
 
@@ -21,7 +24,7 @@ type ModalView = 'picker' | 'form';
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'vt-settings-exporter-modal',
   standalone: true,
-  imports: [FormsModule, ModalComponent, IconComponent, FieldHintIconComponent, PluginCheckboxComponent, PluginComboboxComponent],
+  imports: [ModalComponent, IconComponent, PluginFieldsFormComponent],
   templateUrl: './settings-exporter-modal.component.html',
   styleUrl: './settings-exporter-modal.component.scss',
 })
@@ -48,7 +51,11 @@ export class SettingsExporterModalComponent implements OnDestroy {
   readonly listFailed = computed(() => this.exportersResource.error() != null);
 
   selectedExporter: SettingsExporterEntry | null = null;
-  formValues: Record<string, string> = {};
+  /** The selected exporter's declared fields, set once per selection so the
+   *  form re-seeds only when the exporter changes. */
+  selectedExporterFields: ImporterField[] = [];
+  /** What the exporter's fields hold, as the form last reported it. */
+  readonly fieldsState = signal<PluginFieldsState>(EMPTY_PLUGIN_FIELDS_STATE);
   // Signalized: the submit subscribe writes these from an unpatched callback.
   readonly submitting = signal(false);
 
@@ -60,11 +67,12 @@ export class SettingsExporterModalComponent implements OnDestroy {
       (this.exportersResource.error() ? 'Failed to load settings exporters' : ''),
   );
   readonly successMessage = signal('');
-  /** Option lists for the selected exporter's ``dynamic_options`` fields;
-   *  the export-side twin of the settings-importer gap fixed in #3802. */
-  readonly fieldOptions = new DynamicFieldOptions((key, values) =>
-    this.settingsIoApi.getExporterFieldOptions(this.selectedExporter!.name, key, values),
-  );
+  /** Fetches one of the selected exporter's ``dynamic_options`` lists; the
+   *  export-side twin of the settings-importer gap fixed in #3802. */
+  readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
+    this.settingsIoApi.getExporterFieldOptions(this.selectedExporter!.name, key, values);
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.settingsIoApi.getExporterFieldListing(this.selectedExporter!.name, key, path, values);
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   get modalTitle(): string {
@@ -74,72 +82,52 @@ export class SettingsExporterModalComponent implements OnDestroy {
     return 'Export Settings';
   }
 
-  /** Typed view of the selected exporter's plugin fields for the template
-   *  (the generated SettingsExporterEntry types `fields` as an open dict
-   *  because plugin field schemas aren't part of the OpenAPI client), less
-   *  any whose ``visible_when`` fails on the current `formValues`. */
-  get selectedExporterFields(): ImporterField[] {
-    return visibleFields(this.allFields, this.formValues);
-  }
-
-  /** Every declared field, the ones the form doesn't render included. */
-  private get allFields(): ImporterField[] {
-    return (this.selectedExporter?.fields ?? []) as ImporterField[];
-  }
-
   selectExporter(exporter: SettingsExporterEntry): void {
     this.selectedExporter = exporter;
-    this.formValues = {};
+    // The generated SettingsExporterEntry types `fields` as an open dict,
+    // since plugin field schemas aren't part of the OpenAPI client.
+    this.selectedExporterFields = (exporter.fields ?? []) as ImporterField[];
+    // What the form will report once it renders: what an exporter with
+    // nothing to ask runs on, and what keeps Export from being live for an
+    // instant with a required field empty.
+    const seeded = seededFieldsState(this.selectedExporterFields);
+    this.fieldsState.set(seeded);
     this.exportError.set('');
     this.successMessage.set('');
-    this.fieldOptions.reset();
-    const fields = (exporter.fields ?? []) as ImporterField[];
-    for (const field of fields) {
-      if (field.default) {
-        this.formValues[field.key] = field.default;
-      } else if (
-        field.field_type === 'select' &&
-        !field.dynamic_options &&
-        !field.allow_free_text &&
-        (field.options?.length ?? 0) > 0
-      ) {
-        this.formValues[field.key] = field.options![0];
-      }
-    }
-    this.fieldOptions.refreshAll(fields, this.formValues);
-    // If the exporter has no fields, submit immediately
-    if (fields.length === 0) {
-      this.view = 'form';
-      this.submit();
-    } else {
-      this.view = 'form';
-    }
-  }
-
-  /** Re-fetch the options of every field that depends on the one just
-   *  edited, so a ``depends_on`` chain stays consistent. */
-  onFormFieldChanged(changedKey: string): void {
-    if (!this.selectedExporter?.fields) return;
-    // Every field, so one a condition hides now doesn't reappear with a
-    // list fetched for the old value.
-    this.fieldOptions.refreshDependentsOf(changedKey, this.allFields, this.formValues);
+    this.view = 'form';
+    // Nothing to ask the user (no fields, or only ``hidden`` ones whose values
+    // the author fixed): export straight away.
+    if (visibleFields(this.selectedExporterFields, seeded.values).length === 0) this.submit();
   }
 
   back(): void {
     this.view = 'picker';
     this.selectedExporter = null;
+    this.selectedExporterFields = [];
+    this.fieldsState.set(EMPTY_PLUGIN_FIELDS_STATE);
     this.exportError.set('');
     this.successMessage.set('');
-    this.fieldOptions.reset();
+  }
+
+  /** The step still owed before Export can run (a required field without a
+   *  value), or ``''`` once it can. The button's disabled state and its
+   *  tooltip both read this (#5533). */
+  get submitBlocker(): string {
+    return this.fieldsState().blocker;
+  }
+
+  get canSubmit(): boolean {
+    return !!this.selectedExporter && !this.submitting() && !this.submitBlocker;
   }
 
   submit(): void {
-    if (!this.selectedExporter) return;
+    // Enter in a field reaches here past the disabled Export button.
+    if (!this.selectedExporter || !this.canSubmit) return;
     this.submitting.set(true);
     this.exportError.set('');
     this.successMessage.set('');
 
-    this.settingsIoApi.runExport(this.selectedExporter.name, this.formValues).subscribe({
+    this.settingsIoApi.runExport(this.selectedExporter.name, { ...this.fieldsState().values }).subscribe({
       next: (res: RunSettingsExportResponse) => {
         this.submitting.set(false);
 

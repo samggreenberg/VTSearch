@@ -200,7 +200,6 @@ layerdrop  # noqa: F821 - transformers AutoConfig field, read when building the 
 log_logit_scale  # noqa: F821 - torch.nn.Parameter; lives in the checkpoint's state_dict
 padding_side  # noqa: F821 - transformers tokenizer setting, read during batched generation
 show_progress_bar  # noqa: F821 - sentence-transformers ``encode()`` shape that toponymy calls
-supports_system_prompts  # noqa: F821 - toponymy LLMWrapper property, read by the base class
 init_poolmanager  # noqa: F821 - requests HTTPAdapter override, called by requests
 _pool_connections  # noqa: F821 - the three attributes that make a requests adapter picklable
 _pool_maxsize  # noqa: F821
@@ -231,6 +230,9 @@ fake_caps  # noqa: F821 - monkeypatches the embedder capability table
 registered_cleaners  # noqa: F821 - installs media cleaners into the registry
 clean_seen_embedders  # noqa: F821 - clears the load profiler's seen-embedder set
 restore_pil_limit  # noqa: F821 - saves/restores PIL's decompression-bomb ceiling
+with_toponymy  # noqa: F821 - signpost-namer test fixture; installs the toponymy stand-in for its side effect
+llm_configured  # noqa: F821 - signpost-namer test fixture; sets the LLM knobs for its side effect
+tripping_fit  # noqa: F821 - signpost-prep test fixture; makes the LLM labeler's fit raise
 restore_provider  # noqa: F821 - saves/restores the active login provider
 as_alice  # noqa: F821 - registers a confining provider and runs as user ``alice``
 single_user  # noqa: F821 - forces single-user (unconfined) file access
@@ -378,6 +380,11 @@ signpost_vocab  # noqa: F821
 default_labelset_source  # noqa: F821
 labelset_source_push_interval  # noqa: F821
 detector_sharing_source  # noqa: F821
+projection_compress  # noqa: F821 - read by vtscore.projection.params via get_setting
+signpost_labeler  # noqa: F821 - read by vtscore.projection.signpost_namers via _knob
+signpost_llm_provider  # noqa: F821 - read by vtscore.projection.signpost_namers via _knob
+signpost_llm_model  # noqa: F821 - read by vtscore.projection.signpost_namers via _knob
+signpost_llm_base_url  # noqa: F821 - read by vtscore.projection.signpost_namers via _knob
 
 # ---------------------------------------------------------------------------
 # ``tests_lib/meta/test_cpu_kernel_pins.py``'s ``x86`` fixture is requested by

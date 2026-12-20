@@ -178,6 +178,21 @@ describe('DynamicFieldOptions', () => {
     expect(requests[0].values).toEqual({ doc: 'doc-1', tab: '', other: 'keep' });
   });
 
+  it('blanks a plugin_path field that depends on the changed key, without fetching for it', () => {
+    const { controller, requests } = harness();
+    const values: Record<string, string> = { bucket: 'b-2', key: 'b-1/photos', other: 'keep/this' };
+    const fields = [
+      { key: 'key', field_type: 'plugin_path', depends_on: ['bucket'] } as ImporterField,
+      { key: 'other', field_type: 'plugin_path' } as ImporterField,
+    ];
+
+    controller.refreshDependentsOf('bucket', fields, values);
+
+    expect(values['key']).toBe('');
+    expect(values['other']).toBe('keep/this');
+    expect(requests).toEqual([]);
+  });
+
   it('fetches every dynamic field of a freshly-selected importer', () => {
     const { controller, requests } = harness();
     const fields = [

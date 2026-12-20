@@ -23,6 +23,7 @@ import { ImporterField, LoadingTask } from '../../../models/api.models';
 import type { LabelImporterEntry } from '../../../generated/api-client/models/label-importer-entry';
 import { apiErrorMessage } from '../../../utils/api-error';
 import { FieldOptionsFetcher } from '../../../utils/dynamic-field-options';
+import { FieldListingFetcher } from '../../../utils/plugin-field-listing';
 import { ProgressBarComponent } from '../../progress-bar/progress-bar.component';
 import { formatProgressMessage, progressBarState, type ProgressBarState } from '../../../utils/format-progress';
 import {
@@ -109,6 +110,9 @@ export class LabelImporterModalComponent implements OnDestroy {
   /** Fetches one of the selected importer's ``dynamic_options`` lists. */
   readonly fetchFieldOptions: FieldOptionsFetcher = (key, values) =>
     this.labelImportersApi.getFieldOptions(this.selectedImporter!.name, key, values);
+  /** Lists a folder of one of the selected importer's ``plugin_path`` trees. */
+  readonly fetchFieldListing: FieldListingFetcher = (key, path, values) =>
+    this.labelImportersApi.getFieldListing(this.selectedImporter!.name, key, path, values);
   readonly addingGood = signal(false);
   readonly addingBad = signal(false);
 

@@ -12,6 +12,48 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Added
 
+- **Browse signposts can be named by an LLM** (issue #5797). New `vtscore.projection.signpost_namers` module:
+  the `signpost_labeler` knob (`"keyphrase"`, the default, or `"llm"`) picks the namer, and
+  `signpost_llm_provider` / `signpost_llm_model` / `signpost_llm_base_url` set up one of Toponymy's bundled
+  namers (`OpenAINamer`, `OllamaNamer`, `HuggingFaceNamer`), all four new defaulted `CoreConfig` fields. The key
+  comes from the `VTSEARCH_LLM_API_KEY` environment variable. `build_llm_for_fit()` returns a namer only when
+  one is configured, installed and answers a connection check, and `guard_llm_namer()` raises the new
+  `LlmNamerTripped` after four failed calls in a row, so `build_region_labels` (new keyword `llm_namer=`)
+  refits with keyphrases instead of stalling: the order is llm → keyphrase → none and nothing raises.
+  `_fit_topic_layers` gains a `namer_factory=` hook (type alias `signpost_build.NamerFactory`).
+  `RegionLabelSet.labeler` names the namer that produced a set, `signpost_prep.labeler_signature` gains an
+  optional `labeler=` and now starts with the namer (`keyphrase` or `llm:<provider>:<model>:v<n>`), so stored
+  sets are relabelled once when the namer changes, and `signpost_serve.labeler_meta` feeds the projection meta's
+  new `labeler` / `available_labelers` fields. Runtime dependencies `openai` (for `OpenAINamer`) and `httpx`
+  (which Toponymy imports but no longer gets through `huggingface_hub` 2.x) are now declared. All additive:
+  the default `"keyphrase"` names maps exactly as before. See
+  [`docs/packages/projection.md` § Naming with an LLM](docs/packages/projection.md#naming-with-an-llm-and-falling-back).
+
+- **`vtscore.projection.gridsnap`: compress a Browse layout onto a grid.** `snap_to_grid(coords, shape, *, room=1.0)`
+  moves every item of an `(N, 2)` layout to its own cell of a grid with about `room · N` cells (exactly `N` at the
+  default, a solid block), built in the geometry of the pyramid's `"square"` or `"hex"` bins, choosing the
+  assignment that moves the items least. It is solved by [ShuffleSnap](https://arxiv.org/abs/2612.06808), a new
+  runtime dependency (`shufflesnap~=0.6.0`, MIT, numpy-only; imported on first use). The Compress levels
+  `"off"`, `"mostly"` and `"fully"` map to a room through `COMPRESS_ROOM` / `compress_room()`. `fit_projection`
+  gains keyword-only `compress=` (a level name) and `grid_shape=`, `Projection` gains trailing `grid` and
+  `grid_room` fields (the lattice a layout was snapped onto and its room, `None` otherwise) that persistence
+  round-trips and the freshness guard checks, `ProjectionParams` gains a trailing `compress` field read from the
+  new `CoreConfig.projection_compress` setting, and `build_pyramid` sizes the levels of a snapped layout with
+  `grid_base_radius` so its bins line up with the grid. All additive: the new fields default to `"off"` and `None`,
+  positional constructions of `Projection` and `ProjectionParams` keep their meaning, and `compact_layout` is
+  unchanged. See [`docs/packages/projection.md` § Compress](docs/packages/projection.md#compress-snap-onto-a-grid).
+
+- **`"plugin_path"` field type and `PluginBase.get_field_listing()`** (issue #5834). A `PluginField` of type
+  `"plugin_path"` holds a path into a tree only the plugin can list (an API's folders, a bucket), and the host
+  renders a browser for it by calling `get_field_listing(field_key, path, current_values)` one folder at a time.
+  The hook returns a `PathListing` of `PathEntry` directories and files, or a mapping of the same shape, with paths
+  `/`-separated and relative to the root `""`; `vtscore.plugins.browse.normalize_path_listing` coerces either into
+  the wire shape. `PluginField` gains `pick: "file" | "folder"` (default `"file"`), which `to_dict()` now emits.
+  The value is opaque to the framework: `normalize_field_values` strips and defaults it like `"text"` but never
+  confines it, so a plugin that maps it onto a filesystem must confine it itself. All of this is additive: the
+  default `get_field_listing` raises `NotImplementedError`, like `get_field_options`, and no existing plugin
+  changes behaviour. See [`docs/packages/plugins.md` § Plugin-served path fields](docs/packages/plugins.md#plugin-served-path-fields).
+
 - **`vtscore.media.image.display`** (issue #5771). `browser_display_bytes(data)` returns a lossless PNG stand-in,
   `(png_bytes, "image/png")`, for an image in a format browsers cannot draw (TIFF, Netpbm, JPEG 2000, …): the
   first frame, upright, within `MAX_DECODE_PIXELS`. It returns `None` for the formats in `BROWSER_FORMATS` and for

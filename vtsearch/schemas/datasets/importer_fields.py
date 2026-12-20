@@ -1,6 +1,6 @@
-"""Schemas for importer field options and suggested names.
+"""Schemas for importer field options, listings and suggested names.
 
-``POST /api/dataset/import/<importer_name>/options`` and
+``POST /api/dataset/import/<importer_name>/options``, ``/listing`` and
 ``/suggested-name`` are staging routes, but the same request and response
 shapes back the label-importer, label-exporter, media and settings-io
 routes, so they get a module of their own rather than one route group's.
@@ -58,8 +58,67 @@ class ImporterSuggestedNameResponseSchema(Schema):
     dataset_name = fields.String(required=True)
 
 
+class PluginFieldListingRequestSchema(Schema):
+    """Body for ``POST /api/dataset/import/<importer_name>/listing``.
+
+    Shared by every plugin family's listing route.
+    """
+
+    field_key = fields.String(
+        required=True,
+        validate=validate.Length(min=1),
+        metadata={"description": "Key of the ``plugin_path`` field being browsed."},
+    )
+    path = fields.String(
+        load_default="",
+        metadata={"description": "The folder to list, ``/``-separated from the plugin's root. Empty means the root."},
+    )
+    values = fields.Dict(
+        load_default=dict,
+        metadata={"description": "Snapshot of the form's current values, as for the options route."},
+    )
+
+
+class PluginPathEntrySchema(Schema):
+    """One folder or file in a plugin-served listing.
+
+    Unlike ``GET /api/browse``'s entries, the timestamp and size are
+    optional: a remote API may not report them.
+    """
+
+    name = fields.String(required=True, metadata={"description": "What the browser shows on the row."})
+    path = fields.String(
+        required=True,
+        metadata={
+            "description": (
+                "The entry's path from the plugin's root, ``/``-separated; what picking it submits as the "
+                "field's value."
+            )
+        },
+    )
+    modified_at = fields.String(metadata={"description": "Modification time as text; empty when unknown."})
+    size_bytes = fields.Integer(
+        allow_none=True,
+        metadata={"description": "A file's size in bytes; ``null`` when unknown. Absent on folders."},
+    )
+
+
+class PluginFieldListingResponseSchema(Schema):
+    """Response for ``POST /api/dataset/import/<importer_name>/listing``."""
+
+    directories = fields.List(fields.Nested(PluginPathEntrySchema), required=True)
+    files = fields.List(fields.Nested(PluginPathEntrySchema), required=True)
+    current_path = fields.String(
+        required=True,
+        metadata={"description": "The folder listed: the one asked for, unless the plugin named another."},
+    )
+
+
 __all__ = [
     "FieldOptionsSchema",
     "ImporterFieldOptionsRequestSchema",
     "ImporterFieldOptionsResponseSchema",
+    "PluginFieldListingRequestSchema",
+    "PluginFieldListingResponseSchema",
+    "PluginPathEntrySchema",
 ]

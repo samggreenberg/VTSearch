@@ -18,8 +18,11 @@ from vtscore.datasets.blur_rules import BLUR_RULE_OPS
 from vtsearch.settings.models import (
     VALID_ANIMATION_MODES,
     VALID_BROWSE_GRAPHICS,
+    VALID_BROWSE_LABELERS,
+    VALID_BROWSE_LLM_PROVIDERS,
     VALID_FOCUS_MODES,
     VALID_GRID_ICON_SIZES,
+    VALID_PROJECTION_COMPRESS,
     VALID_THEMES,
     VALID_USAGE_BARS_MODES,
 )
@@ -264,6 +267,22 @@ class AppSettingsSchema(Schema):
     # report whether ``POST /api/metrics`` records anything. Not in
     # ``SettingsUpdateSchema`` - not editable via PUT.
     enable_metrics = fields.Boolean(dump_only=True)
+    # Server-tier Browse "Compress" level: how tightly maps are snapped onto a
+    # grid after the UMAP fit (``off`` / ``mostly`` / ``fully``). Set by
+    # editing the persisted settings file; surfaced read-only here so the
+    # Server settings tab can report it. Not in ``SettingsUpdateSchema`` - not
+    # editable via PUT.
+    projection_compress = fields.String(dump_only=True, validate=validate.OneOf(VALID_PROJECTION_COMPRESS))
+    # Server-tier signpost labeler (#5797): which namer letters Browse map
+    # regions (``keyphrase`` / ``llm``) and, for ``llm``, its client and model.
+    # Set by editing the persisted settings file; surfaced read-only here so
+    # the Server settings tab can report them. ``browse_llm_base_url`` is
+    # deliberately absent (an endpoint is infrastructure, like a sharing
+    # source's connection values), and the API key is never a setting. Not in
+    # ``SettingsUpdateSchema`` - not editable via PUT.
+    browse_labeler = fields.String(dump_only=True, validate=validate.OneOf(VALID_BROWSE_LABELERS))
+    browse_llm_provider = fields.String(dump_only=True, validate=validate.OneOf(VALID_BROWSE_LLM_PROVIDERS))
+    browse_llm_model = fields.String(dump_only=True)
 
     # AutoFind (per-user, editable from the AutoFind settings tab).
     # ``autofind_detectors`` is each user's own list of detectors that auto-run

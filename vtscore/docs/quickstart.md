@@ -80,8 +80,9 @@ works anywhere in the library. Two details that bite:
   dataclass with defaults only for its optional fields
   (`autofind_exporter`, `autofind_exporter_field_values`,
   `autofind_cli_delete_dataset`, `projection_n_neighbors`,
-  `projection_min_dist`, `signpost_captioner`, `signpost_vocab`,
-  `default_labelset_source`, `detector_sharing_source`,
+  `projection_min_dist`, `projection_compress`, `signpost_captioner`,
+  `signpost_vocab`, `signpost_labeler`, `signpost_llm_provider`,
+  `signpost_llm_model`, `signpost_llm_base_url`, `default_labelset_source`, `detector_sharing_source`,
   `labelset_source_push_interval`, `beta`,
   `hide_ingest_eta` and `inclusion` (both deprecated)) - omitting any of the others is a `TypeError`. See [packages/config.md](packages/config.md) for what each one
   means.

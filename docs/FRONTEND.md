@@ -673,8 +673,9 @@ a feature usually needs no new code:
 - **Settings.** `SettingsStateService.update()` logs `settingChanged` for each
   key whose value the write actually changed, per media type for the
   `{media_type: value}` dicts. Display options that persist as settings (panel
-  drag bars, thumbnail sizes, focus modes) are counted this way, and the
-  Settings dialog's whole-object save counts only what moved.
+  drag bars, thumbnail sizes, focus modes) are counted this way, and a write
+  that carries a whole dict, or every key (the Settings dialog's Reset), counts
+  only what moved.
 - **Clicks.** Put `data-metric="<name>"` on a control (or an ancestor) and
   every click on it logs `click` with `target: <name>`. The listener is
   document-level and capture-phase, so no import and no handler is needed, and
@@ -745,8 +746,14 @@ this codebase, and it is silent.
   `view-controls` are the other consumers.
 
   Two notes on where the seams are. **The Settings modal is deliberately not a
-  consumer**: it edits a *draft* settings signal across *every* media type via
-  a `typeId` loop, not "the current one", so the helper's shape does not fit.
+  consumer**: it edits *every* media type via a `typeId` loop, not "the
+  current one", so the helper's shape does not fit. It reads the live
+  `settingsSignal()` (never a copy taken on open) with its own unanswered
+  writes laid over it, and sends only the keys a control changed, merging a
+  per-type change into the dict as it stands now: `PUT /api/settings` applies
+  every key it is sent, so a whole-object save would write back whatever
+  another component saved since (#5823). Its writes are not torn down with it,
+  so closing it mid-save still lets the store adopt the answer.
   And a preference whose control derives its next value from the current one —
   the `vt-view-controls` size buttons, which also grey out at the ends of the
   ladder — keeps a **local optimistic signal** written on click, with the
@@ -1528,15 +1535,30 @@ next to the Browse canvas from swallowing keyboard focus on mousedown.
 defaults, `dynamic_options` lists and their `depends_on` re-fetches (through
 `utils/dynamic-field-options.ts`), `visible_when` and `hidden` (through
 `utils/plugin-fields.ts`), the free-text combobox against the strict select,
-and a `file` field's upload. The host binds `fields` and a `fetchOptions`
-function for its plugin family. It keeps what `stateChange` reports: `values`,
+a `file` field's upload, and a `plugin_path` field's browser
+(`plugin-path-field/`, which drives the shared `vt-folder-browser` through the
+plugin's listing route; #5834). The host binds `fields` plus a `fetchOptions`
+and a `fetchListing` function for its plugin family. It keeps what
+`stateChange` reports: `values`,
 `file`, `fileFieldKey`, and `blocker`, the first required field still empty,
 which its submit button reads for both `[disabled]` and its tooltip (#5533).
 It also decides what Enter in a field (`submitRequested`) does. A new `fields`
 array re-seeds the form, so bind one whose identity changes only with the
-plugin. The Import Labels modal, the New Detector modal's Trained tab and
-`plugin-import-form/` use it, so a new field type lands once. The forms that
-still render their own are listed in `utils/plugin-fields.ts` (#5816).
+plugin. Four inputs cover what differs between hosts (#5816):
+`initialValues` (saved settings being edited, or a default the host resolved,
+such as a `{detector_name}` template or a generated filename; read only when
+the form seeds), `serverPathMode` (`save` gives a path to *write* a plain box
+in place of the Browse picker, which offers only files that exist), a `null`
+`fetchOptions` for a family with no option endpoint (a `dynamic_options`
+field then offers its declared options; a `null` `fetchListing` likewise
+leaves a `plugin_path` field a plain path box), and `layout` (`row` for a tabbed
+exporter pane, whose fields sit in a wrapping row beside the action button).
+A value that arrives after seeding goes in through `patchValues`. Every
+plugin-field form uses it — import and export of labels, settings import and
+export, the AutoFind results dialog and Settings tab, auto-export, the New
+Detector modal, `plugin-import-form/` — so a new field type lands once. The
+two forms that still render their own, and why, are listed in
+`utils/plugin-fields.ts`.
 
 Services are root-provided by default; provide one on a component only when
 per-instance state or a component-bound lifetime is the point.  The complete

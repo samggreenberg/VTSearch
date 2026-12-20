@@ -20,6 +20,67 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-20
+
+### Added
+
+- **Browse map regions can be named by a language model** (issue #5797). Four new server settings in `data/settings.json`:
+  `"browse_labeler": "llm"` with `"browse_llm_provider"` (`"openai"` for any OpenAI-compatible endpoint, `"ollama"`
+  or `"huggingface"`), `"browse_llm_model"` and `"browse_llm_base_url"` have a model name each region in a few words
+  of English; the API key goes in the `VTSEARCH_LLM_API_KEY` environment variable. When the model is not set up, is
+  unreachable or keeps failing, the map is named with keyphrases as before, and the log says why. The Settings
+  dialog's Server tab shows which namer is configured, and a map already named is relabelled once in the background
+  when the namer changes. The default stays `"keyphrase"`.
+
+- **Browse maps can be compressed onto a grid.** A new server setting, `"projection_compress"` in
+  `data/settings.json`, snaps each Browse map onto a grid after it is laid out, with one item per cell. Items land in
+  the free cell nearest where the layout put them, using [ShuffleSnap](https://arxiv.org/abs/2612.06808), so the map
+  keeps its large-scale arrangement. `"fully"` packs a solid rectangle: the map fills its frame instead of leaving
+  empty space between clusters, an image map zoomed all the way in is a wall of thumbnails, and clusters that were
+  apart end up touching. `"mostly"` leaves some cells empty, so thin seams stay between clusters and items move
+  less. It is `"off"` by default. Settings → Server shows the level, and a dataset's saved map is refit under a new
+  level the next time the dataset loads. See
+  [`docs/SETTINGS.md`](docs/SETTINGS.md).
+
+- **A plugin can give its form a folder browser over its own tree** (issue #5834). A new `plugin_path` field
+  renders a text box with a Browse button, and the browser lists whatever the plugin returns, one folder at a time:
+  an API that serves folder-structured datasets, a bucket, an archive's index. Until now the only browser walked the
+  server's own disk, so an importer reading datasets from a remote catalog had to make the user type the path. The
+  field picks a file, or a folder with `pick="folder"`, and the plugin's credentials never reach the browser. Every
+  form that renders plugin fields shows it: Add Dataset, the example and seed pickers, Import Labels, New Detector's
+  Trained tab, Export, AutoFind's results exporter, autodetect results and Import / Export Settings. Each family
+  gains a listing route beside its options route (for a dataset importer,
+  `POST /api/dataset/import/<name>/listing`); see
+  [Plugin-served path browsers](docs/EXTENDING-plugins.md#plugin-served-path-browsers).
+
+- **Auto-export forms fill in a source's live dropdowns and folder browser** (issue #5840). A labelset source's
+  `dynamic_options` select offered only its declared options, and its `plugin_path` field was a bare text box,
+  because nothing served those hooks for the family. Now `POST /api/labelset-sources/field-options/<name>` and
+  `.../field-listing/<name>` do, and both the New Detector modal's auto-export section and the Dashboard's
+  Auto-export dialog call them. The values an admin fixed in `default_labelset_source` are laid over the form's
+  values on the server, so a field can depend on a fixed token that never reaches the browser. Media converters
+  honour neither feature, now stated in
+  [Writing a `MediaConverter`](vtscore/docs/extending/converters.md#parameters).
+
+### Fixed
+
+- **The Settings window no longer undoes what the app saved while it was open** (issue #5823). It saved by sending
+  back every setting as it was when the window opened, so a change made meanwhile was reverted by the window's next
+  save: on Train, picking a left icon size pops the panel tight a moment later, and changing any other setting then
+  sprang the panel back to its old width. The window now sends only the setting you changed, and shows what the rest
+  of the app saves while it is open. Closing it straight after a change no longer cancels the save on its way: the
+  open view used to keep the old value until a reload, and on a slow link the change could be lost. Answering No to
+  **Turn off achievements?** also ticks the box again; it stayed unticked although achievements stayed on.
+- **A detector's labels check who may read or change them** (issue #5820). The label routes, which take a detector's
+  name (`/api/detectors/<name>/labels…`), let any signed-in user list any detector's labels, open their media, vote on
+  them, save their own votes over them, or import into them. They now apply the rule the registry's routes do: the
+  detector's creator or one of its readers, so a reader can still train a detector shared with them, and anyone else
+  gets 403. A name with no registry entry is now a 404.
+- **Exporting a detector's portable bundle checks who may read it** (issue #5831). The export route
+  (`POST /api/detectors/<id>/portable-bundle`) let any signed-in user who had a detector's id retrain it and download
+  its trained head and threshold. It now applies the registry's rule: the detector's creator or one of its readers, and
+  anyone else gets 403 before anything is trained.
+
 ## 2026-12-14
 
 ### Added

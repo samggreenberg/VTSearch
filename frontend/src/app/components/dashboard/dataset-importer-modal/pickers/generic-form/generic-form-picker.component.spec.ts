@@ -187,6 +187,25 @@ describe('GenericFormPickerComponent', () => {
       .flush({ options: [{ value: 'b/', label: 'b/' }] });
   });
 
+  it('browses a plugin_path field through the importer\'s listing route', async () => {
+    const fields = [{ key: 'collection', field_type: 'plugin_path', label: 'Collection', pick: 'folder' }] as any;
+    component.open({ name: 'imp', fields } as any);
+    await settleZoneless(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const browse = Array.from(el.querySelectorAll('vt-plugin-path-field button')).find(
+      (b) => b.textContent?.trim() === 'Browse',
+    ) as HTMLButtonElement;
+
+    browse.click();
+    await settleZoneless(fixture);
+    const req = httpMock.expectOne((r) => r.url.endsWith('/api/dataset/import/imp/listing'));
+    expect(req.request.body).toMatchObject({ field_key: 'collection', path: '' });
+    req.flush({ directories: [{ name: 'Birds', path: 'birds' }], files: [], current_path: '' });
+    await settleZoneless(fixture);
+
+    expect(el.querySelector('.vfb-row--dir .vfb-name')?.textContent?.trim()).toBe('Birds');
+  });
+
   describe('importer-suggested dataset name', () => {
     // The suggestion round trip is debounced, so every assertion here has to
     // step past SUGGESTED_NAME_DEBOUNCE_MS before the request exists.

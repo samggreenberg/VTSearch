@@ -27,6 +27,7 @@ routes.
 from __future__ import annotations
 
 from vtscore.projection.compaction import compact_layout
+from vtscore.projection.gridsnap import snap_to_grid
 from vtscore.projection.hexbin import hex_center, hexbin_assign
 from vtscore.projection.labels import RegionLabel, RegionLabelSet, make_label_set
 from vtscore.projection.params import (
@@ -60,6 +61,7 @@ __all__ = [
     "make_label_set",
     "projection_embedder_for",
     "resolve_projection_params",
+    "snap_to_grid",
     "Pyramid",
     "Tile",
     "HexCell",

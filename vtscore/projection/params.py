@@ -28,6 +28,15 @@ anyway so that "the params this layout was fit under" is a single value both
 paths thread into ``fit_projection`` and stamp onto the frozen
 :class:`~vtscore.projection.umap_projection.Projection`.
 
+``compress`` is the operator's ``projection_compress`` server setting, read
+with :func:`~vtscore.config.get_setting` (default
+:data:`~vtscore.config.PROJECTION_COMPRESS_DEFAULT`, ``"off"``): whether the
+layout is snapped onto a grid after the fit, and how tightly
+(:data:`~vtscore.projection.gridsnap.COMPRESS_LEVELS`: ``"off"``,
+``"mostly"`` or ``"fully"``; see :mod:`vtscore.projection.gridsnap`).  A value
+that names no level reads as the default.  Unlike the UMAP knobs it has no
+per-embedder value; the setting is the answer.
+
 ``random_state`` is :data:`~vtscore.config.PROJECTION_SEED`, set by the
 ``VTSEARCH_PROJECTION_SEED`` environment variable and ``None`` (an unseeded,
 parallel fit) when it is not.  Like ``compact`` it is not a setting: it exists
@@ -47,6 +56,7 @@ from typing import TYPE_CHECKING
 
 from vtscore.config import (
     PROJECTION_COMPACT_DEFAULT,
+    PROJECTION_COMPRESS_DEFAULT,
     PROJECTION_DEFAULTS_BY_EMBEDDER,
     PROJECTION_MIN_DIST,
     PROJECTION_N_NEIGHBORS,
@@ -72,6 +82,11 @@ class ProjectionParams:
     compact: bool
     #: The UMAP seed, or ``None`` for the shipped unseeded fit.
     random_state: int | None = None
+    #: The Compress level the layout is snapped onto a grid at after the fit
+    #: (the ``projection_compress`` setting: ``"off"``, ``"mostly"`` or
+    #: ``"fully"``).  Last, so positional constructions written before it
+    #: existed keep their meaning.
+    compress: str = PROJECTION_COMPRESS_DEFAULT
 
 
 def projection_embedder_for(ctx: DatasetContext | None) -> str | None:
@@ -120,6 +135,23 @@ def _settings_overrides() -> tuple[int | None, float | None]:
     )
 
 
+def _compress_setting() -> str:
+    """The operator's ``projection_compress`` level; the default when unreadable.
+
+    A value that names no Compress level (a typo, or a library caller's
+    ``True``) reads as the default too, rather than failing every fit.
+    """
+    from vtscore.projection.gridsnap import COMPRESS_LEVELS  # noqa: PLC0415
+
+    try:
+        from vtscore.config import get_setting  # noqa: PLC0415
+
+        level = get_setting("projection_compress")
+    except Exception:
+        return PROJECTION_COMPRESS_DEFAULT
+    return level if level in COMPRESS_LEVELS else PROJECTION_COMPRESS_DEFAULT
+
+
 def resolve_projection_params(ctx: DatasetContext | None = None) -> ProjectionParams:
     """Resolve the UMAP knobs *ctx*'s Browse projection should be fit under.
 
@@ -136,6 +168,7 @@ def resolve_projection_params(ctx: DatasetContext | None = None) -> ProjectionPa
         n_neighbors=override_n if override_n is not None else tuned_n,
         min_dist=override_d if override_d is not None else tuned_d,
         compact=PROJECTION_COMPACT_DEFAULT,
+        compress=_compress_setting(),
         random_state=PROJECTION_SEED,
     )
 

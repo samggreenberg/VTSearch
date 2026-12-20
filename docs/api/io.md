@@ -10,6 +10,12 @@
 > (unknown plugin), 500 (the plugin's answer is not a list), 501 (the plugin
 > does not implement `get_field_options`) or 502 (the remote service behind the
 > options failed).
+>
+> Every `field-listing` route takes `{"field_key": "...", "path": "...",
+> "values": {...}}` and answers one folder of a `plugin_path` field's tree,
+> `{"directories": [...], "files": [...], "current_path": "..."}`, from the
+> plugin's `get_field_listing`; the contract and error codes are those of the
+> [dataset-importer variant](datasets.md#importer-field-listing-plugin-served-browser).
 
 ---
 
@@ -108,6 +114,14 @@ whose destinations are only knowable at runtime (contract in the note at the
 top). Both surfaces that render exporter fields use it: the Export modal and
 the Settings › AutoFind results exporter.
 
+```
+POST /api/exporters/field-listing/{exporter_name}
+```
+
+One folder of a `plugin_path` field's tree on a results exporter, for the
+browser beside that field in the same two surfaces (contract in the note at the
+top).
+
 **Streaming support** (CLI `--autodetect --tempimport --stream-results` for sources larger
 than RAM): `server_json_file` (NDJSON), `server_csv_file`, and `gui` write hits
 incrementally; `webhook` and `email_smtp` deliver in `batch_size`-sized batches
@@ -139,6 +153,13 @@ POST /api/label-importers/field-options/{importer_name}
 
 Options for a dynamic-options field on a label importer, for the dependent
 selects in the importer form (contract in the note at the top).
+
+```
+POST /api/label-importers/field-listing/{importer_name}
+```
+
+One folder of a `plugin_path` field's tree on a label importer (contract in the
+note at the top).
 
 ### Label importer suggested detector name
 
@@ -222,6 +243,12 @@ POST /api/settings-importers/field-options/{importer_name}
 Options for a `dynamic_options` field on a settings importer, for the Import
 Settings modal (contract in the note at the top).
 
+```
+POST /api/settings-importers/field-listing/{importer_name}
+```
+
+One folder of a `plugin_path` field's tree, for the same modal.
+
 ### Run settings import
 
 ```
@@ -257,6 +284,13 @@ POST /api/settings-exporters/field-options/{exporter_name}
 
 The same, for the Export Settings modal's field form. Note that the exporter is named in the **path** here even
 though `POST /api/settings-exporters/export` names it in the body.
+
+```
+POST /api/settings-exporters/field-listing/{exporter_name}
+```
+
+One folder of a `plugin_path` field's tree, for the same form; the exporter is
+again named in the path.
 
 ### Run settings export
 
