@@ -38,7 +38,6 @@ ROUTES = [
     ("thumbnail", "get", "/api/detectors/{name}/labels/{element}/thumbnail"),
     ("vote", "post", "/api/detectors/{name}/labels/{element}/vote"),
 ]
-WRITES = {"save-labels", "import-labels", "vote"}
 
 
 def _media(media_id: int) -> dict[str, Any]:
