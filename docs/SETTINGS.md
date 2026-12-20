@@ -67,6 +67,10 @@ through their CLI flag or environment variable.
   "projection_min_dist": 0.1,
   "projection_compress": "off",
   "browse_signpost_vocab": {},
+  "browse_labeler": "keyphrase",
+  "browse_llm_provider": "openai",
+  "browse_llm_model": "",
+  "browse_llm_base_url": "",
   "default_settings_source": null,
   "default_labelset_source": null,
   "detector_sharing_source": null,
@@ -195,6 +199,37 @@ through their CLI flag or environment variable.
   on write (trimmed, de-duplicated, capped at 2000 terms); a media type with an
   empty or absent list falls back to the shipped vocabulary. Takes effect on the
   next projection build / Re-project, since signpost texts are cached.
+- `browse_labeler`: what names the Browse map's regions (#5797). `"keyphrase"`
+  (the default) builds each name from the words its region's items share,
+  with no model call. `"llm"` asks a language model instead, set up by the
+  three `browse_llm_*` keys below, with an English-only, six-words-or-fewer
+  prompt; names read more like a person wrote them. Any other value reads as
+  `"keyphrase"`. The LLM falls back to keyphrases without failing the build:
+  when it is not set up (no model, no client package, no key for a hosted
+  endpoint), when it does not answer the connection check, or when it fails
+  four calls in a row during the fit. The map's meta reports which labeler
+  named it (`labeler`) and which ones this server can use now
+  (`available_labelers`). Names are saved with the namer that wrote them, so
+  changing this key, the provider or the model relabels each map once, in the
+  background, the next time it is opened; a map that fell back is tried with
+  the LLM again after a restart. Server-tier, so the Settings dialog shows it
+  read-only (Server tab).
+- `browse_llm_provider`: the client `"llm"` uses: `"openai"` (any
+  OpenAI-compatible endpoint, including vLLM, LM Studio and llama.cpp's
+  server, through the `openai` package), `"ollama"` (an Ollama server, needs
+  the `ollama` package) or `"huggingface"` (a local model run in-process,
+  needs `transformers`; slow without a GPU). Default `"openai"`.
+- `browse_llm_model`: the model name the provider knows, e.g.
+  `"gpt-4o-mini"` or `"llama3.1:8b"`. Empty (the default) leaves the LLM
+  unconfigured, so `"llm"` names with keyphrases.
+- `browse_llm_base_url`: the endpoint, for `"openai"` (e.g.
+  `"http://localhost:8000/v1"`) or `"ollama"` (e.g.
+  `"http://localhost:11434"`). Empty means the provider's own default
+  (OpenAI's hosted API, or Ollama on localhost). Not published over the API,
+  since an internal host name is the operator's business. The API key is not
+  a setting at all: put it in the `VTSEARCH_LLM_API_KEY` environment variable
+  (the `"openai"` provider also reads `OPENAI_API_KEY`). A self-hosted
+  endpoint with a `browse_llm_base_url` needs no key.
 - `default_settings_source`: deployment-wide default for settings sync, same
   `{"source_name": ..., "field_values": ...}` shape as the per-user
   `settings_source`. A user with no explicit source of their own inherits this;

@@ -312,6 +312,17 @@ export class SettingsModalComponent implements OnInit, OnDestroy {
     }
   });
 
+  /** The server's signpost labeler (#5797), for the read-only Server settings
+   *  row: Keyphrases (the default), or LLM with the model that names regions.
+   *  Anything but ``llm`` reads as Keyphrases, as the backend reads it. */
+  readonly labelerDisplay = computed(() => {
+    const settings = this.settings();
+    if (settings.browse_labeler !== 'llm') return 'Keyphrases';
+    const model = settings.browse_llm_model?.trim();
+    if (!model) return 'LLM (no model set: using keyphrases)';
+    return `LLM: ${model} (${settings.browse_llm_provider || 'openai'})`;
+  });
+
   /** Toasty's hints (#4680): Hide All has nothing to do once "Hide all
    *  hints" is on, and Show All has nothing to do while no hint is hidden,
    *  by hand or by a first use of the feature it teaches (#5360). */

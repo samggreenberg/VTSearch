@@ -151,6 +151,59 @@ class TestBuildRegionLabels:
         assert label_set.labels == ()
 
 
+class TestLlmNamer:
+    """The ``llm`` → ``keyphrase`` fallback inside one build (#5797)."""
+
+    @pytest.fixture
+    def fits(self, monkeypatch):
+        """Stub the fit; record which namer each attempt used."""
+        from vtscore.projection.signpost_namers import LlmNamerTripped
+
+        attempts: list[object] = []
+        state = {"trip": False}
+
+        monkeypatch.setattr(
+            sb, "_clusterable_vectors", lambda m, p=None, *, random_state=None: np.asarray(m[:, :2], np.float32)
+        )
+
+        def fake_fit(texts, embedding_vectors, clusterable_vectors, text_encoder, **kwargs):
+            factory = kwargs.get("namer_factory")
+            attempts.append(factory)
+            if factory is not None and state["trip"]:
+                raise LlmNamerTripped("the LLM namer failed 4 times in a row")
+            return [(["one"], np.zeros(len(texts), dtype=int))]
+
+        monkeypatch.setattr(sb, "_fit_topic_layers", fake_fit)
+        return attempts, state
+
+    def test_an_llm_names_the_signs(self, fits):
+        attempts, _ = fits
+        namer = object()
+        _, label_set = _build(llm_namer=namer)
+        assert [lab.source for lab in label_set.labels] == ["llm"]
+        assert label_set.labeler == "llm"
+        (factory,) = attempts
+        # The fit gets the guard bound to this namer.
+        assert factory.func.__name__ == "guard_llm_namer" and factory.args == (namer,)
+
+    def test_an_llm_that_gives_up_is_replaced_by_keyphrases(self, fits, caplog):
+        attempts, state = fits
+        state["trip"] = True
+        progress: list[str] = []
+        caplog.set_level(logging.WARNING, logger=sb.__name__)
+        _, label_set = _build(llm_namer=object(), on_progress=lambda c, t, m: progress.append(m))
+        assert [lab.source for lab in label_set.labels] == ["keyphrase"]
+        assert len(attempts) == 2 and attempts[1] is None
+        assert "gave up during the fit" in caplog.text
+        assert "Naming regions with keyphrases…" in progress
+
+    def test_without_an_llm_the_keyphrase_namer_runs_once(self, fits):
+        attempts, _ = fits
+        _, label_set = _build()
+        assert attempts == [None]
+        assert label_set.labeler == "keyphrase"
+
+
 class TestTerminalFlags:
     """`has_coarser` / `has_finer`: the tree-neighbour flags the canvas fades on.
 

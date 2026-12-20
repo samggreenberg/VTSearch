@@ -48,6 +48,8 @@ __all__ = [
     "BrowseColormap",
     "BrowseGraphics",
     "BrowseIconSize",
+    "BrowseLabeler",
+    "BrowseLlmProvider",
     "FACE_EVEN_OUT_DEFAULTS",
     "FaceEvenOut",
     "FocusMode",
@@ -61,6 +63,8 @@ __all__ = [
     "VALID_BROWSE_COLORMAPS",
     "VALID_BROWSE_GRAPHICS",
     "VALID_BROWSE_ICON_SIZES",
+    "VALID_BROWSE_LABELERS",
+    "VALID_BROWSE_LLM_PROVIDERS",
     "VALID_FOCUS_MODES",
     "VALID_GRID_ICON_SIZES",
     "VALID_PANEL_PX",
@@ -109,6 +113,16 @@ BrowseGraphics = Literal["auto", "full", "reduced"]
 # ``mostly`` gives the grid 40% spare cells, so thin seams of empty cells stay
 # between clusters and items move less; ``off`` keeps the UMAP layout.
 ProjectionCompress = Literal["off", "mostly", "fully"]
+# Which namer letters the Browse map's region signposts (server tier):
+# ``keyphrase`` names each region by its top contrastive keyphrase, no model;
+# ``llm`` has a language model name it, falling back to keyphrases whenever the
+# model can't be reached.
+BrowseLabeler = Literal["keyphrase", "llm"]
+# The client the ``llm`` labeler talks through: ``openai`` (any
+# OpenAI-compatible endpoint: OpenAI, vLLM, Ollama's ``/v1``, llama.cpp, LM
+# Studio), ``ollama`` (Ollama's own client, when its package is installed) or
+# ``huggingface`` (a local transformers model, run in-process).
+BrowseLlmProvider = Literal["openai", "ollama", "huggingface"]
 
 VALID_THEMES: tuple[str, ...] = ("dark", "light", "highviz", "system")
 VALID_ANIMATION_MODES: tuple[str, ...] = ("show", "hide", "os")
@@ -121,6 +135,11 @@ VALID_BROWSE_ICON_SIZES: tuple[str, ...] = ("XS", "S", "M", "L", "XL", "2XL", "3
 # The Browse "Compress" levels, mildest first; the library's
 # ``vtscore.projection.gridsnap.COMPRESS_LEVELS`` (a test keeps the two equal).
 VALID_PROJECTION_COMPRESS: tuple[str, ...] = ("off", "mostly", "fully")
+# The signpost labelers and LLM providers; the library's
+# ``vtscore.projection.signpost_namers.LABELERS`` / ``LLM_PROVIDERS`` (a test
+# keeps the pairs equal).
+VALID_BROWSE_LABELERS: tuple[str, ...] = ("keyphrase", "llm")
+VALID_BROWSE_LLM_PROVIDERS: tuple[str, ...] = ("openai", "ollama", "huggingface")
 # Allowed range (CSS px) for the saved left/right panel widths. The floor keeps
 # a panel usable; the ceiling is a sanity bound only. The frontend resize logic
 # already constrains a panel to the available layout space (viewport minus the
@@ -177,6 +196,11 @@ def _clamp_min(lo: float):
 def _upper(v: Any) -> Any:
     """Uppercase incoming strings (used for case-insensitive grid icon sizes)."""
     return v.upper() if isinstance(v, str) else v
+
+
+def _strip_str(v: Any) -> Any:
+    """Trim incoming strings, so a stray space in a hand-edited value is not part of it."""
+    return v.strip() if isinstance(v, str) else v
 
 
 #: Cap the per-media-type custom signpost vocabulary. Each term costs one text
@@ -468,6 +492,26 @@ class ServerSettings(BaseModel):
     browse_signpost_vocab: Annotated[dict[str, list[str]], BeforeValidator(_normalize_signpost_vocab)] = Field(
         default_factory=dict
     )
+
+    # Which namer letters Browse map regions (#5797): ``keyphrase`` (the
+    # default; no model) or ``llm``. Server-tier because the signs persist in
+    # the dataset container and every user of an instance reads the same set:
+    # per-user choices would relabel each other's maps (an LLM bill each time).
+    # ``llm`` falls back to ``keyphrase`` whenever the model below is not
+    # configured, its client package is missing or the endpoint does not
+    # answer. Switching invalidates persisted signs (the labeler is part of
+    # their signature), so the next Browse open relabels the map.
+    browse_labeler: BrowseLabeler = "keyphrase"
+    # The ``llm`` labeler's model: its client (``BrowseLlmProvider``), model id
+    # (required; an empty one leaves the LLM unavailable) and endpoint. The
+    # endpoint is the OpenAI-compatible base URL (empty = OpenAI itself) or the
+    # Ollama host; ``huggingface`` ignores it. The API key is never a setting:
+    # it comes from the ``VTSEARCH_LLM_API_KEY`` environment variable (or
+    # ``OPENAI_API_KEY``), so it stays out of this file and off the API. The
+    # endpoint is not surfaced over the API either.
+    browse_llm_provider: BrowseLlmProvider = "openai"
+    browse_llm_model: Annotated[str, BeforeValidator(_strip_str)] = ""
+    browse_llm_base_url: Annotated[str, BeforeValidator(_strip_str)] = ""
 
     # Deployment-wide default settings sync source. Same
     # ``{"source_name": ..., "field_values": ...}`` shape as the per-user

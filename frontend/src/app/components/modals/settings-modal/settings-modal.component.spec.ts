@@ -236,6 +236,29 @@ describe('SettingsModalComponent', () => {
     });
   });
 
+  describe('the Server tab signpost labeler row (#5797)', () => {
+    const labelerValue = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('.form-group')]
+        .find((el) => el.querySelector('.form-label')?.textContent?.startsWith('Name Browse regions with:'))
+        ?.querySelector('.server-value')
+        ?.textContent?.trim();
+
+    it.each([
+      [{}, 'Keyphrases'],
+      [{ browse_labeler: 'keyphrase', browse_llm_model: 'qwen2.5-7b' }, 'Keyphrases'],
+      [{ browse_labeler: 'llm', browse_llm_model: '' }, 'LLM (no model set: using keyphrases)'],
+      [
+        { browse_labeler: 'llm', browse_llm_provider: 'ollama', browse_llm_model: 'llama3.2' },
+        'LLM: llama3.2 (ollama)',
+      ],
+    ])('shows %o as %s', async (extraSettings, shown) => {
+      await flushInit(extraSettings);
+      component.activeSettingsTab.set('server');
+      await settleZoneless(fixture);
+      expect(labelerValue()).toBe(shown);
+    });
+  });
+
   describe('the per-type tab bars (#5106)', () => {
     const tabNames = () =>
       Array.from(fixture.nativeElement.querySelectorAll('.view-tab') as NodeListOf<HTMLElement>).map((el) =>

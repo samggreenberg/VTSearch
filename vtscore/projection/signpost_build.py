@@ -66,6 +66,11 @@ _CLUSTER_DIM = 5
 #: Progress callback shape: ``(current, total, message)``.
 ProgressFn = Callable[[int, int, str], None]
 
+#: Builds the toponymy namer for one fit, as ``factory(on_name, counts)``; see
+#: :func:`make_keyphrase_namer` (the default) and
+#: :func:`vtscore.projection.signpost_namers.guard_llm_namer`.
+NamerFactory = Callable[[Callable[[], None] | None, "Counter[str] | None"], Any]
+
 
 def signposting_available() -> bool:
     """Whether the ``toponymy`` library is importable in this environment.
@@ -302,12 +307,12 @@ def _counted_toponymy_warnings() -> Iterator[Counter[str]]:
 def _log_fit_diagnostics(suppressed: Counter[str], naming: Counter[str]) -> None:
     """Put one line in the record for what the fit swallowed.
 
-    ``warning`` level when anything is off-nominal (a suppressed warning, or a
-    topic the prompt regex could not name), ``debug`` when the fit was clean —
-    so the healthy case stays silent on the CLI while a regression announces
-    itself instead of only showing up as an unexplained slow build.  The
-    counts also ride on the record as attributes, which is what the slow smoke
-    test asserts against.
+    ``warning`` level when anything is off-nominal (a suppressed warning, a
+    topic the prompt regex could not name, or an LLM call that failed), ``debug``
+    when the fit was clean — so the healthy case stays silent on the CLI while a
+    regression announces itself instead of only showing up as an unexplained
+    slow build.  The counts also ride on the record as attributes, which is
+    what the slow smoke test asserts against.
 
     The disambiguation-pass count is there to keep a zero warning count
     honest: the collision path is the one #2567 fixed, so "no warnings" only
@@ -316,21 +321,25 @@ def _log_fit_diagnostics(suppressed: Counter[str], naming: Counter[str]) -> None
     total = int(sum(suppressed.values()))
     named, unnamed = int(naming["named"]), int(naming["unnamed"])
     disambiguations = int(naming["disambiguation"])
+    llm_failures = int(naming["llm_failures"])
     breakdown = "; ".join(f"{count}x {message}" for message, count in suppressed.most_common(5)) or "none"
     logger.log(
-        logging.WARNING if (total or unnamed) else logging.DEBUG,
-        "toponymy fit: %d suppressed warning(s) [%s]; %d/%d topics fell back to %r; %d disambiguation pass(es)",
+        logging.WARNING if (total or unnamed or llm_failures) else logging.DEBUG,
+        "toponymy fit: %d suppressed warning(s) [%s]; %d/%d topics fell back to %r; "
+        "%d disambiguation pass(es); %d failed LLM call(s)",
         total,
         breakdown,
         unnamed,
         named,
         _UNNAMED,
         disambiguations,
+        llm_failures,
         extra={
             "toponymy_suppressed_warnings": total,
             "toponymy_named_topics": named,
             "toponymy_unnamed_topics": unnamed,
             "toponymy_disambiguations": disambiguations,
+            "toponymy_llm_failures": llm_failures,
         },
     )
 
@@ -356,6 +365,7 @@ def _fit_topic_layers(
     object_description: str,
     corpus_description: str,
     on_progress: ProgressFn | None = None,
+    namer_factory: NamerFactory | None = None,
 ) -> list[tuple[list[str], np.ndarray]]:
     """Run the Toponymy fit; return ``(topic_names, cluster_labels)`` per layer.
 
@@ -372,6 +382,11 @@ def _fit_topic_layers(
     bar once per topic, tagged with the 0-based layer it's naming — the
     ``Layer 0 / Layer 1 / …`` breakdown the library used to dump to stdout,
     now surfaced through the UI instead.
+
+    *namer_factory* builds the namer, called as ``factory(on_name, counts)``
+    like :func:`make_keyphrase_namer` (the default).  The LLM path passes
+    :func:`~vtscore.projection.signpost_namers.guard_llm_namer` bound to its
+    model; a namer that gives up raises out of the fit.
     """
     from toponymy import Toponymy  # noqa: PLC0415
     from toponymy.clustering import ToponymyClusterer  # noqa: PLC0415
@@ -413,7 +428,7 @@ def _fit_topic_layers(
             return layers, tree
 
     model = Toponymy(
-        llm_wrapper=make_keyphrase_namer(_on_name, namer_counts),
+        llm_wrapper=(namer_factory or make_keyphrase_namer)(_on_name, namer_counts),
         text_embedding_model=text_encoder,
         clusterer=_ProgressClusterer(
             min_clusters=4,
@@ -436,14 +451,18 @@ def _fit_topic_layers(
     # all, but the library is a moving target, so they are suppressed rather
     # than trusted to stay absent (issue #2558) — and counted rather than
     # discarded, so a library bump that re-breaks the prompt parse shows up as
-    # a number instead of an unexplained slow build.
+    # a number instead of an unexplained slow build.  An LLM namer's retries
+    # land in the same count.  The diagnostics line is written even when the
+    # namer gives up mid-fit, so the failed attempt is on the record too.
     with _counted_toponymy_warnings() as suppressed:
-        model.fit(
-            texts,
-            embedding_vectors.astype(np.float32),
-            clusterable_vectors.astype(np.float32),
-        )
-    _log_fit_diagnostics(suppressed, namer_counts)
+        try:
+            model.fit(
+                texts,
+                embedding_vectors.astype(np.float32),
+                clusterable_vectors.astype(np.float32),
+            )
+        finally:
+            _log_fit_diagnostics(suppressed, namer_counts)
     return [
         (list(names), np.asarray(layer.cluster_labels))
         for names, layer in zip(model.topic_names_, model.cluster_layers_)
@@ -496,6 +515,50 @@ def _clusterable_vectors(
     return np.asarray(reducer.fit_transform(matrix), dtype=np.float32)
 
 
+def _fit_named_layers(
+    texts: list[str],
+    embedding_vectors: np.ndarray,
+    clusterable_vectors: np.ndarray,
+    text_encoder: Any,
+    *,
+    llm_namer: Any | None,
+    keyphrase_source: str,
+    **fit_kwargs: Any,
+) -> tuple[list[tuple[list[str], np.ndarray]], str]:
+    """:func:`_fit_topic_layers` with the LLM namer if there is one; returns ``(layers, source)``.
+
+    The ``llm`` → ``keyphrase`` half of the fallback order: a fit whose LLM
+    namer gives up (:class:`~vtscore.projection.signpost_namers.LlmNamerTripped`)
+    is run again with the keyphrase namer, reusing the clusterable vectors.
+    """
+    if llm_namer is not None:
+        from functools import partial  # noqa: PLC0415
+
+        from vtscore.projection.signpost_namers import (  # noqa: PLC0415
+            LABELER_LLM,
+            LlmNamerTripped,
+            guard_llm_namer,
+        )
+
+        try:
+            layers = _fit_topic_layers(
+                texts,
+                embedding_vectors,
+                clusterable_vectors,
+                text_encoder,
+                namer_factory=partial(guard_llm_namer, llm_namer),
+                **fit_kwargs,
+            )
+            return layers, LABELER_LLM
+        except LlmNamerTripped as exc:
+            logger.warning("The LLM namer gave up during the fit (%s); naming map regions with keyphrases", exc)
+            on_progress = fit_kwargs.get("on_progress")
+            if on_progress is not None:
+                on_progress(0, 0, "Naming regions with keyphrases…")
+    layers = _fit_topic_layers(texts, embedding_vectors, clusterable_vectors, text_encoder, **fit_kwargs)
+    return layers, keyphrase_source
+
+
 def build_region_labels(
     proj: "Projection",
     score_matrix: np.ndarray,
@@ -507,6 +570,7 @@ def build_region_labels(
     corpus_description: str,
     on_progress: ProgressFn | None = None,
     source: str = "keyphrase",
+    llm_namer: Any | None = None,
 ) -> RegionLabelSet:
     """Fit Toponymy and flatten its topic tree into signs for *proj*'s layout.
 
@@ -516,6 +580,13 @@ def build_region_labels(
     topic's members in the frozen 2-D layout, level = the layer's depth mapped
     to a zoom band (coarsest layer at level 0, like the ground-truth demo
     signs), score = member count (the canvas de-clutter tiebreak).
+
+    Topics are named by the keyphrase namer, every label's ``source`` being
+    *source*, unless *llm_namer* is given: a toponymy namer for a real model,
+    from :func:`vtscore.projection.signpost_namers.build_llm_for_fit`.  Its
+    signs carry ``source="llm"``.  If the model keeps failing during the fit
+    (:class:`~vtscore.projection.signpost_namers.LlmNamerTripped`), the map is
+    named again with keyphrases, so a set is never a mix of the two.
 
     Returns an id-pinned — possibly empty — set; too-small corpora
     (< ``_MIN_POINTS``) short-circuit to empty rather than fitting a
@@ -531,11 +602,13 @@ def build_region_labels(
         on_progress(0, 0, "Naming regions…")
 
     encoder = EmbedderTextEncoder(embedder, dim=embed_matrix.shape[1])
-    layers = _fit_topic_layers(
+    layers, source = _fit_named_layers(
         texts,
         embed_matrix,
         clusterable,
         encoder,
+        llm_namer=llm_namer,
+        keyphrase_source=source,
         object_description=object_description,
         corpus_description=corpus_description,
         on_progress=on_progress,
@@ -581,6 +654,7 @@ def build_region_labels(
 
 __all__ = [
     "EmbedderTextEncoder",
+    "NamerFactory",
     "build_region_labels",
     "make_keyphrase_namer",
     "require_signposting",

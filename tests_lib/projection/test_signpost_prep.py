@@ -264,6 +264,76 @@ class TestLabelerSignature:
         assert sp.labeler_signature(ctx) is None
 
 
+class TestLlmLabeler:
+    """The ``llm`` labeler through prep: which namer runs, and what is persisted (#5797)."""
+
+    @pytest.fixture
+    def llm(self, monkeypatch):
+        """Configure an ``llm`` labeler whose endpoint answers; return its spec."""
+        from vtscore.config import core_config
+        from vtscore.projection import signpost_namers as sn
+
+        values = {
+            "signpost_labeler": "llm",
+            "signpost_llm_provider": "openai",
+            "signpost_llm_model": "qwen",
+            "signpost_llm_base_url": "http://gpu:8000/v1",
+        }
+        for name, value in values.items():
+            monkeypatch.setitem(core_config._setting_getters, name, lambda value=value: value)
+        monkeypatch.setattr(sn, "llm_unavailable_reason", lambda spec: None)
+        monkeypatch.setattr(sn, "build_llm_for_fit", lambda: "the-llm-namer")
+        return sn.LlmSpec("openai", "qwen")
+
+    @pytest.fixture
+    def tripping_fit(self, monkeypatch):
+        """A fit whose LLM namer gives up, so the keyphrase namer finishes the map."""
+        from vtscore.projection.signpost_namers import LlmNamerTripped
+
+        def fake_fit(texts, embedding_vectors, clusterable_vectors, text_encoder, **kwargs):
+            if kwargs.get("namer_factory") is not None:
+                raise LlmNamerTripped("endpoint went away")
+            return [(["everything"], np.zeros(len(texts), dtype=int))]
+
+        monkeypatch.setattr(sb, "_fit_topic_layers", fake_fit)
+
+    def test_the_signature_names_the_model(self, ctx, stub_pipeline, llm):
+        active, keyphrase = sp.labeler_signature(ctx), sp.labeler_signature(ctx, "keyphrase")
+        assert active is not None and active.startswith(f"{llm.signature}|tags:audioset527:fake_clap|")
+        assert keyphrase is not None and keyphrase.startswith("keyphrase|")
+
+    def test_an_llm_named_set_persists_under_the_llm_signature(self, ctx, stub_pipeline, registered, llm):
+        from vtscore.datasets.container import read_region_labels
+
+        label_set = sp.prep_signposts(ctx, _proj(ctx), subset=False)
+        assert label_set is not None and label_set.labeler == "llm"
+        stored = read_region_labels(registered)
+        assert stored is not None
+        _, stored_signature = stored
+        assert stored_signature == sp.labeler_signature(ctx)
+
+    def test_a_fallback_set_persists_as_keyphrase_so_the_llm_is_tried_again(
+        self, ctx, stub_pipeline, tripping_fit, registered, llm
+    ):
+        from vtscore.datasets.container import read_region_labels
+
+        label_set = sp.prep_signposts(ctx, _proj(ctx), subset=False)
+        assert label_set is not None and label_set.labeler == "keyphrase"
+        stored = read_region_labels(registered)
+        assert stored is not None
+        _, stored_signature = stored
+        assert stored_signature == sp.labeler_signature(ctx, "keyphrase")
+        # Stale against the active (llm) signature: the next process relabels.
+        assert stored_signature != sp.labeler_signature(ctx)
+
+    def test_keyphrase_never_asks_for_the_llm(self, ctx, stub_pipeline, monkeypatch):
+        from vtscore.projection import signpost_namers as sn
+
+        monkeypatch.setattr(sn, "build_llm_for_fit", lambda: pytest.fail("asked for the LLM"))
+        label_set = sp.prep_signposts(ctx, _proj(ctx), subset=False)
+        assert label_set is not None and label_set.labeler == "keyphrase"
+
+
 class TestEnsureTextsForDataset:
     def test_stamps_all_medias(self, ctx, stub_pipeline):
         sp.ensure_texts_for_dataset(ctx)

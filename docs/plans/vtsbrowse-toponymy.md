@@ -6,8 +6,10 @@
 > pickle; audio = CLAP top-5 AudioSet-527 tags, image = SigLIP top-5
 > OpenImages-600 tags, text = content — providers are registered per media
 > type); `signpost_build.py` wraps the Tutte Institute `toponymy` library
-> (5-D cosine clusterable UMAP, `base_min_cluster_size ∝ n`, `KeyphraseNamer`
-> no-LLM namer) and flattens the fitted topic tree into a `RegionLabelSet`
+> (5-D cosine clusterable UMAP, `base_min_cluster_size ∝ n`, a no-LLM
+> keyphrase namer by default, or the LLM namer `signpost_namers.py` builds
+> from the `browse_labeler` / `browse_llm_*` settings, falling back to
+> keyphrases) and flattens the fitted topic tree into a `RegionLabelSet`
 > (medoid anchors in the frozen layout, coarsest layer at zoom band 0);
 > `signpost_prep.py` orchestrates texts → fit → cache and is hooked into all
 > three build paths — the opt-in ingest stage (texts cached **before** the
@@ -38,8 +40,6 @@ order the issues belong in.
 ## Phase 2 — real LLM namers + labeler settings
 
 <!-- item-sep -->
-
-- [ ] #5797 — Selectable LLM namer with keyphrase fallback, reported in projection meta
 
 <!-- item-sep -->
 

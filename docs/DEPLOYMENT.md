@@ -826,6 +826,7 @@ docker run -p 5000:5000 \
 | Demo datasets | Cannot use demo datasets | Download error in web UI |
 | HTTP archive / URL importers | Those importers fail | Network error in importer |
 | Webhook / email exporters | Those exporters fail | Connection error on export |
+| LLM region names (`browse_labeler: "llm"` on a remote endpoint) | Browse regions are named with keyphrases instead | A warning in the log; the map's meta reports `labeler: "keyphrase"` |
 
 Everything else (folder/pickle import, server file export, ML training,
 evaluation, sorting, voting) works fully offline.
@@ -866,6 +867,7 @@ evaluation, sorting, voting) works fully offline.
 | `VTSEARCH_SOLO_MEDIA_TYPE` | unset | Env-var form of `--solo-media-type`: lock the instance to one registered media type (`python app.py --list-media-types`). |
 | `VTSEARCH_SOLO_EMBEDDERS` | unset | Env-var form of the repeatable `--solo-embedder`, as comma-separated `TYPE=EMBEDDER` pairs (`image=siglip,audio=clap`). A per-process fallback that a user's own choice overrides, not a lock. |
 | `VTSEARCH_HIDE_PLUGINS` | unset | Env-var form of the repeatable `--hide-plugin`, as comma-separated `FAMILY:NAME` pairs (`embedders:e5,importers:synthetic`). Unioned with the persisted `hidden_plugins` setting; a UI declutter, not a security boundary. |
+| `VTSEARCH_LLM_API_KEY` | unset (the `openai` provider also reads `OPENAI_API_KEY`) | API key for the language model that names Browse map regions when the `browse_labeler` setting is `"llm"` ([SETTINGS.md](SETTINGS.md)). Kept out of the settings file so it never reaches the API or a settings export. A self-hosted endpoint set by `browse_llm_base_url` needs none. |
 
 The eight `Env-var form of` variables above exist because gunicorn never
 parses `argv`, so the Docker images cannot take `python app.py`'s operator
