@@ -20,6 +20,8 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+## 2026-12-20
+
 ### Added
 
 - **Browse map regions can be named by a language model** (issue #5797). Four new server settings in `data/settings.json`:
