@@ -1,7 +1,8 @@
 """The ``clusters`` blueprint: a dataset as a tree of groups, for Cluster Browse (#5850).
 
 HTTP only.  The tree, its fit and its lifecycle live in
-:mod:`vtscore.projection.cluster_tree`; it comes with every Browse layout
+:mod:`vtscore.projection.cluster_tree` and
+:mod:`vtscore.projection.cluster_service`; it comes with every Browse layout
 (:mod:`vtsearch.routes.projection`), for the whole dataset and for a subset.
 
 * ``GET /api/clusters``: whether there is a tree, and which.  It answers
@@ -55,7 +56,7 @@ _UNKNOWN_GROUP = "No group has this id in the tree."
 
 def _served_tree(query: dict[str, Any], node_id: int) -> ClusterTree:
     """The tree the request names, if it is still served and has *node_id*.  Never starts a fit."""
-    from vtscore.projection.cluster_tree import cluster_tree_for
+    from vtscore.projection.cluster_service import cluster_tree_for
 
     tree = cluster_tree_for(get_active_context(), subset=query["subset"])
     if tree is None or tree.tree_id != query["tree"]:
@@ -95,7 +96,7 @@ def cluster_tree_status(query: dict):
     layout from before the groups existed gets them alone.  Poll until
     ``ready``.  With ``subset``, the groups of the subset layout's items.
     """
-    from vtscore.projection.cluster_tree import request_cluster_tree
+    from vtscore.projection.cluster_service import request_cluster_tree
     from vtscore.projection.service import media_type_for
 
     ctx = get_active_context()

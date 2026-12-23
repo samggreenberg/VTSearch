@@ -378,10 +378,11 @@ def _fit_tree_best_effort(
     dataset's stored tree is kept, a failure leaves the layout standing and the
     tree to be fit when a view asks for it, and a cancellation propagates.
     Without the clusterer there is nothing to fit and nothing to report; the
-    view says so when asked (:mod:`vtscore.projection.cluster_tree`).
+    view says so when asked (:mod:`vtscore.projection.cluster_service`).
     """
     from vtscore.concurrency.progress_tracker import CancelledError  # noqa: PLC0415
-    from vtscore.projection.cluster_tree import ClusteringUnavailable, ensure_cluster_tree  # noqa: PLC0415
+    from vtscore.projection.cluster_service import ensure_cluster_tree  # noqa: PLC0415
+    from vtscore.projection.cluster_tree import ClusteringUnavailable  # noqa: PLC0415
 
     try:
         ensure_cluster_tree(ctx, sorted_ids, matrix, subset=subset, on_progress=on_progress)

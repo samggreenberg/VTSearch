@@ -196,7 +196,7 @@ def _start_grouping(ctx: DatasetContext) -> None:
     are asked for here.  In the background and best-effort: the map is ready to
     open, and a view of the groups asks again.
     """
-    from vtscore.projection.cluster_tree import request_cluster_tree
+    from vtscore.projection.cluster_service import request_cluster_tree
 
     try:
         request_cluster_tree(ctx)

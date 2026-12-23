@@ -1,4 +1,4 @@
-"""The tree of groups behind Cluster Browse (#5850), ``vtscore.projection.cluster_tree``.
+"""The tree of groups behind Cluster Browse (#5850): ``vtscore.projection.cluster_tree`` and ``cluster_service``.
 
 What a tree must hold whatever the fit did: every split adds up, no item is in
 two groups or in none, a parent's representatives are its children's, and the
@@ -23,6 +23,7 @@ import pytest
 from vtscore.concurrency.async_jobs import projection_jobs
 from vtscore.datasets.container import append_cluster_tree, append_similarity_order, read_cluster_tree
 from vtscore.projection import Projection
+from vtscore.projection import cluster_service as cs
 from vtscore.projection import cluster_tree as ct
 from vtscore.projection import service as svc
 from vtscore.projection.cluster_tree import MAX_REPS, ClusteringUnavailable, ClusterTree, fit_cluster_tree
@@ -71,6 +72,7 @@ def _labels(*groups: tuple[str, ...]) -> np.ndarray:
 
 FINE = _labels(("a1",), ("a2",), ("b",))
 COARSE = _labels(("a1", "a2"), ("b",))
+WIDE = _labels(("a1",), ("a2",), ("b",), ("cloud",))
 
 
 @pytest.fixture
@@ -164,6 +166,26 @@ class TestFit:
         root.children, only.children = [only], [ct._Group(np.arange(40)), ct._Group(np.arange(40, 80))]
         ct._drop_repeats(root)
         assert [len(child.rows) for child in root.children] == [40, 40]
+
+    def test_a_clean_two_way_split_opens_the_tree(self, found):
+        found(WIDE, COARSE)
+        tree = fit_cluster_tree(VECTORS, IDS)
+        a = tree.nodes[0].children[0]
+        assert set(tree.member_ids(a)) == _ids_of("a1", "a2")
+        assert len(tree.nodes[a].children) == 2
+
+    def test_a_two_way_split_through_neighbours_does_not(self, found):
+        """The clusterer can cut any cloud in two; that alone is not worth a first screen."""
+        found(WIDE, np.arange(N) % 2)
+        tree = fit_cluster_tree(VECTORS, IDS)
+        _assert_sound(tree, set(IDS))
+        assert {frozenset(tree.member_ids(c)) for c in tree.nodes[0].children} == {
+            frozenset(_ids_of(kind)) for kind in SCENE
+        }
+
+    def test_a_rough_two_way_split_beats_no_groups(self, found):
+        found(np.arange(N) % 2)
+        assert len(fit_cluster_tree(VECTORS, IDS).nodes[0].children) == 2
 
     def test_a_dataset_with_no_clusters_is_one_flat_group(self, found):
         found()
@@ -368,13 +390,13 @@ def fits(monkeypatch, found) -> list[int]:
     """Count the fits: how many items each was over."""
     found()
     counted: list[int] = []
-    real = ct.fit_cluster_tree
+    real = cs.fit_cluster_tree
 
     def _counting(matrix, ids, **kwargs):
         counted.append(len(ids))
         return real(matrix, ids, **kwargs)
 
-    monkeypatch.setattr(ct, "fit_cluster_tree", _counting)
+    monkeypatch.setattr(cs, "fit_cluster_tree", _counting)
     return counted
 
 
@@ -404,7 +426,7 @@ class TestWithTheLayout:
     def test_a_dataset_layout_brings_its_tree_and_saves_it(self, container, fits):
         ctx = _ctx()
         _fit_layout(ctx)
-        tree = ct.cluster_tree_for(ctx)
+        tree = cs.cluster_tree_for(ctx)
         assert tree is not None and sorted(tree.ids.tolist()) == sorted(IDS)
         assert tree.embedder == "siglip"
         # In the order fit beside it.
@@ -413,50 +435,50 @@ class TestWithTheLayout:
         assert payload is not None and payload["tree_id"] == tree.tree_id
         # A second layout keeps the tree, and a fresh process reads it.
         _fit_layout(ctx)
-        fresh = ct.cluster_tree_for(_ctx())
+        fresh = cs.cluster_tree_for(_ctx())
         assert fresh is not None and fresh.tree_id == tree.tree_id
         assert fits == [N]
 
     def test_a_subset_layout_brings_a_tree_of_its_own_in_memory(self, container, fits):
         ctx = _ctx()
         _fit_layout(ctx, IDS[:50])
-        tree = ct.cluster_tree_for(ctx, subset=True)
+        tree = cs.cluster_tree_for(ctx, subset=True)
         assert tree is not None and sorted(tree.ids.tolist()) == sorted(IDS[:50])
-        assert ct.cluster_tree_for(ctx) is None
+        assert cs.cluster_tree_for(ctx) is None
         assert read_cluster_tree(container) is None
 
     def test_a_subset_lists_its_members_in_the_datasets_order_when_there_is_one(self, container, fits):
         append_similarity_order(container, sorted(IDS), "umap")
         ctx = _ctx()
         _fit_layout(ctx, IDS[:50])
-        tree = ct.cluster_tree_for(ctx, subset=True)
+        tree = cs.cluster_tree_for(ctx, subset=True)
         assert tree is not None and tree.member_ids(0) == sorted(IDS[:50])
 
     def test_a_failed_fit_leaves_the_layout_standing(self, container):
         ctx = _ctx()
-        with patch.object(ct, "fit_cluster_tree", side_effect=RuntimeError("boom")):
+        with patch.object(cs, "fit_cluster_tree", side_effect=RuntimeError("boom")):
             _fit_layout(ctx)
-        assert ctx._pyramids and ct.cluster_tree_for(ctx) is None
+        assert ctx._pyramids and cs.cluster_tree_for(ctx) is None
 
     def test_a_missing_clusterer_leaves_the_layout_standing(self, container, monkeypatch):
         monkeypatch.setattr(ct, "clustering_available", lambda: False)
         ctx = _ctx()
         _fit_layout(ctx)
-        assert ctx._pyramids and ct.cluster_tree_for(ctx) is None
+        assert ctx._pyramids and cs.cluster_tree_for(ctx) is None
 
     def test_a_cancelled_build_stops(self, container):
         from vtscore.concurrency.progress_tracker import CancelledError
 
-        with patch.object(ct, "fit_cluster_tree", side_effect=CancelledError()), pytest.raises(CancelledError):
+        with patch.object(cs, "fit_cluster_tree", side_effect=CancelledError()), pytest.raises(CancelledError):
             _fit_layout(_ctx())
 
     def test_a_reprojection_keeps_the_tree(self, container, fits):
         """It is about the map; the groups are not read off it."""
         ctx = _ctx()
         _fit_layout(ctx)
-        before = ct.cluster_tree_for(ctx)
+        before = cs.cluster_tree_for(ctx)
         svc.reset_full_projection(ctx)
-        assert ct.cluster_tree_for(ctx) is before
+        assert cs.cluster_tree_for(ctx) is before
 
 
 class TestStaying:
@@ -465,22 +487,22 @@ class TestStaying:
     def test_items_removed_since_are_dropped_without_a_fit(self, container, fits):
         ctx = _ctx()
         _fit_layout(ctx)
-        before = ct.cluster_tree_for(ctx)
+        before = cs.cluster_tree_for(ctx)
         for media_id in IDS[:7]:
             del ctx.medias[media_id]
-        after = ct.cluster_tree_for(ctx)
+        after = cs.cluster_tree_for(ctx)
         assert before is not None and after is not None
         assert sorted(after.ids.tolist()) == sorted(IDS[7:])
         assert after.tree_id == before.tree_id
-        assert ct.cluster_tree_for(ctx) is after  # cut down once, not on every ask
+        assert cs.cluster_tree_for(ctx) is after  # cut down once, not on every ask
 
     def test_an_item_it_misses_ends_it(self, container, fits):
         ctx = _ctx()
         _fit_layout(ctx)
         ctx.medias[5] = {**ctx.medias[IDS[0]], "id": 5}
-        assert ct.cluster_tree_for(ctx) is None
+        assert cs.cluster_tree_for(ctx) is None
         _fit_layout(ctx)
-        tree = ct.cluster_tree_for(ctx)
+        tree = cs.cluster_tree_for(ctx)
         assert tree is not None and tree.covers([5, *IDS])
         assert fits == [N, N + 1]
 
@@ -491,19 +513,19 @@ class TestStaying:
         payload = read_cluster_tree(container)
         assert payload is not None
         append_cluster_tree(container, {**payload, field: value})
-        assert ct.cluster_tree_for(_ctx()) is None
+        assert cs.cluster_tree_for(_ctx()) is None
 
     def test_an_unreadable_tree_is_not_served(self, container, fits):
         append_cluster_tree(container, {"method": ct.TREE_METHOD, "nodes": []})
-        assert ct.cluster_tree_for(_ctx()) is None
+        assert cs.cluster_tree_for(_ctx()) is None
 
     def test_a_cull_of_the_subset_drops_the_items(self, container, fits):
         """Verify in Tune's Browse takes items out of the subset it is showing."""
         ctx = _ctx()
         _fit_layout(ctx, IDS[:50])
-        before = ct.cluster_tree_for(ctx, subset=True)
+        before = cs.cluster_tree_for(ctx, subset=True)
         svc.remove_subset_ids(ctx, IDS[:10])
-        after = ct.cluster_tree_for(ctx, subset=True)
+        after = cs.cluster_tree_for(ctx, subset=True)
         assert before is not None and after is not None
         assert sorted(after.ids.tolist()) == sorted(IDS[10:50])
         assert after.tree_id == before.tree_id
@@ -512,27 +534,27 @@ class TestStaying:
     def test_a_cull_during_the_fit_is_honoured(self, container, found):
         found()
         ctx = _ctx()
-        real = ct.fit_cluster_tree
+        real = cs.fit_cluster_tree
 
         def _cull_then_fit(matrix, ids, **kwargs):
             svc.remove_subset_ids(ctx, IDS[:10])
             return real(matrix, ids, **kwargs)
 
-        with patch.object(ct, "fit_cluster_tree", side_effect=_cull_then_fit):
+        with patch.object(cs, "fit_cluster_tree", side_effect=_cull_then_fit):
             _fit_layout(ctx, IDS[:50])
-        tree = ct.cluster_tree_for(ctx, subset=True)
+        tree = cs.cluster_tree_for(ctx, subset=True)
         assert tree is not None and sorted(tree.ids.tolist()) == sorted(IDS[10:50])
 
     def test_a_subset_the_user_left_gets_no_tree(self, container, found):
         found()
         ctx = _ctx()
-        real = ct.fit_cluster_tree
+        real = cs.fit_cluster_tree
 
         def _leave_then_fit(matrix, ids, **kwargs):
             ctx._subset_ids = sorted(IDS[60:90])
             return real(matrix, ids, **kwargs)
 
-        with patch.object(ct, "fit_cluster_tree", side_effect=_leave_then_fit):
+        with patch.object(cs, "fit_cluster_tree", side_effect=_leave_then_fit):
             _fit_layout(ctx, IDS[:50])
         assert ctx._subset_cluster_tree is None
 
@@ -543,18 +565,18 @@ class TestRequest:
     def test_a_stored_tree_is_ready(self, container, fits):
         ctx = _ctx()
         _fit_layout(ctx)
-        answer = ct.request_cluster_tree(ctx)
-        assert answer == {"status": "ready", "tree": ct.cluster_tree_for(ctx)}
+        answer = cs.request_cluster_tree(ctx)
+        assert answer == {"status": "ready", "tree": cs.cluster_tree_for(ctx)}
         assert projection_jobs.active_jobs() == []
 
     def test_a_dataset_without_a_layout_builds_one_with_its_tree(self, container, fits):
         ctx = _ctx()
-        first = ct.request_cluster_tree(ctx)
+        first = cs.request_cluster_tree(ctx)
         assert first["status"] == "building"
         assert first["job_id"] == ctx._full_job_id
         _await_jobs()
         assert ctx._projection is not None
-        assert ct.request_cluster_tree(ctx)["status"] == "ready"
+        assert cs.request_cluster_tree(ctx)["status"] == "ready"
         assert fits == [N]
 
     def test_a_layout_without_a_tree_fits_the_tree_alone(self, container, fits):
@@ -562,20 +584,20 @@ class TestRequest:
         with patch.object(svc, "_fit_tree_best_effort"):
             _fit_layout(ctx)
         with patch("vtscore.projection.fit_projection") as layout_fit:
-            first = ct.request_cluster_tree(ctx)
+            first = cs.request_cluster_tree(ctx)
             assert first["status"] == "building"
             _await_jobs()
         layout_fit.assert_not_called()
-        assert ct.request_cluster_tree(ctx)["status"] == "ready"
+        assert cs.request_cluster_tree(ctx)["status"] == "ready"
         assert read_cluster_tree(container) is not None
 
     def test_a_subset_layout_without_a_tree_fits_the_tree_alone(self, container, fits):
         ctx = _ctx()
         with patch.object(svc, "_fit_tree_best_effort"):
             _fit_layout(ctx, IDS[:50])
-        assert ct.request_cluster_tree(ctx, subset=True)["status"] == "building"
+        assert cs.request_cluster_tree(ctx, subset=True)["status"] == "building"
         _await_jobs()
-        answer = ct.request_cluster_tree(ctx, subset=True)
+        answer = cs.request_cluster_tree(ctx, subset=True)
         assert answer["status"] == "ready"
         assert sorted(answer["tree"].ids.tolist()) == sorted(IDS[:50])
 
@@ -583,48 +605,48 @@ class TestRequest:
         found()
         ctx = _ctx()
         started, release = threading.Event(), threading.Event()
-        real = ct.fit_cluster_tree
+        real = cs.fit_cluster_tree
 
         def _held(matrix, ids, **kwargs):
             started.set()
             release.wait(timeout=10)
             return real(matrix, ids, **kwargs)
 
-        with patch.object(ct, "fit_cluster_tree", side_effect=_held):
+        with patch.object(cs, "fit_cluster_tree", side_effect=_held):
             built = svc.build_layout(ctx)
             assert started.wait(timeout=10)
-            asked = [ct.request_cluster_tree(ctx) for _ in range(2)]
+            asked = [cs.request_cluster_tree(ctx) for _ in range(2)]
             release.set()
             _await_jobs()
         assert [a["status"] for a in asked] == ["building", "building"]
         assert {a["job_id"] for a in asked} == {built["job_id"]}
         assert asked[0]["message"].startswith(f"Grouping {N} items")
-        assert ct.request_cluster_tree(ctx)["status"] == "ready"
+        assert cs.request_cluster_tree(ctx)["status"] == "ready"
 
     def test_a_failed_fit_is_reported_once_and_the_next_ask_starts_over(self, container, found):
         found()
         ctx = _ctx()
-        with patch.object(ct, "fit_cluster_tree", side_effect=RuntimeError("boom")):
+        with patch.object(cs, "fit_cluster_tree", side_effect=RuntimeError("boom")):
             _fit_layout(ctx)  # swallowed there: the map is fine
-            first = ct.request_cluster_tree(ctx)
+            first = cs.request_cluster_tree(ctx)
             _await_jobs()
-            failed = ct.request_cluster_tree(ctx)
-            retried = ct.request_cluster_tree(ctx)
+            failed = cs.request_cluster_tree(ctx)
+            retried = cs.request_cluster_tree(ctx)
             _await_jobs()
         assert failed == {"status": "error", "error": "boom"}
         assert retried["status"] == "building" and retried["job_id"] != first["job_id"]
 
     def test_without_the_clusterer_the_view_is_told(self, container, monkeypatch):
         monkeypatch.setattr(ct, "clustering_available", lambda: False)
-        answer = ct.request_cluster_tree(_ctx())
+        answer = cs.request_cluster_tree(_ctx())
         assert answer["status"] == "unavailable" and "toponymy" in answer["message"]
         assert projection_jobs.active_jobs() == []
 
     def test_there_must_be_something_to_group(self, container):
         with pytest.raises(svc.NothingToProject, match="Dataset is empty"):
-            ct.request_cluster_tree(DatasetContext("empty"))
+            cs.request_cluster_tree(DatasetContext("empty"))
         with pytest.raises(svc.NothingToProject, match="No subset"):
-            ct.request_cluster_tree(_ctx(), subset=True)
+            cs.request_cluster_tree(_ctx(), subset=True)
 
 
 @pytest.mark.slow
@@ -644,10 +666,9 @@ class TestTheRealFit:
         ids = list(range(500, 740))
         tree = fit_cluster_tree(vectors, ids, random_state=0)
         _assert_sound(tree, set(ids))
-        assert len(tree.nodes[0].children) >= 3
-        for child in tree.nodes[0].children:
-            assert len({int(kinds[m - 500]) for m in tree.member_ids(child)}) == 1, "a group mixes two blobs"
-        assert tree.other_count(0) <= 24
+        groups = [{int(kinds[m - 500]) for m in tree.member_ids(child)} for child in tree.nodes[0].children]
+        assert sorted(groups, key=min) == [{0}, {1}, {2}]
+        assert tree.other_count(0) == 0
 
     def test_approximate_neighbours_are_mostly_the_exact_ones(self):
         unit = ct._unit_rows(np.random.default_rng(1).standard_normal((3000, 8)).astype(np.float32))

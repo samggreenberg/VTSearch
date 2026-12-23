@@ -226,7 +226,7 @@ class DatasetContext:
         # The dataset as nested groups (#5850): a HeldTree, its ClusterTree
         # cached here once read from the container or fit, and the media
         # revision it was last cut down to.  Ids and positions only, no
-        # vectors (vtscore.projection.cluster_tree).
+        # vectors (vtscore.projection.cluster_service).
         "_cluster_tree",
         # The build a view of the groups is waiting on.
         "_cluster_job_id",
