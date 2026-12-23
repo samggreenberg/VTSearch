@@ -883,6 +883,7 @@ class AutoDetectResponseSchema(Schema):
     missing_detectors = fields.List(fields.String(), required=True)
     # Present only when an AutoFind results exporter is configured and the
     # user has not paused it: the outcome of auto-exporting these results.
+    # Never on a Find, which sends nothing on its own (#5848).
     auto_export = fields.Nested(_AutoFindExportStatusSchema)
 
 

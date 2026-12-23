@@ -21,10 +21,11 @@ two kinds of caller:
 The CLI's ``--autodetect`` has its own streaming pipeline in :mod:`vtscore.cli`
 and does not come through here.
 
-Either way a run ends the same: each detector's result gets the training-domain
-overlap check Tune warns with (:func:`_check_training_domains`, #5501), and the
-results go to the user's AutoFind exporter when one is configured and not
-paused (:func:`run_autofind_export`).  A
+Either way each detector's result gets the training-domain overlap check Tune
+warns with (:func:`_check_training_domains`, #5501).  An AutoFind's results then
+go to the user's AutoFind exporter when one is configured and not paused
+(:func:`run_autofind_export`); a Find's never do on their own (#5848), only
+when the user asks from the Find Results dialog (:func:`export_run_now`).  A
 background run's results are also held in memory for the user who started it
 (:func:`get_autofind_run`), so the browser can show them in the Find Results
 dialog.  They are hit lists, never vectors, and only the most recent runs are
@@ -909,13 +910,14 @@ RUN_RESPONSE_KEYS = ("media_type", "detectors_run", "results", "missing_detector
 
 
 def export_run_now(run_id: str, user: str) -> dict[str, Any] | None:
-    """Send kept run *run_id*'s results through the AutoFind exporter, as its finish did (#5584).
+    """Send kept run *run_id*'s results through the AutoFind exporter, as a finished AutoFind's are (#5584).
 
     The Find Results dialog's AutoFind tab: a way to try the exporter set up
-    on the Settings AutoFind tab without importing another dataset.  The
+    on the Settings AutoFind tab without importing another dataset, and the
+    way to send a Find's results there (a Find sends none itself, #5848).  The
     payload is the run's own ``POST /api/auto-detect`` body (every detector's
     Good at the run's own cut, whatever the dialog lists), so what goes out is
-    what a finished run sends.  The pause (``autofind_export_enabled``) is not
+    what a finished AutoFind sends.  The pause (``autofind_export_enabled``) is not
     consulted: it holds back runs, not a button the user pressed.
 
     ``None`` for a run *user* cannot see (as :func:`get_autofind_run`).
@@ -1036,7 +1038,9 @@ def start_autofind_task(ctx: DatasetContext, *, trigger: str, detector_ids: list
                     run_progress=progress,
                     use_loaded_context=False,
                 )
-                auto_export = run_autofind_export(response)
+                # A Find is the user looking, not the unattended path: it sends
+                # nothing until they ask for it in Find Results (#5848).
+                auto_export = None if trigger == "find" else run_autofind_export(response)
             if auto_export is not None:
                 response["auto_export"] = auto_export
             _keep_run(

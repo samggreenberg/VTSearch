@@ -391,6 +391,27 @@ class TestRunPickedDetectors:
         assert set(run["results"]) == {"ar-draft"}, "the AutoFind list must not ride along"
         assert settings.get_autofind_detectors() == ["ar-listed"], "a picked draft is not moved to AutoFind"
 
+    def test_sends_nothing_to_the_autofind_exporter_until_asked(self, client, tmp_path):
+        """A Find is the user looking, so only the dialog's AutoFind tab sends it (#5848)."""
+        out = tmp_path / "find.json"
+        settings.set_autofind_exporter("server_json_file")
+        settings.set_autofind_exporter_field_values({"server_json_file": {"filepath": str(out)}})
+        entry, _ctx = _registered_copy("Looked at")
+        draft_id = setup_trainable_model_in_registry("ar-quiet", good_ids=GOOD, bad_ids=BAD, snap=snapshot_medias())
+
+        task_id = self._post(client, entry["id"], [draft_id]).get_json()["task_id"]
+        final = wait_for_loading_task(task_id)
+
+        assert final["error"] is None, final
+        assert final["autofind"]["auto_export"] is None
+        run = get_autofind_run(task_id, "default")
+        assert run is not None
+        assert "auto_export" not in run
+        assert not out.exists()
+
+        assert client.post(f"/api/autofind/runs/{task_id}/export").get_json()["success"] is True
+        assert out.exists()
+
     def test_runs_with_no_autofind_list_at_all(self, client):
         entry, _ctx = _registered_copy("No list")
         first = setup_trainable_model_in_registry("pick-1", good_ids=GOOD, bad_ids=BAD, snap=snapshot_medias())

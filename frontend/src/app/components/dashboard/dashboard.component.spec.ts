@@ -983,7 +983,7 @@ describe('DashboardComponent', () => {
       expect(component.autofindEnabled).toBe(true);
       expect(autofindButton().disabled).toBe(false);
       expect(component.autofindHint).toBe(
-        'Run every selected detector on every selected dataset, as AutoFind does, and show the results as each run finishes',
+        'Run every selected detector on every selected dataset and show the results as each run finishes',
       );
     });
 

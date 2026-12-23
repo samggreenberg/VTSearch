@@ -20,6 +20,13 @@ what is on `dev` but not yet on `main`; each release dates that section
 
 ## Unreleased
 
+### Changed
+
+- **Find no longer sends its results to the AutoFind exporter** (issue #5848). The Dashboard's **Find** button used
+  to email, save or post its results through the exporter set up in Settings › **AutoFind**, as an AutoFind does.
+  Now only an AutoFind (on import, or from a dataset's ⋯ **Run AutoFind**) sends them on its own. To send a Find's
+  results the same way, open the **AutoFind** tab in Find Results and press **Export**.
+
 ## 2026-12-20
 
 ### Added

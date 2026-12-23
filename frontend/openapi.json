@@ -10261,7 +10261,7 @@
         }
       ],
       "post": {
-        "description": "The Find Results dialog's **AutoFind** tab: a way to try the exporter and\nfield values set up on the Settings AutoFind tab without importing another\ndataset.  The payload is the run's own ``POST /api/auto-detect`` body, so\nwhat goes out is what a finished run sends, whatever the dialog lists; the\npause (``autofind_export_enabled``) holds back runs, not this button.\nThe exporter's own failure is reported in the status block, not as an\nerror, as a run's ``auto_export`` reports it.",
+        "description": "The Find Results dialog's **AutoFind** tab: a way to try the exporter and\nfield values set up on the Settings AutoFind tab without importing another\ndataset, and the way to send a Find's results there, which a Find never\ndoes on its own (#5848).  The payload is the run's own ``POST /api/auto-detect`` body, so\nwhat goes out is what a finished AutoFind sends, whatever the dialog lists; the\npause (``autofind_export_enabled``) holds back runs, not this button.\nThe exporter's own failure is reported in the status block, not as an\nerror, as a run's ``auto_export`` reports it.",
         "operationId": "export_autofind_run",
         "responses": {
           "200": {
@@ -10284,7 +10284,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "summary": "Send a finished run's results through the AutoFind exporter, as its finish did (#5584).",
+        "summary": "Send a finished run's results through the AutoFind exporter, as a finished AutoFind's are (#5584).",
         "tags": [
           "detector_scoring"
         ]
@@ -11879,7 +11879,7 @@
         }
       ],
       "post": {
-        "description": "The Dashboard's dataset \u22ef **Run AutoFind** sends no body, and the run scores\nthe dataset with every detector on the caller's AutoFind list that applies\nto it.  The Dashboard's big **Find** button sends ``detector_ids``, the\nticked detectors, and the run scores with those instead: drafts run as they\nare, without being moved to the AutoFind list.\n\nEither way the run sends the results to the caller's AutoFind exporter\nwhen one is set, and keeps them for the Find Results dialog\n(``GET /api/autofind/runs/<task_id>``).  Progress is reported on the\n``loading-tasks`` channel of ``GET /api/events`` under the returned\n``task_id``, on a task keyed to this dataset; its ``autofind`` block carries\nthe summary once it finishes.  Cancellable like any loading task.",
+        "description": "The Dashboard's dataset \u22ef **Run AutoFind** sends no body, and the run scores\nthe dataset with every detector on the caller's AutoFind list that applies\nto it.  The Dashboard's big **Find** button sends ``detector_ids``, the\nticked detectors, and the run scores with those instead: drafts run as they\nare, without being moved to the AutoFind list.\n\nWithout ``detector_ids`` the run sends its results to the caller's AutoFind\nexporter when one is set; with them it sends nothing on its own\n(``POST /api/autofind/runs/<task_id>/export`` does it by hand).  Either way\nthe results are kept for the Find Results dialog\n(``GET /api/autofind/runs/<task_id>``).  Progress is reported on the\n``loading-tasks`` channel of ``GET /api/events`` under the returned\n``task_id``, on a task keyed to this dataset; its ``autofind`` block carries\nthe summary once it finishes.  Cancellable like any loading task.",
         "operationId": "run_dataset_autofind",
         "requestBody": {
           "content": {

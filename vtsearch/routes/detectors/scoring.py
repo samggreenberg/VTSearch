@@ -1083,12 +1083,13 @@ def prep_autofind_run_browse(run_id: str):
 )
 @detector_scoring_bp.alt_response(409, description="No results exporter is set up for AutoFind.")
 def export_autofind_run(run_id: str):
-    """Send a finished run's results through the AutoFind exporter, as its finish did (#5584).
+    """Send a finished run's results through the AutoFind exporter, as a finished AutoFind's are (#5584).
 
     The Find Results dialog's **AutoFind** tab: a way to try the exporter and
     field values set up on the Settings AutoFind tab without importing another
-    dataset.  The payload is the run's own ``POST /api/auto-detect`` body, so
-    what goes out is what a finished run sends, whatever the dialog lists; the
+    dataset, and the way to send a Find's results there, which a Find never
+    does on its own (#5848).  The payload is the run's own ``POST /api/auto-detect`` body, so
+    what goes out is what a finished AutoFind sends, whatever the dialog lists; the
     pause (``autofind_export_enabled``) holds back runs, not this button.
     The exporter's own failure is reported in the status block, not as an
     error, as a run's ``auto_export`` reports it.
