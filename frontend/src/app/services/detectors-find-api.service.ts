@@ -104,8 +104,8 @@ export class DetectorsFindApiService {
     return prepAutofindRunBrowse(this.http, this.config.rootUrl, { run_id: runId }, context).pipe(map((r) => r.body));
   }
 
-  /** Send a finished run's results through the AutoFind exporter, as its
-   *  finish did (#5584): the Find Results dialog's AutoFind tab. Answers with
+  /** Send a finished run's results through the AutoFind exporter, as a
+   *  finished AutoFind's are (#5584): the Find Results dialog's AutoFind tab. Answers with
    *  the status a run records as `auto_export`, the exporter's own failure
    *  included; 404 once the run has aged out, 409 with no exporter set up. */
   exportAutofindRun(runId: string): Observable<AutoFindExportStatus> {

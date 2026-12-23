@@ -1642,7 +1642,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   get autofindHint(): string {
     return (
       this.scoreSelectionBlocker(false) ||
-      'Run every selected detector on every selected dataset, as AutoFind does, and show the results as each run finishes'
+      'Run every selected detector on every selected dataset and show the results as each run finishes'
     );
   }
 

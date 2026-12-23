@@ -1163,7 +1163,7 @@ describe('AutoDetectResultsModalComponent', () => {
   });
 
   // The AutoFind tab (#5584): Export sends the run through the exporter set
-  // up for AutoFind, as a finished run does, with read-only lines on what
+  // up for AutoFind, as a finished AutoFind does, with read-only lines on what
   // that is.
   describe('the AutoFind tab', () => {
     // No dataset id: the Browse warm-up (#4683) needs one, and is not under test here.
@@ -1204,7 +1204,7 @@ describe('AutoDetectResultsModalComponent', () => {
       autofindTab().click();
       await settleZoneless(fixture);
       const text = content();
-      expect(text).toContain("Export sends this run's 2 results via csv, as a finished run does");
+      expect(text).toContain("Export sends this run's 2 results via csv, as a finished AutoFind does");
       expect(text).toContain('Export results when AutoFind finishes');
       const readout = Array.from(fixture.nativeElement.querySelectorAll('.autofind-readout dt, .autofind-readout dd')).map(
         (el) => (el as HTMLElement).textContent?.trim(),
@@ -1212,7 +1212,7 @@ describe('AutoDetectResultsModalComponent', () => {
       expect(readout).toEqual(['Path:', '/out/run.csv']);
       expect(fixture.nativeElement.querySelector('.tab-content input')).toBeNull();
       expect(exportButton().disabled).toBe(false);
-      expect(exportButton().title).toBe("Send this run's results via csv, as a finished run does");
+      expect(exportButton().title).toBe("Send this run's results via csv, as a finished AutoFind does");
     });
 
     it('hides a password, shows a checkbox as Yes or No, and a blank as its default', async () => {

@@ -751,8 +751,9 @@ dataset_id, dataset_name}` (`trigger` is `"manual"` without `detector_ids` and
 [training-domain check](find.md#training-domain-overlap) reads *likely domain
 shift* on this dataset, each as `{detector_name, reference_dataset_name,
 frac_atypical, message}` (`message` being the warning's line, as Tune words
-it), for the run's notice (#5501). The results go to the
-caller's AutoFind exporter when one is set, and are served by
+it), for the run's notice (#5501). Without `detector_ids`, the results go to the
+caller's AutoFind exporter when one is set; a Find (with them) sends nothing on
+its own, so its `auto_export` is null (#5848). Either way they are served by
 [`GET /api/autofind/runs/{run_id}`](find.md#autofind-results). Cancel with
 `POST /api/dataset/cancel/{task_id}`.
 

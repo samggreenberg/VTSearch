@@ -773,7 +773,7 @@ export class AutoDetectResultsModalComponent implements OnInit {
   );
   /** Whether finished runs are held back from sending (#5170); a press here still sends. */
   readonly autofindPaused = computed(() => this.settingsState.settingsSignal()?.autofind_export_enabled === false);
-  /** What a finished run sends: every detector's Good at the run's own cut. */
+  /** What a finished AutoFind sends: every detector's Good at the run's own cut. */
   readonly autofindHitCount = computed(() =>
     Object.values(this.data().results || {}).reduce((n, result) => n + (result.hits || []).length, 0),
   );
@@ -1030,7 +1030,7 @@ export class AutoDetectResultsModalComponent implements OnInit {
   /** What Export does from the open tab, for its tooltip. */
   get exportAction(): string {
     if (this.activeTab() === AUTOFIND_TAB) {
-      return `Send this run's results via ${this.autofindExporterLabel()}, as a finished run does`;
+      return `Send this run's results via ${this.autofindExporterLabel()}, as a finished AutoFind does`;
     }
     const exp = this.activeExporter;
     return exp ? `Send the listed rows to ${exp.display_name || exp.name}` : 'Copy the listed rows to the clipboard';
@@ -1120,8 +1120,8 @@ export class AutoDetectResultsModalComponent implements OnInit {
   }
 
   /**
-   * Send the run through the exporter set up for AutoFind, as its finish did
-   * (#5584): the server runs the same export with the saved field values, on
+   * Send the run through the exporter set up for AutoFind, as a finished AutoFind
+   * is (#5584): the server runs the same export with the saved field values, on
    * the run's own results (every detector's Good at the run's cut, whatever
    * is listed), and answers with the status a run records as `auto_export`.
    * The exporter's own failure comes back in that status, so it is toasted

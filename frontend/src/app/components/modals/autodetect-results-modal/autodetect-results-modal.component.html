@@ -297,7 +297,7 @@
 
   <!-- Where the listed rows go: a tab per destination, Clipboard first, so
        what is chosen and what it opens are both in view (#5464); last, AutoFind
-       sends the run the way a finished run does (#5584). -->
+       sends the run the way a finished AutoFind does (#5584). -->
   <div class="tab-bar export-tabs" role="tablist" aria-label="Where to send the listed rows">
     <button type="button" class="tab export-tab" role="tab" [class.active]="activeTab() === 'clipboard'"
       [attr.aria-selected]="activeTab() === 'clipboard'" (click)="selectTab('clipboard')"
@@ -314,7 +314,7 @@
     @if (exporters().length) {
       <button type="button" class="tab export-tab" role="tab" [class.active]="activeTab() === AUTOFIND_TAB"
         [attr.aria-selected]="activeTab() === AUTOFIND_TAB" (click)="selectTab(AUTOFIND_TAB)"
-        title="Send this run's results through the exporter set up for AutoFind, as a finished run does">
+        title="Send this run's results through the exporter set up for AutoFind, as a finished AutoFind does">
         <vt-icon type="lightning" [size]="16"></vt-icon> AutoFind
       </button>
     }
@@ -327,15 +327,15 @@
         @if (!autofindExporterName()) {
           <p class="info-text">
             No results exporter is set up for AutoFind. Pick one on the Settings <strong>AutoFind</strong> tab, and
-            Export here sends these results the way a finished run does.
+            Export here sends these results the way a finished AutoFind does.
           </p>
         } @else {
           <p class="info-text">
             Export sends this run's {{ autofindHitCount().toLocaleString() }} result{{ autofindHitCount() === 1 ? '' : 's' }}
-            via <strong>{{ autofindExporterLabel() }}</strong>, as a finished run does: every detector's Good at the
+            via <strong>{{ autofindExporterLabel() }}</strong>, as a finished AutoFind does: every detector's Good at the
             run's own Threshold, whatever is listed above.
             @if (autofindPaused()) {
-              Finished runs send nothing on their own while <strong>Export results when AutoFind finishes</strong> is
+              A finished AutoFind sends nothing on its own while <strong>Export results when AutoFind finishes</strong> is
               off in Settings; Export here still does.
             }
           </p>

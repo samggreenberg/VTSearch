@@ -1461,14 +1461,14 @@ its contents). Below the list, the tabs say where the listed rows go:
 **Clipboard** first, then each exporter, with whatever it needs filled in
 under its tab, and last **AutoFind**, which sends the run through the
 exporter you set up on the Settings **AutoFind** tab exactly as a finished
-run does, so you can try that setup without importing another dataset; its
+AutoFind does, so you can try that setup without importing another dataset; its
 tab shows, read-only, what will go where. **Export** sends the rows, in the
 ticked columns and in the order listed, to the open tab's destination, and
 **Export and Close** does the same and closes the dialog. A detector with too few
 labels for a trained one runs as its typed description, or as the Goods'
 centroid, as in [Tune](#tuning-a-detector), and the dialog names it, with the
 labels it still needs. If you picked a results
-exporter on the Settings **AutoFind** tab, the run has already sent the
+exporter on the Settings **AutoFind** tab, an AutoFind has already sent its
 results there too, unless you untick **Export results when AutoFind
 finishes** there to pause it. If that export failed, the dialog says so
 the first time it opens the run. It doesn't repeat it when you open the
@@ -1504,8 +1504,9 @@ the listed items - the Good ones, or whichever side you switched to - in
 **&larr; Back to Find Results** there brings you back to the Dashboard with
 the results open again. While the dialog is open, the server starts building
 the map of the Good results whenever it has nothing else to do, so Browse often
-opens straight away. Like every AutoFind, the runs also go to your Settings
-**AutoFind** exporter when you have picked one.
+opens straight away. Unlike an AutoFind, a Find never sends its results to
+your Settings **AutoFind** exporter on its own; to send them there, press
+**Export** on the dialog's **AutoFind** tab.
 
 Every Find and AutoFind also checks each detector against the dataset it was
 trained on. When the dataset it ran on looks unlike that one, the Find Results

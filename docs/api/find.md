@@ -264,10 +264,11 @@ as for [AutoFind results](#autofind-results).
 POST /api/autofind/runs/{run_id}/export
 ```
 
-Sends run `run_id`'s results through the AutoFind results exporter, as the
-run's finish did (#5584): the Find Results dialog's **AutoFind** tab, a way to
-try the exporter and field values set up on the Settings **AutoFind** tab
-without importing another dataset. The payload is the run's own
+Sends run `run_id`'s results through the AutoFind results exporter, as a
+finished AutoFind's are (#5584): the Find Results dialog's **AutoFind** tab, a
+way to try the exporter and field values set up on the Settings **AutoFind** tab
+without importing another dataset, and to send a **Find** run's results there,
+which it never does on its own (#5848). The payload is the run's own
 [`POST /api/auto-detect`](#auto-detect) body
 (`media_type`, `detectors_run`, `results`, `missing_detectors`): every
 detector's Good at the run's own cut, whatever the dialog lists. The pause

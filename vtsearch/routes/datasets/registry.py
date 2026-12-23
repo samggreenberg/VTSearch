@@ -597,8 +597,10 @@ def run_dataset_autofind(body: dict, dataset_id: str):
     ticked detectors, and the run scores with those instead: drafts run as they
     are, without being moved to the AutoFind list.
 
-    Either way the run sends the results to the caller's AutoFind exporter
-    when one is set, and keeps them for the Find Results dialog
+    Without ``detector_ids`` the run sends its results to the caller's AutoFind
+    exporter when one is set; with them it sends nothing on its own
+    (``POST /api/autofind/runs/<task_id>/export`` does it by hand).  Either way
+    the results are kept for the Find Results dialog
     (``GET /api/autofind/runs/<task_id>``).  Progress is reported on the
     ``loading-tasks`` channel of ``GET /api/events`` under the returned
     ``task_id``, on a task keyed to this dataset; its ``autofind`` block carries

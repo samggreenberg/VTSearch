@@ -368,7 +368,7 @@ An abridged example; the full field list is `UserSettings` in
   `autofind_on_import` (default `true`) is whether a web import runs them: the
   Add Dataset dialog's **Run AutoFind** checkbox starts from it and each import
   writes it back. `autofind_export_enabled` (default `true`) is whether a web
-  run sends its results to `autofind_exporter`; `false` pauses the export
+  AutoFind sends its results to `autofind_exporter`; `false` pauses the export
   without forgetting the exporter or its configuration.
 - `import_alerts_enabled` (default `true`): whether the user wants to be
   alerted when an import they started finishes. It reaches the
