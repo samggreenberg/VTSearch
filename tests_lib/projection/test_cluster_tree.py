@@ -88,7 +88,7 @@ def found(monkeypatch):
 
 
 def _ids_of(*kinds: str) -> set[int]:
-    return {ID_OF[row] for row in np.flatnonzero(np.isin(KINDS, kinds))}
+    return {ID_OF[int(row)] for row in np.flatnonzero(np.isin(KINDS, kinds))}
 
 
 def _assert_sound(tree: ClusterTree, ids: set[int]) -> None:
