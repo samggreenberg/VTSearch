@@ -143,6 +143,10 @@ for the reason the 2-D map is: the tree is frozen once built.
   tile of its own, as at the Canvas's deepest zoom.
 - **The switch** sits in the Browse toolbar and the choice is remembered. The
   selection survives a switch; the place does not.
+- **The toolbar is the Canvas's own**, less the map-only tools: the same icon
+  buttons in the same order (`vt-icon` `zoom-in`, `zoom-fit`, `zoom-out`, then the
+  small and large `image` for thumbnail size), never text labels, with tooltips
+  reworded for groups. The switch is the one new control.
 
 ### Gestures, side by side
 
