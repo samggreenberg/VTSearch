@@ -355,14 +355,14 @@ def fit_cluster_tree(
     :class:`ClusteringUnavailable` when groups are possible and the clusterer
     is not installed.
     """
-    unit = np.array(matrix, dtype=np.float32, copy=True, order="C")
-    if unit.ndim != 2:
-        raise ValueError(f"matrix must be 2-D (N, d), got shape {unit.shape}")
-    n = len(unit)
+    mat = np.asarray(matrix, dtype=np.float32)
+    if mat.ndim != 2:
+        raise ValueError(f"matrix must be 2-D (N, d), got shape {mat.shape}")
+    n = len(mat)
     if len(ids) != n:
         raise ValueError(f"ids length {len(ids)} != matrix rows {n}")
     require_clusterer(n)
-    unit = _unit_rows(unit)
+    unit = _unit_rows(mat)  # a new array, so *matrix* may be read-only
     ids_arr = np.asarray(ids, dtype=np.int64)
     ranks = _ranks(ids_arr, order)
     root = _Group(np.arange(n))

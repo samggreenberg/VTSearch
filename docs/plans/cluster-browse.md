@@ -177,8 +177,10 @@ In the order they unblock each other. The first version is the first three.
 - **One neighbour graph per build** — compute the full-space nearest neighbours
   once and hand them to the 2-D map, the similarity order, the 5-D reduction and
   the vote, on both the CPU and the GPU path. Each UMAP rebuilds that graph
-  today: 1,500 photos on a 4-core CPU had their map in 6 s and their groups 7 s
-  later. A text dataset fits a 5-D reduction for its signposts too; share that.
+  today: for 10,000 photo vectors on a 4-core CPU the map took 5 s, the order
+  5 s and the groups 7 s. One projection job runs at a time, so a second Browse
+  opened meanwhile waits for all three. A text dataset fits a 5-D reduction for
+  its signposts too; share that.
   *Recommended Claude model: Opus.*
 
 <!-- item-sep -->
