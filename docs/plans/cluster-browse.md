@@ -10,6 +10,25 @@ nothing disappears on the way down.
 It is a view of the same dataset under the same Browse button, with a
 `Canvas | Clusters` switch. Nothing here trains, votes or scores.
 
+**The idea that holds it together: a group is a tile, and opening a group is
+zooming in.** Every gesture, button and panel means the same thing in both
+views. Only the middle of the page changes, and only in what "deeper" means: the
+Canvas magnifies the map, Clusters goes down the tree.
+
+## Decisions
+
+The owner's calls on #5850, 2026-12-23:
+
+- **A 5-D reduction may find the groups; the 768-d vectors decide who is in
+  them.**
+- **Other opens as one scrolling grid**, in the dataset's 1-D UMAP order. It is
+  not clustered again.
+- **Gestures copy the Canvas**: click selects a whole group, right-click lists it
+  in the left panel in 1-D order, double-click opens it.
+- **Both views everywhere Browse opens**, from the first version: whole datasets,
+  Find results and Tune positives. After items are removed, a few empty or
+  trivial branches are acceptable.
+
 ## The tree
 
 ### What it must guarantee
@@ -31,8 +50,7 @@ each own a contiguous slice of it. A node's sub-groups are consecutive
 sub-slices, and its Other is the rest of its slice. "Every split adds up" is
 then true by construction, a member list is a slice (so paging is free), and
 the whole tree costs one id per item however deep it goes. Inside a leaf or an
-Other, the slice follows the dataset's similarity order, so look-alikes sit
-together.
+Other, the slice follows the dataset's 1-D similarity order.
 
 This is the shape of the two derived caches Browse already keeps beside a
 dataset, the similarity order (`vtscore/projection/similarity_order.py`) and a
@@ -45,9 +63,9 @@ the ready / building / error answer.
 ### How to pick the groups
 
 Five ways of building the tree, tried on 5,000 COCO photos (val2017, the app's
-SigLIP vectors; the density methods used a minimum group of 17). "Other, first screen" is the share of the
-dataset in no group at the top. "Other, anywhere" is the share whose path ends in
-some Other rather than in a smallest group.
+SigLIP vectors; the density methods used a minimum group of 17). "Other, first
+screen" is the share of the dataset in no group at the top. "Other, anywhere" is
+the share whose path ends in some Other rather than in a smallest group.
 
 | Method | Groups, first screen | Other, first screen | Other, anywhere | Mean clicks to an item's last stop |
 |---|---|---|---|---|
@@ -57,7 +75,7 @@ some Other rather than in a smallest group.
 | Density clusters on a 5-D reduction | 17 | 4% | 32% | 2.5 |
 | **Same, then 768-d neighbours settle who belongs** | 17 | **1.5%** | **23%** | 2.7 |
 
-**Proposed: the last row.** Reduce to 5-D with UMAP, find nested density clusters
+**Chosen: the last row.** Reduce to 5-D with UMAP, find nested density clusters
 there with the layered clusterer Toponymy already ships (it needs no text, so it
 runs for images), then decide membership in the full space: an item the
 clusterer left out joins a sub-group when more than half of its 15 nearest
@@ -72,8 +90,8 @@ clusterer left out joins a sub-group when more than half of its 15 nearest
 - **Why not the coverage atlas.** It is free, but it has no Other, splits only
   three ways, and takes six clicks. It is a coverage index and stays one.
 
-Two more seeds of the 5-D reduction gave 16 and 18 groups, the same 1.5% and
-1.6% in Other, and 24% and 25% anywhere. That is one dataset, one embedder and
+Two more seeds of the 5-D reduction gave 16 and 18 groups, 1.6% and 1.5% in
+Other on the first screen, and 24% and 25% anywhere. That is one dataset, one embedder and
 one size; the tuning item below owes the rest.
 
 **Cost.** The clusterer is cheap (1.4 s for 100k synthetic 5-D points on a
@@ -92,22 +110,22 @@ for the reason the 2-D map is: the tree is frozen once built.
 
 ```text
 ┌───────────┬──────────────────────────────────────────────────┬───────────┐
-│ Details   │ [Canvas|Clusters]  [↑ Up]                  [- +]  │ Selection │
-│           ├──────────────────────────────────────────────────┤ (0)       │
-│ the item  │ [All 5,000] (Other 77) › [▣▣ 1,133] (Other 72)    │           │
-│ under the ├──────────────────────────────────────────────────┤ as on the │
-│ pointer   │ 1,133 = 6 groups + 72 in Other. Left in Other on  │ Canvas    │
-│ or        │ the way here: 77. In groups you passed: 3,790.    │           │
-│ clicked   │ ┌1─ 386 · 34% ───────── ☐┐ ┌2─ 179 · 16% ───── ☐┐ │           │
-│           │ │ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣        │ │ ▣ ▣ ▣              │ │           │
-│           │ │ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣        │ │ ▣ ▣ ▣              │ │           │
-│           │ │ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣        │ │ ▣ ▣ ▣              │ │           │
-│           │ └────────────────────────┘ └────────────────────┘ │           │
-│           │ ┌3─ 173 ── ☐┐ ┌4─ 166 ── ☐┐ ┌5─ 106 ── ☐┐  …      │           │
-│           │ │ ▣ ▣ ▣ ▣   │ │ ▣ ▣ ▣ ▣   │ │ ▣ ▣ ▣     │         │           │
-│           │ └───────────┘ └───────────┘ └───────────┘         │           │
-│           │ ┌0╌ Other 72 · 6% ╌ in none of the 6 groups ╌ ☐ ┐ │           │
-│           │ ╎ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣                      ╎ │           │
+│ Details:  │ [Canvas|Clusters]      [zoom + fit -] [size - +] │ Selection │
+│ 173 items ├──────────────────────────────────────────────────┤ (1,098)   │
+│ ┌───────┐ │ [All 5,000] Other 77 › [▣▣ 1,133] Other 72       │           │
+│ │ large │ ├──────────────────────────────────────────────────┤ ▣ ▣ ▣     │
+│ │ view  │ │ 1,133 = 6 groups + 72 in Other. Left in Other on │ ▣ ▣ ▣     │
+│ └───────┘ │ the way here: 77. In groups you passed: 3,790.   │ ▣ ▣ ▣     │
+│           │ ┌ 386 · 34% ────────────┐ ┏ 179 · 16% ━━━━━━━━━┓ │ ▣ ▣ ▣     │
+│ ▣ ▣ ▣ ▣   │ │ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣       │ ┃ ▣ ▣ ▣    selected  ┃ │           │
+│ ▣ ▣ ▣ ▣   │ │ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣       │ ┃ ▣ ▣ ▣              ┃ │ as on the │
+│ ▣ ▣ ▣ ▣   │ │ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣       │ ┃ ▣ ▣ ▣              ┃ │ Canvas    │
+│ the group │ └───────────────────────┘ ┗━━━━━━━━━━━━━━━━━━━━┛ │           │
+│ you right-│ ┌ 173 ──────┐ ┌ 166 ──────┐ ┌ 106 ──────┐  …     │           │
+│ clicked,  │ │ ▣ ▣ ▣ ▣   │ │ ▣ ▣ ▣ ▣   │ │ ▣ ▣ ▣     │        │           │
+│ in 1-D    │ └───────────┘ └───────────┘ └───────────┘        │           │
+│ order     │ ┌ Other 72 · 6% · in none of the 6 groups above ┐│           │
+│           │ │ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣                         ││           │
 └───────────┴──────────────────────────────────────────────────┴───────────┘
 ```
 
@@ -115,63 +133,83 @@ for the reason the 2-D map is: the tree is frozen once built.
   row's height follows its share of the items and its columns split by size, with
   a floor of one row of three. The exact count and percentage are printed on
   every group, since the floor makes small groups look bigger than they are.
-- **Other is pinned to the bottom** at every split that has one, dashed, always
-  in view while the groups above it scroll.
+- **Other is pinned to the bottom** of every split that has one, in view while
+  the groups above it scroll. It takes every gesture a group takes.
 - **The path is the record of what was left behind.** Each step shows the group
   you opened and, beside it, that step's Other with its count. Clicking either
   goes there. A group without a name is shown by two of its own thumbnails.
-- **A group with no sub-groups, and every Other, opens as a flat grid** with
-  look-alikes side by side: `vt-browse-bin-member-grid`, already virtual-scrolled.
-- **Moving around.** Click a group, or press its number (1–9, and 0 for Other).
-  Backspace, Esc or Up goes back one step. Each step is a browser history entry.
-- **Selecting.** The box in a group's corner selects everything in it. In a flat
-  grid a click selects one item, as in the bin details panel today.
-- **The switch.** `Canvas | Clusters` sits in the Browse toolbar and the choice is
-  remembered. The selection survives a switch; the place does not.
+- **The bottom of the tree is a flat grid.** A group with no groups inside, and
+  every Other, opens as a grid of its items in 1-D order. There each item is a
+  tile of its own, as at the Canvas's deepest zoom.
+- **The switch** sits in the Browse toolbar and the choice is remembered. The
+  selection survives a switch; the place does not.
+
+### Gestures, side by side
+
+| Gesture | On the Canvas today | In Clusters |
+|---|---|---|
+| Hover | Preview the tile's picture | Preview the thumbnail under the pointer |
+| Click | Select the tile's items; clear them if any were selected | The same, for the group, Other or item |
+| Selected look | Solid ring for all of a tile, dashed for part of it | The same rings on a group |
+| Right-click | List the tile in the left panel | List the group in the left panel |
+| Double-click | Zoom in there | Open that group |
+| `+`, Zoom in | Zoom in | Open the group last pointed at or focused |
+| Double right-click on empty space, `-`, Zoom out | Zoom out | Up one level |
+| Zoom to fit | The whole map | Back to All |
+| Arrow keys | Pan | Move between groups |
+| Ctrl-A | Select everything in view | Select everything in the open group, Other included |
+| Wheel | Zoom | **Scroll** |
+
+The wheel is the one gesture that cannot carry over: a level can hold more
+groups than fit the screen, and something has to scroll it.
+
+Click and double-click already share a tile on the Canvas, which holds the select
+back until the double-click window passes and drops it if a second click lands.
+The group cards need the same rule, so share the code. Each step down is also a
+browser history entry, so the browser's Back goes up.
+
+### The left panel's order
+
+The left panel does not use the 1-D order today. It walks a tile's items along a
+curve over the 2-D map (`_hilbert_order` in `vtscore/projection/pyramid.py`). The
+1-D UMAP order exists beside it and already serves the Find results list. For one
+panel to read the same way from either view, move the Canvas's panel onto the 1-D
+order too: that is the **Bin-popup ordering** item in
+[`vtsbrowse.md`](vtsbrowse.md), and it belongs with the first version of this.
 
 ## Conflicts with what exists
 
 | Where they meet | The conflict | Proposed answer |
 |---|---|---|
-| **A click on the Canvas selects; a click here opens** | The same gesture means two things in two views of one page. | Open on click, select by the box. The Canvas has zoom for going deeper; here the click is the only natural "go in". |
 | **Three hierarchies over one set of vectors** | The coverage atlas, Toponymy's topics and this tree will disagree about the same dataset. | Accept it for the atlas, which users never see. For text datasets, build the topics from this tree's groups, so the Canvas signposts and the groups agree. |
 | **Toponymy is off for images, and optional** | Signposts are gated on text and on the library being installed. | Use only its clusterer, behind a new gate that needs neither text nor a name. Without the library, Clusters says it is unavailable; the Canvas is untouched. |
 | **Browse prep gets slower** | One more UMAP fit in the build that the ingest stage, the Browse button and subset maps all share (`fit_and_install_layout`). | Fit the tree after the map is saved, as the similarity order is, so the Canvas opens as fast as today. Clusters shows a progress bar if opened early. |
-| **Browse over part of a dataset** | Tune positives and Find results lay out a temporary subset. A tree of the whole dataset is the wrong tree for them. | Fit one for the subset, in memory only. |
-| **Verify in Tune's Browse removes items** | The map drops them without a refit. | The tree does the same: shrink the slices, recount, and drop a group left empty. |
+| **Browse over part of a dataset** | Tune positives and Find results lay out a temporary subset. A tree of the whole dataset is the wrong tree for them, and the 1-D order is only fitted for whole datasets. | Fit a tree for the subset, in memory only. Take the 1-D order from the dataset where it covers the items, and fit one where it does not. |
+| **Verify in Tune's Browse removes items** | The map drops them without a refit. | Filter the removed ids out of the slices and recount, so the counts stay right. Groups that end up empty or holding a single group may stay; no refit. |
 | **Items added or deleted later** | Node numbers and member lists go stale. | Stamp the tree with an id; a request against an old one answers 409 and the view reloads, as the People view does. Deletions prune, additions refit. |
-| **"In view" actions** | Ctrl-A, the marquee, the minimap, the legend, zoom and signposts all assume a map. | Hide the map-only ones in Clusters. Ctrl-A selects the open group, Other included. |
+| **Map-only tools** | The marquee, the minimap, the legend and the signposts have nothing to act on here. | Hide them in Clusters. The path takes the minimap's job of saying where you are. |
 | **`browse-view` is already near 2,000 lines** | It mixes the page (panels, selection, audio, verify) with the canvas. Its styles use 6.2 kB of the 8 kB the build allows. | Split the canvas half into its own component first, with no visible change. Then add the cluster view beside it. |
-| **Text has no thumbnails** | A grid of blank tiles says nothing. | Rows of opening lines in place of a grid, plus the topic name where there is one. |
+| **Text has no thumbnails** | The Canvas draws text as coloured density tiles, which say nothing inside a card. | Rows of opening lines in place of a grid. Topic names later. |
 | **Face datasets already have People** | On faces, small groups are roughly people. | Keep both. People is the calibrated answer; Clusters also shows groups larger than one person. |
 | **Screenshots, guide, hints** | The Browse toolbar changes in every shot of it, and the guide describes one view. | Queue the reshoots, add one new shot, one guide section and one hint. |
 
 Blurring, hover preview, audio on hover, the details panel and the selection
 panel carry over: all of them work on item ids, not on map positions.
 
-## Questions to settle first
-
-1. **May a 5-D reduction help find the groups?** Proposed: yes, with membership
-   settled in 768-d.
-2. **What is inside Other?** Proposed: a flat grid, look-alikes together. In the
-   test tree the largest Other held 85 items.
-3. **What does clicking a group do?** Proposed: open it.
-4. **Where does the switch appear first?** Proposed: Dashboard Browse, then Find
-   results and Tune.
-
 ## Open work
 
-In the order they unblock each other.
+In the order they unblock each other. The first version is the first four.
 
 <!-- item-sep -->
 
 - **Build, store and serve the cluster tree** — a new `cluster_tree` module in
   `vtscore/projection/`: the 5-D reduction, the layered clusters, the 768-d
   neighbour vote, thumbnails picked bottom-up, one permutation plus node slices.
-  Kept with the dataset, fitted after the map in `fit_and_install_layout`, and
-  served by routes for one node (its groups, its Other, counts, thumbnail ids)
-  and for a page of its members. Tests hold the guarantees above on synthetic
-  vectors, including a dataset with no clusters.
+  Fitted after the map in `fit_and_install_layout`, for whole datasets (kept with
+  the dataset) and for subsets (in memory). Served by routes for one node (its
+  groups, its Other, counts, thumbnail ids) and for its members. Removing items
+  filters the slices. Tests hold the guarantees above on synthetic vectors,
+  including a dataset with no clusters.
   *Recommended Claude model: Opus. A tree that is subtly wrong still looks right.*
 
 <!-- item-sep -->
@@ -183,10 +221,17 @@ In the order they unblock each other.
 
 <!-- item-sep -->
 
+- **One order in the left panel** — the Bin-popup ordering item, owned by
+  [`vtsbrowse.md`](vtsbrowse.md) and pulled into this version.
+  *Recommended Claude model: Sonnet.*
+
+<!-- item-sep -->
+
 - **The Clusters view** — the switch, path, group cards, pinned Other, flat
-  grids and keys, on the split above, for every media type with thumbnails.
-  Brings the guide section, the hint, the new screenshot and the reshoot queue
-  entry. *Recommended Claude model: Sonnet, once the first two have landed.*
+  grids and the gesture table, on the split above, everywhere Browse opens and for
+  every media type. Text cards show opening lines. Brings the guide section, the
+  hint, the new screenshot and the reshoot queue entry.
+  *Recommended Claude model: Opus, for the gesture and selection parity.*
 
 <!-- item-sep -->
 
@@ -206,13 +251,7 @@ In the order they unblock each other.
 
 <!-- item-sep -->
 
-- **Clusters over Find results and Tune positives** — the subset tree, and
-  pruning it when Verify removes items. *Recommended Claude model: Sonnet.*
-
-<!-- item-sep -->
-
-- **Text groups** — opening lines in place of thumbnails, and topics built from
-  this tree so its names and the Canvas signposts agree.
-  *Recommended Claude model: Opus for the topics, Sonnet for the cards.*
+- **Names for text groups** — build the topics from this tree, so its names and
+  the Canvas signposts agree. *Recommended Claude model: Opus.*
 
 <!-- item-sep -->
