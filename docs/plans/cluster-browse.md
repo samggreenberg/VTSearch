@@ -29,82 +29,21 @@ The owner's calls on #5850, 2026-12-23:
   Find results and Tune positives. After items are removed, a few empty or
   trivial branches are acceptable.
 
-## The tree
+## Background: the tree is built and served
 
-### What it must guarantee
+Every Browse layout, of a whole dataset or of part of one, now brings a tree of
+groups with it. How it is found and why is in
+[`vtscore/docs/packages/projection.md`](../../vtscore/docs/packages/projection.md#the-tree-of-groups),
+and the routes a view reads are in [`docs/api/clusters.md`](../api/clusters.md).
+Nothing in the app shows it yet. What the view can count on:
 
 - **Every split adds up.** A group's items are exactly its sub-groups' items
-  plus its Other. The counts on screen always sum to the parent's count.
-- **The vectors decide, never the text.** A group exists because of where its
-  items sit in the embedding space. Names, where a dataset has them, are
+  plus its Other, so the counts on screen always sum to the parent's count.
+- **The vectors decide, never the text.** Names, where a dataset has them, are
   decoration: two groups called "Dogs" inside "Dogs" are fine.
-- **A parent's thumbnails come from its children.** They are drawn from the
-  sub-groups in proportion to size, so a picture seen on a group is found again
-  one level down.
-- **Ids only.** The tree stores item ids, never vectors.
-
-### Storage: one ordering of the ids
-
-Store the dataset as **one permutation of its ids**, plus a list of nodes that
-each own a contiguous slice of it. A node's sub-groups are consecutive
-sub-slices, and its Other is the rest of its slice. "Every split adds up" is
-then true by construction, a member list is a slice (so paging is free), and
-the whole tree costs one id per item however deep it goes. Inside a leaf or an
-Other, the slice follows the dataset's 1-D similarity order.
-
-This is the shape of the two derived caches Browse already keeps beside a
-dataset, the similarity order (`vtscore/projection/similarity_order.py`) and a
-Face dataset's people (`vtscore/datasets/people.py`), and it qualifies for the
-same exception to "No Persisted Vectors": a pure function of the pickle,
-checked against the live ids on read, deleted with the dataset, and costing only
-time to lose. Follow their pattern for the context slot, the container entry and
-the ready / building / error answer.
-
-### How to pick the groups
-
-Five ways of building the tree, tried on 5,000 COCO photos (val2017, the app's
-SigLIP vectors; the density methods used a minimum group of 17). "Other, first
-screen" is the share of the dataset in no group at the top. "Other, anywhere" is
-the share whose path ends in some Other rather than in a smallest group.
-
-| Method | Groups, first screen | Other, first screen | Other, anywhere | Mean clicks to an item's last stop |
-|---|---|---|---|---|
-| The coverage atlas already in the pickle (k-means, 3-way) | 3 | none | none | 5.9 |
-| k-means in 768-d, misfits to Other | 8 | 12% | 38% | 2.2 |
-| Density clusters straight in 768-d | 8 | 65% | 77% | 0.6 |
-| Density clusters on a 5-D reduction | 17 | 4% | 32% | 2.5 |
-| **Same, then 768-d neighbours settle who belongs** | 17 | **1.5%** | **23%** | 2.7 |
-
-**Chosen: the last row.** Reduce to 5-D with UMAP, find nested density clusters
-there with the layered clusterer Toponymy already ships (it needs no text, so it
-runs for images), then decide membership in the full space: an item the
-clusterer left out joins a sub-group when more than half of its 15 nearest
-768-d neighbours are in it, and stays in Other when not.
-
-- **Why not cluster in 768-d alone.** Density clustering needs dense spots, and
-  distances in 768-d are too even to have them: two thirds of the dataset lands
-  in Other on the first screen, and a third still does after the neighbour vote.
-- **Why not k-means.** It cuts space into the number of pieces it is told to,
-  whether or not the data has them, and needs a second rule to have an Other at
-  all.
-- **Why not the coverage atlas.** It is free, but it has no Other, splits only
-  three ways, and takes six clicks. It is a coverage index and stays one.
-
-Two more seeds of the 5-D reduction gave 16 and 18 groups, 1.6% and 1.5% in
-Other on the first screen, and 24% and 25% anywhere. That is one dataset, one embedder and
-one size; the tuning item below owes the rest.
-
-**Cost.** The clusterer is cheap (1.4 s for 100k synthetic 5-D points on a
-4-core CPU). The 5-D UMAP is the expense, and it is one more UMAP fit beside
-the 2-D map and the 1-D similarity order. Each fit rebuilds the same
-nearest-neighbour graph today, and the neighbour vote wants that graph too, so
-computing it once and sharing it is the obvious saving. A text dataset already
-fits a 5-D reduction for its signposts; share that as well.
-
-**Edge cases.** The clusterer raises when it finds too few clusters, so a small
-or shapeless dataset gets a tree with no groups, shown as one flat grid. Its
-result is not reproducible run to run (nor is the unseeded UMAP), which is safe
-for the reason the 2-D map is: the tree is frozen once built.
+- **A parent's thumbnails come from its children**, so a picture seen on a group
+  is found again one level down.
+- **A small or shapeless dataset has no groups**, and is shown as one flat grid.
 
 ## Rough UI
 
@@ -186,11 +125,8 @@ order too: that is the **Bin-popup ordering** item in
 | Where they meet | The conflict | Proposed answer |
 |---|---|---|
 | **Three hierarchies over one set of vectors** | The coverage atlas, Toponymy's topics and this tree will disagree about the same dataset. | Accept it for the atlas, which users never see. For text datasets, build the topics from this tree's groups, so the Canvas signposts and the groups agree. |
-| **Toponymy is off for images, and optional** | Signposts are gated on text and on the library being installed. | Use only its clusterer, behind a new gate that needs neither text nor a name. Without the library, Clusters says it is unavailable; the Canvas is untouched. |
-| **Browse prep gets slower** | One more UMAP fit in the build that the ingest stage, the Browse button and subset maps all share (`fit_and_install_layout`). | Fit the tree after the map is saved, as the similarity order is, so the Canvas opens as fast as today. Clusters shows a progress bar if opened early. |
-| **Browse over part of a dataset** | Tune positives and Find results lay out a temporary subset. A tree of the whole dataset is the wrong tree for them, and the 1-D order is only fitted for whole datasets. | Fit a tree for the subset, in memory only. Take the 1-D order from the dataset where it covers the items, and fit one where it does not. |
-| **Verify in Tune's Browse removes items** | The map drops them without a refit. | Filter the removed ids out of the slices and recount, so the counts stay right. Groups that end up empty or holding a single group may stay; no refit. |
-| **Items added or deleted later** | Node numbers and member lists go stale. | Stamp the tree with an id; a request against an old one answers 409 and the view reloads, as the People view does. Deletions prune, additions refit. |
+| **The clustering library is optional** | A server can lack it, and then has no tree (`unavailable`). | Clusters says so; the Canvas is untouched. |
+| **Items added or deleted later** | An open view holds group ids. A deletion keeps them, with smaller counts and some groups gone or trivial; an addition ends the tree. | Read the split again after a removal. On a 409 `clusters_changed`, start again from All, as the People view does. |
 | **Map-only tools** | The marquee, the minimap, the legend and the signposts have nothing to act on here. | Hide them in Clusters. The path takes the minimap's job of saying where you are. |
 | **`browse-view` is already near 2,000 lines** | It mixes the page (panels, selection, audio, verify) with the canvas. Its styles use 6.2 kB of the 8 kB the build allows. | Split the canvas half into its own component first, with no visible change. Then add the cluster view beside it. |
 | **Text has no thumbnails** | The Canvas draws text as coloured density tiles, which say nothing inside a card. | Rows of opening lines in place of a grid. Topic names later. |
@@ -202,19 +138,9 @@ panel carry over: all of them work on item ids, not on map positions.
 
 ## Open work
 
-In the order they unblock each other. The first version is the first four.
+In the order they unblock each other. The first version is the first three.
 
 <!-- item-sep -->
-
-- **Build, store and serve the cluster tree** — a new `cluster_tree` module in
-  `vtscore/projection/`: the 5-D reduction, the layered clusters, the 768-d
-  neighbour vote, thumbnails picked bottom-up, one permutation plus node slices.
-  Fitted after the map in `fit_and_install_layout`, for whole datasets (kept with
-  the dataset) and for subsets (in memory). Served by routes for one node (its
-  groups, its Other, counts, thumbnail ids) and for its members. Removing items
-  filters the slices. Tests hold the guarantees above on synthetic vectors,
-  including a dataset with no clusters.
-  *Recommended Claude model: Opus. A tree that is subtly wrong still looks right.*
 
 <!-- item-sep -->
 
@@ -250,7 +176,9 @@ In the order they unblock each other. The first version is the first four.
 
 - **One neighbour graph per build** — compute the full-space nearest neighbours
   once and hand them to the 2-D map, the similarity order, the 5-D reduction and
-  the vote, on both the CPU and the GPU path.
+  the vote, on both the CPU and the GPU path. Each UMAP rebuilds that graph
+  today: 1,500 photos on a 4-core CPU had their map in 6 s and their groups 7 s
+  later. A text dataset fits a 5-D reduction for its signposts too; share that.
   *Recommended Claude model: Opus.*
 
 <!-- item-sep -->

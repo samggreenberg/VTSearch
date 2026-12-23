@@ -12,6 +12,18 @@ instead, since every commit on `dev` is effectively a new app release.)
 
 ### Added
 
+- **`vtscore.projection.cluster_tree`: a dataset as a tree of groups** (issue #5850). `fit_cluster_tree(matrix, ids,
+  *, order=None, embedder="", random_state=None, on_heartbeat=None)` returns a `ClusterTree`: one permutation of the
+  ids plus `ClusterNode`s that each own a contiguous slice of it, so a group's sub-groups and its Other always add up.
+  A 5-D UMAP and Toponymy's layered clusterer find the groups, needing no text, and full-space neighbours decide who is
+  in them. Without `toponymy` it raises `ClusteringUnavailable`. `vtscore.projection.cluster_service` keeps one per
+  dataset: `cluster_tree_for`, `ensure_cluster_tree`, and `request_cluster_tree` for a view to poll.
+  `fit_and_install_layout` now fits it after every layout, best-effort, which makes a Browse build longer but not the
+  wait for its map. A whole dataset's is stored in the container (`container.append_cluster_tree` /
+  `read_cluster_tree`, ids only). `DatasetContext.reset_derived_caches` gains the `clusters=True` family, and
+  `similarity_order.stored_similarity_order` (the stored order, never a fit) is now public. All additive. See
+  [`docs/packages/projection.md` § The tree of groups](docs/packages/projection.md#the-tree-of-groups).
+
 - **Browse signposts can be named by an LLM** (issue #5797). New `vtscore.projection.signpost_namers` module:
   the `signpost_labeler` knob (`"keyphrase"`, the default, or `"llm"`) picks the namer, and
   `signpost_llm_provider` / `signpost_llm_model` / `signpost_llm_base_url` set up one of Toponymy's bundled

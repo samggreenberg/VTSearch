@@ -956,7 +956,8 @@ sent by the client; `meta` reports it as `bin_shape`. Every read endpoint takes
 full-dataset one. Nothing here persists vectors: the layout is derived from the
 dataset's own embeddings (see `vtscore.projection.service`). A full-dataset fit
 also fits the dataset's 1-D similarity order once the map is ready, the order
-[`POST /api/medias/similarity-order`](medias.md#similarity-order) sorts by.
+[`POST /api/medias/similarity-order`](medias.md#similarity-order) sorts by, and
+every fit then finds the [groups](clusters.md) of the items it laid out.
 
 | Method | Path | Purpose |
 |--------|------|---------|

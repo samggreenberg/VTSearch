@@ -87,6 +87,7 @@ Per-dataset mutable state. One context per loaded dataset.
 | `_emb_sidecar_disabled` | `bool` | One-way latch: once an in-place vector rewrite happens, this context never reads the on-disk matrix sidecar again |
 | `_region_matrix*` | | The same cache expanded to one row per `(media, region)` pair, for patch-region embedders |
 | `_origin_key_index` / `_md5_index` / `_name_index` / `_lookup_index_revision` | | Cached `build_media_lookup` tables, keyed on `media_revision` |
+| `_cluster_tree` / `_cluster_job_id` | | The [tree of groups](projection.md#the-tree-of-groups) with the live ids it was last checked against, and the job a view was told to wait on (`_subset_cluster_*` for the subset layout's). Only `cluster_service` touches them |
 | `_projection` / `_pyramids` / `_full_job_id` | | VTSBrowse: the frozen UMAP layout, per-bin-shape tile pyramids, and the in-flight build job |
 | `_subset_*` | | The same three, for an ephemeral subset layout (e.g. a Find run's positives) |
 | `_region_labels` / `_subset_region_labels` / `_relabel_job_id` | | VTSBrowse region signposts for each layout, plus the in-flight relabel job |

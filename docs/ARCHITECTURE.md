@@ -849,7 +849,7 @@ summary; the field-by-field tables are in
 
 | Context | Key state |
 |---------|-----------|
-| `DatasetContext` | `medias` (plus the `media_revision` counter every cache keys on), `coverage_atlas`, `dataset_display_name`, the role-typed embedder binding (`text` / `patch` / `structural` embedder *names*), and a family of lazily-built, revision-keyed caches: the `(N, D)` embedding matrix and its patch-expanded region matrix, the origin/md5/name lookup indexes, the VTSBrowse projection + per-bin-shape pyramids + region signposts, and their subset-layout twins, the 1-D similarity order that lists of its items sort look-alikes together by (fit with the full-dataset layout, or on its own for Face), and a Face dataset's people (its faces merged into people at the face ball's floor, `vtscore.datasets.people`); plus the Blur / Unblur overrides and the cached blurred-id set (`vtscore.datasets.blur_state`) |
+| `DatasetContext` | `medias` (plus the `media_revision` counter every cache keys on), `coverage_atlas`, `dataset_display_name`, the role-typed embedder binding (`text` / `patch` / `structural` embedder *names*), and a family of lazily-built, revision-keyed caches: the `(N, D)` embedding matrix and its patch-expanded region matrix, the origin/md5/name lookup indexes, the VTSBrowse projection + per-bin-shape pyramids + region signposts, and their subset-layout twins, the 1-D similarity order that lists of its items sort look-alikes together by (fit with the full-dataset layout, or on its own for Face), the tree of groups behind Cluster Browse and its subset-layout twin (fit after either layout, `vtscore.projection.cluster_service`), and a Face dataset's people (its faces merged into people at the face ball's floor, `vtscore.datasets.people`); plus the Blur / Unblur overrides and the cached blurred-id set (`vtscore.datasets.blur_state`) |
 | `DetectorContext` | Vote state (`good_votes`, `bad_votes`, `label_history`, `label_history_base`, `vote_click_times`, `vote_region_boxes`, `vote_provenance`, `click_counter`), sort and Find state (`last_learned_scores`, `textsort_suggestions`, `find_mode`, `find_initial_labels`, `find_scores`, `verified_ids`), the balance (`beta` / `beta_seeded`, #4413), in-memory training artefacts (`training_medias`, `label_embeddings` / `label_local_features` and their region variants, `model`, `structural_verification_cache`, `threshold`), the line's caches (`calibration_cache`, `anchored_cut_cache`, `labels_line`, `centroid_line`, and `line_ranking`, the ranking the line keeps a set of), Tune's test and the spot check (`line_test`, `precision_check`, `precision_check_run`), the cached labelset, and `labelset_source` |
 
 Every cached vector on either context is **in-memory only** — see the
@@ -1552,6 +1552,21 @@ view (`/people/:datasetId`, [FRONTEND.md](FRONTEND.md#people-view-componentspeop
 lists the people, a person's faces and who they appear with; only the photos
 two people share are read out of the Image sibling. Like a collapsed photo, a
 person is presentation over faces: no votes, labels or counts move to it.
+
+**Cluster Browse** (#5850) reads any dataset as a tree of groups. The tree
+(`vtscore.projection.cluster_tree`) is one permutation of the media ids plus
+nodes that each own a contiguous slice of it, so a group's sub-groups and its
+Other add up by construction. A 5-D UMAP and Toponymy's layered clusterer find
+the groups, which needs no text, and the full-space neighbours decide who is in
+them. `vtscore.projection.cluster_service` fits it after every Browse layout,
+once the map can be opened, and best-effort: a failed fit costs the groups and
+not the map. A whole dataset's tree is stored in the container as ids and
+stamps (never a vector) and checked against the live items on every read. A
+subset's stays in memory with its layout. Removed items are dropped from the
+slices, so ids read before a removal stay good. `vtsearch/routes/clusters.py`
+serves one split at a time ([API](api/clusters.md)), and an id read under
+another tree is a 409, as for People. The view on it is still to come
+([plan](plans/cluster-browse.md)).
 
 ### Reference (no-copy) imports and lazy clips
 

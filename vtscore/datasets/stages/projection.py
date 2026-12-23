@@ -16,7 +16,8 @@ configured. What is left in this module is the load-pipeline wiring: progress
 reporting through the loading tracker, and the best-effort contract.
 
 The 1-D similarity order comes with the 2-D layout (the shared build fits it
-once the layout is saved, #5464).  A Face dataset gets its order whether or not
+once the layout is saved, #5464), and so does the tree of groups behind Cluster
+Browse (#5850, :mod:`vtscore.projection.cluster_service`).  A Face dataset gets its order whether or not
 the layout is pre-built, since its example picker lists its items in that order
 (#5465); that stage is wired here too, by the same contract, and its fit lives
 in :mod:`vtscore.projection.similarity_order`.  So is a Face dataset's people

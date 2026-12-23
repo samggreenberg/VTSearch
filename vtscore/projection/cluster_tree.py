@@ -5,8 +5,7 @@ root holds a handful of groups, each group the groups inside it, and so on
 down.  Every split also has an **Other**: the items of a group that are in none
 of its sub-groups.  This module is the tree and its fit, from vectors in to
 ids out; :mod:`vtscore.projection.cluster_service` keeps one per dataset.
-``docs/plans/cluster-browse.md`` has the measurements behind the method and the
-view that is to come.
+``vtscore/docs/packages/projection.md`` has the measurements behind the method.
 
 **How a tree is fit.**
 
