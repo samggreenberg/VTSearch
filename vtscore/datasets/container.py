@@ -9,6 +9,8 @@ Each dataset is a single ZIP file containing:
   similarity order, for the example picker
 - ``people.json`` — (optional, appended later, Face datasets) the face ids
   merged into people
+- ``cluster_tree.json`` — (optional, appended later) the ids as nested groups,
+  for Cluster Browse
 - ``signpost_texts.json`` — (optional, appended later) per-media signpost
   texts computed after ``medias.pkl`` was written; :func:`read_container`
   folds them back into the medias they name
@@ -450,6 +452,40 @@ def read_people(path: str | Path) -> dict[str, Any] | None:
         }
     except Exception:
         logger.warning("Failed to read people from container %s", path, exc_info=True)
+        return None
+
+
+#: ZIP entry holding the dataset's groups (see ``vtscore.projection.cluster_tree``):
+#: one permutation of its media ids and the nodes that slice it, with the stamps
+#: the tree was fit under.  Ids and positions only — JSON, no vectors — and
+#: checked against the live id set, the method and the embedder on read.
+_CLUSTER_TREE_ENTRY = "cluster_tree.json"
+
+
+def append_cluster_tree(path: str | Path, payload: dict[str, Any]) -> None:
+    """Append (or replace) the cluster tree in a container.
+
+    *payload* is :meth:`~vtscore.projection.cluster_tree.ClusterTree.to_payload`.
+    """
+    p = Path(path)
+    body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+    _replace_entry(p, _CLUSTER_TREE_ENTRY, body, compress=True)
+
+    logger.info("Appended cluster tree (%d nodes) to container: %s", len(payload["nodes"]), p)
+
+
+def read_cluster_tree(path: str | Path) -> dict[str, Any] | None:
+    """Read the cluster tree's payload (as :func:`append_cluster_tree` wrote it) from a container, or ``None``."""
+    try:
+        with zipfile.ZipFile(str(path), "r") as zf:
+            if _CLUSTER_TREE_ENTRY not in zf.namelist():
+                return None
+            body = zf.read(_CLUSTER_TREE_ENTRY)
+        payload = json.loads(body.decode("utf-8"))
+        return payload if isinstance(payload, dict) else None
+    except Exception:
+        logger.warning("Failed to read cluster tree from container %s", path, exc_info=True)
         return None
 
 

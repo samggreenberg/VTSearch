@@ -14,6 +14,10 @@ The Flask-free core of the VTSBrowse browse canvas (see
   media (image/video/document/face, and audio via its waveform PNG) and hexes
   for the rest (text).
 
+The same matrix can also be read as a tree of groups
+(:mod:`vtscore.projection.cluster_tree`), which owes nothing to the 2-D layout
+but is fit after it.
+
 Two more modules sit on top of those stages: :mod:`vtscore.projection.store`
 persists a layout beside its dataset (the carve-out from the "No Persisted
 Vectors or MLPs" rule) and judges whether a stored one is still fresh, and

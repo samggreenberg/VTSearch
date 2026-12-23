@@ -300,6 +300,10 @@ def fit_and_install_layout(
     it (#5464), fit on the same matrix once the layout is cached and saved:
     Browse reads its readiness off the cached pyramid, so the map opens
     without waiting for the order.  See :func:`_fit_order_best_effort`.
+
+    Last comes the tree of groups Cluster Browse shows (#5850), for a whole
+    dataset and a subset alike, so either view of the same Browse finds its
+    work done.  See :func:`_fit_tree_best_effort`.
     """
     from vtscore.projection import build_pyramid, fit_projection  # noqa: PLC0415
     from vtscore.projection.params import resolve_projection_params  # noqa: PLC0415
@@ -339,6 +343,7 @@ def fit_and_install_layout(
     if not subset:
         store.persist_projection(ctx.dataset_id, proj, pyr)
         _fit_order_best_effort(ctx, list(sorted_ids), matrix, on_progress)
+    _fit_tree_best_effort(ctx, list(sorted_ids), matrix, on_progress, subset=subset)
     return proj, pyr
 
 
@@ -364,6 +369,31 @@ def _fit_order_best_effort(ctx: DatasetContext, sorted_ids: list[int], matrix, o
         logger.warning("Similarity order fit failed for %s; the layout stands.", ctx.dataset_id, exc_info=True)
 
 
+def _fit_tree_best_effort(
+    ctx: DatasetContext, sorted_ids: list[int], matrix, on_progress: ProgressFn | None, *, subset: bool
+) -> None:
+    """Fit the tree of groups Cluster Browse shows over the items of a fresh layout.
+
+    By the similarity order's contract (:func:`_fit_order_best_effort`): a
+    dataset's stored tree is kept, a failure leaves the layout standing and the
+    tree to be fit when a view asks for it, and a cancellation propagates.
+    Without the clusterer there is nothing to fit and nothing to report; the
+    view says so when asked (:mod:`vtscore.projection.cluster_service`).
+    """
+    from vtscore.concurrency.progress_tracker import CancelledError  # noqa: PLC0415
+    from vtscore.projection.cluster_service import ensure_cluster_tree  # noqa: PLC0415
+    from vtscore.projection.cluster_tree import ClusteringUnavailable  # noqa: PLC0415
+
+    try:
+        ensure_cluster_tree(ctx, sorted_ids, matrix, subset=subset, on_progress=on_progress)
+    except CancelledError:
+        raise
+    except ClusteringUnavailable as exc:
+        logger.info("No groups for %s: %s", ctx.dataset_id, exc)
+    except Exception:
+        logger.warning("Cluster tree fit failed for %s; the layout stands.", ctx.dataset_id, exc_info=True)
+
+
 def install_layout(ctx: DatasetContext, proj: Projection, pyr: Pyramid, *, subset: bool = False) -> None:
     """Cache *proj* + *pyr* on *ctx* as the layout for ``pyr``'s bin shape."""
     if subset:
@@ -382,10 +412,18 @@ def reset_full_projection(ctx: DatasetContext) -> None:
     persisted entries from the container — otherwise a later load, or the
     not-yet-rebuilt other bin shape, would resurrect the stale coordinates
     (which are shared across shapes).  The subset layout is deliberately left
-    standing: it is an independent fit the user may still be browsing.
+    standing: it is an independent fit the user may still be browsing.  So are
+    the 1-D order and the groups: they are not the map, and do not change.
     """
     ctx.reset_derived_caches(
-        matrices=False, lookups=False, projection=True, subset=False, order=False, people=False, blur=False
+        matrices=False,
+        lookups=False,
+        projection=True,
+        subset=False,
+        order=False,
+        people=False,
+        clusters=False,
+        blur=False,
     )
     store.remove_persisted_projections(ctx.dataset_id)
 
@@ -556,7 +594,14 @@ def build_subset_layout(
         # Drops the layout, its pyramids, the in-flight job id, the tile-cache
         # token, and the signposts anchored in the dropped layout.
         ctx.reset_derived_caches(
-            matrices=False, lookups=False, projection=False, subset=True, order=False, people=False, blur=False
+            matrices=False,
+            lookups=False,
+            projection=False,
+            subset=True,
+            order=False,
+            people=False,
+            clusters=False,
+            blur=False,
         )
         ctx._subset_ids = sorted_ids
 

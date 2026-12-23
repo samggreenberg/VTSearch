@@ -9,6 +9,9 @@ POST   /api/detectors/registry/<id>/browse-positives/release  Free that browse m
 
 from __future__ import annotations
 
+import logging
+from typing import TYPE_CHECKING
+
 from flask_smorest import abort
 
 from vtsearch.auth import get_current_user
@@ -23,6 +26,11 @@ from vtsearch.schemas.detectors import (
     DetectorBrowsePositivesResponseSchema,
     DetectorRegistryStatsResponseSchema,
 )
+
+if TYPE_CHECKING:
+    from vtscore.state import DatasetContext
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -180,6 +188,22 @@ def _detector_browse_embedder(entry: dict, media_type: str) -> str:
     return avail[0].name if avail else ""
 
 
+def _start_grouping(ctx: DatasetContext) -> None:
+    """Start finding the positives' groups, so Cluster Browse is as ready as the map (#5850).
+
+    A dataset's Browse layout brings its groups with it; this context's layout
+    is built on its own (:mod:`vtscore.detectors.positives_browse`), so they
+    are asked for here.  In the background and best-effort: the map is ready to
+    open, and a view of the groups asks again.
+    """
+    from vtscore.projection.cluster_service import request_cluster_tree
+
+    try:
+        request_cluster_tree(ctx)
+    except Exception:
+        logger.warning("Could not start grouping the positives of %s.", ctx.dataset_id, exc_info=True)
+
+
 def _run_positives_browse_build(
     tracker,
     task_id: str,
@@ -214,6 +238,7 @@ def _run_positives_browse_build(
             on_progress=_on_progress,
         )
         register_context(ctx)
+        _start_grouping(ctx)
         tracker.update("idle", "", 0, 0, step=None, total_steps=None)
     except CancelledError:
         tracker.update("idle", "", 0, 0, error="Cancelled", step=None, total_steps=None)

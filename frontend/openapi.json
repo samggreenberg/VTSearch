@@ -1354,6 +1354,232 @@
         ],
         "type": "object"
       },
+      "ClusterGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "How many items it holds, everything under it included.",
+            "type": "integer"
+          },
+          "group_count": {
+            "description": "How many groups are directly inside it. ``0``: it opens as a flat list.",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The group's id in this tree; ``0`` is the root.",
+            "type": "integer"
+          },
+          "other_count": {
+            "description": "How many of its items are in none of the groups inside it. ``0`` when it holds no groups.",
+            "type": "integer"
+          },
+          "reps": {
+            "description": "Media ids that stand for the group, best first; show as many as fit. A group with groups inside takes them from those, in proportion to size.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "group_count",
+          "id",
+          "other_count",
+          "reps"
+        ],
+        "type": "object"
+      },
+      "ClusterGroupMembers": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "member_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "member_ids"
+        ],
+        "type": "object"
+      },
+      "ClusterMembers": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "description": "The items of each group inside this one, in the order ``GET /api/clusters/<id>`` lists them.",
+            "items": {
+              "$ref": "#/components/schemas/ClusterGroupMembers"
+            },
+            "type": "array"
+          },
+          "tree_id": {
+            "description": "The tree the group ids belong to. Pass it back as ``?tree=`` to name a group.",
+            "type": "string"
+          },
+          "ungrouped_ids": {
+            "description": "The items in none of ``groups``: its Other, or every item when it holds no groups.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups",
+          "tree_id",
+          "ungrouped_ids"
+        ],
+        "type": "object"
+      },
+      "ClusterNode": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "description": "The groups inside this one, largest first as they were found.",
+            "items": {
+              "$ref": "#/components/schemas/ClusterGroup"
+            },
+            "type": "array"
+          },
+          "other": {
+            "$ref": "#/components/schemas/ClusterOther",
+            "description": "Its items in none of ``groups``. Null when there are none, or no groups.",
+            "nullable": true
+          },
+          "path": {
+            "description": "The groups opened to get here, the root first and this group last.",
+            "items": {
+              "$ref": "#/components/schemas/ClusterGroup"
+            },
+            "type": "array"
+          },
+          "tree_id": {
+            "description": "The tree the group ids belong to. Pass it back as ``?tree=`` to name a group.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "groups",
+          "other",
+          "path",
+          "tree_id"
+        ],
+        "type": "object"
+      },
+      "ClusterOther": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "reps": {
+            "description": "Media ids that stand for them, each unlike those before it.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "reps"
+        ],
+        "type": "object"
+      },
+      "ClusterTreeStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "default": null,
+            "nullable": true,
+            "type": "integer"
+          },
+          "error": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "eta_seconds": {
+            "default": null,
+            "nullable": true,
+            "type": "number"
+          },
+          "item_count": {
+            "default": null,
+            "description": "When ``ready``: how many items the tree holds.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "job_id": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "media_type": {
+            "default": null,
+            "description": "When ``ready``: the items' media type.",
+            "nullable": true,
+            "type": "string"
+          },
+          "message": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "overall": {
+            "default": null,
+            "nullable": true,
+            "type": "number"
+          },
+          "overall_step_end": {
+            "default": null,
+            "nullable": true,
+            "type": "number"
+          },
+          "status": {
+            "description": "``ready``: read the groups from ``GET /api/clusters/0``. ``building``: they are being found; ask again. ``error``: that failed (said once; the next ask starts over). ``unavailable``: this server has no clusterer installed, and ``message`` says so.",
+            "enum": [
+              "ready",
+              "building",
+              "error",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "default": null,
+            "nullable": true,
+            "type": "integer"
+          },
+          "total": {
+            "default": null,
+            "nullable": true,
+            "type": "integer"
+          },
+          "total_steps": {
+            "default": null,
+            "nullable": true,
+            "type": "integer"
+          },
+          "tree_id": {
+            "default": null,
+            "description": "When ``ready``: The tree the group ids belong to. Pass it back as ``?tree=`` to name a group.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "CoPerson": {
         "additionalProperties": false,
         "properties": {
@@ -10592,6 +10818,190 @@
         ]
       }
     },
+    "/api/clusters": {
+      "get": {
+        "description": "The tree of groups comes with the Browse layout, so an ask during a layout\nbuild reports that build's progress, an ask before any starts one, and a\nlayout from before the groups existed gets them alone.  Poll until\n``ready``.  With ``subset``, the groups of the subset layout's items.",
+        "operationId": "cluster_tree_status",
+        "parameters": [
+          {
+            "description": "Read the ephemeral subset layout rather than the full-dataset one.",
+            "in": "query",
+            "name": "subset",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterTreeStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "No ``X-Dataset-Id`` header (or ``dataset_id`` query param)."
+          },
+          "409": {
+            "description": "There is nothing to group: no items, no embeddings, or no subset layout."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Whether the dataset's groups are ready to browse, starting on them if nothing has.",
+        "tags": [
+          "clusters"
+        ]
+      }
+    },
+    "/api/clusters/{node_id}": {
+      "get": {
+        "description": "``groups`` and ``other`` always add up to the group's count.  ``path``\ncarries each step's ``other_count``, which is what was left behind on the\nway here.",
+        "operationId": "get_cluster",
+        "parameters": [
+          {
+            "description": "Read the ephemeral subset layout rather than the full-dataset one.",
+            "in": "query",
+            "name": "subset",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ``tree_id`` the group's id was read under.",
+            "in": "query",
+            "name": "tree",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterNode"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "No ``X-Dataset-Id`` header (or ``dataset_id`` query param)."
+          },
+          "404": {
+            "description": "No group has this id in the tree."
+          },
+          "409": {
+            "description": "The dataset no longer has the tree ``tree`` names (``error_code: clusters_changed``): ask ``GET /api/clusters``."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "One group opened: the groups inside it, its Other, and the way back up. Group ``0`` is the whole dataset.",
+        "tags": [
+          "clusters"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "node_id",
+          "required": true,
+          "schema": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    "/api/clusters/{node_id}/members": {
+      "get": {
+        "description": "Each item appears once.  Every list runs in the dataset's 1-D similarity\norder, so look-alikes sit side by side.",
+        "operationId": "get_cluster_members",
+        "parameters": [
+          {
+            "description": "Read the ephemeral subset layout rather than the full-dataset one.",
+            "in": "query",
+            "name": "subset",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The ``tree_id`` the group's id was read under.",
+            "in": "query",
+            "name": "tree",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterMembers"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "description": "No ``X-Dataset-Id`` header (or ``dataset_id`` query param)."
+          },
+          "404": {
+            "description": "No group has this id in the tree."
+          },
+          "409": {
+            "description": "The dataset no longer has the tree ``tree`` names (``error_code: clusters_changed``): ask ``GET /api/clusters``."
+          },
+          "422": {
+            "$ref": "#/components/responses/UNPROCESSABLE_CONTENT"
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "summary": "Every item of a group, by which of the groups inside it holds it.",
+        "tags": [
+          "clusters"
+        ]
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "node_id",
+          "required": true,
+          "schema": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      ]
+    },
     "/api/converters": {
       "get": {
         "description": "Query parameters:\ntarget: A ``type_id`` (e.g. ``\"image\"``) or ``folder_import_name``\n    (e.g. ``\"images\"``).  When provided, only converters whose\n    ``target_type`` matches are returned.\nsource: A ``type_id`` (e.g. ``\"video\"``) or ``folder_import_name``\n    (e.g. ``\"videos\"``).  When provided, only converters whose\n    ``source_type`` matches are returned.",
@@ -19599,6 +20009,10 @@
     {
       "description": "VTSBrowse projection: UMAP layout + hex/square tile pyramid.",
       "name": "projection"
+    },
+    {
+      "description": "A dataset as a tree of groups of look-alikes (Cluster Browse).",
+      "name": "clusters"
     },
     {
       "description": "A Face dataset's people, and the people who appear with each in the same photos.",

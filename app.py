@@ -113,6 +113,7 @@ register_app_achievement_recorders()
 from vtsearch.routes import (  # noqa: E402
     achievements_bp,
     auth_bp,
+    clusters_bp,
     detector_find_bp,
     detector_scoring_bp,
     detectors_export_bp,
@@ -300,6 +301,7 @@ api.register_blueprint(detector_find_bp)
 api.register_blueprint(detectors_export_bp)
 api.register_blueprint(embed_bp)
 api.register_blueprint(projection_bp)
+api.register_blueprint(clusters_bp)
 api.register_blueprint(people_bp)
 app.register_blueprint(events_bp)
 # Plain Flask blueprint (browser-redirect callback + JSON status); kept off the

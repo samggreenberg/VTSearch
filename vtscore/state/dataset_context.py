@@ -223,6 +223,16 @@ class DatasetContext:
         "_people",
         # The in-flight people fit a request is waiting on.
         "_people_job_id",
+        # The dataset as nested groups (#5850): a HeldTree, its ClusterTree
+        # cached here once read from the container or fit, and the media
+        # revision it was last cut down to.  Ids and positions only, no
+        # vectors (vtscore.projection.cluster_service).
+        "_cluster_tree",
+        # The build a view of the groups is waiting on.
+        "_cluster_job_id",
+        # Both again for the subset layout's items.  In memory only.
+        "_subset_cluster_tree",
+        "_subset_cluster_job_id",
         # Blur state (#5692; vtscore.datasets.blur_state).  ``_blur_overrides``
         # is the ``{media_id: bool}`` a user set with Blur / Unblur, read from
         # the ``<stem>.blur.json`` sidecar on first use (``None`` until then)
@@ -308,7 +318,8 @@ class DatasetContext:
             }
         ),
         # VTSBrowse subset layout: the mirror of the above, plus the id list
-        # the cached subset was fit against and its tile-cache token.
+        # the cached subset was fit against, its tile-cache token, and the
+        # subset's groups.
         "subset": frozenset(
             {
                 "_subset_projection",
@@ -317,6 +328,8 @@ class DatasetContext:
                 "_subset_job_id",
                 "_subset_content_version",
                 "_subset_region_labels",
+                "_subset_cluster_tree",
+                "_subset_cluster_job_id",
             }
         ),
         # The 1-D similarity order; persisted beside the dataset, so dropping
@@ -326,6 +339,9 @@ class DatasetContext:
         # A Face dataset's people, persisted beside it as the order is, and the
         # id of the fit a request is waiting on.
         "people": frozenset({"_people", "_people_job_id"}),
+        # The dataset's groups, persisted beside it as the order is, and the id
+        # of the build a view is waiting on.
+        "clusters": frozenset({"_cluster_tree", "_cluster_job_id"}),
         # The blurred-id set, recomputed from the overrides and the blur rules.
         "blur": frozenset({"_blurred_ids"}),
     }
@@ -408,6 +424,10 @@ class DatasetContext:
         self._order_job_id: str | None = None  # fit a Similarity sort waits on (#5464)
         self._people: Any = None  # PeoplePartition | None (#5586)
         self._people_job_id: str | None = None  # people fit a request waits on (#5586)
+        self._cluster_tree: Any = None  # HeldTree | None (#5850)
+        self._cluster_job_id: str | None = None  # build a view of the groups waits on (#5850)
+        self._subset_cluster_tree: Any = None  # HeldTree | None (the subset layout's items)
+        self._subset_cluster_job_id: str | None = None  # the same, for the subset's groups
         # Blur state (#5692); see the __slots__ comment.
         self._blur_overrides: dict[int, bool] | None = None  # read from the sidecar on first use
         self._blur_overrides_revision: int = 0  # bumped on each override write
@@ -477,6 +497,7 @@ class DatasetContext:
         subset: bool = True,
         order: bool = True,
         people: bool = True,
+        clusters: bool = True,
         blur: bool = True,
     ) -> None:
         """Drop this context's derived caches, by family.
@@ -531,12 +552,17 @@ class DatasetContext:
                 self._subset_job_id = None
                 self._subset_content_version = 0
                 self._subset_region_labels = None
+                self._subset_cluster_tree = None
+                self._subset_cluster_job_id = None
             if order:
                 self._similarity_order = None
                 self._order_job_id = None
             if people:
                 self._people = None
                 self._people_job_id = None
+            if clusters:
+                self._cluster_tree = None
+                self._cluster_job_id = None
             if blur:
                 self._blurred_ids = None
 

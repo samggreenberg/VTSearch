@@ -41,6 +41,8 @@ for the background-job runner the builds ride on.
 | `vtscore/projection/store.py` | Where a layout lives on disk: `pkl_path_for`, `persist_projection`, `load_persisted_layout`, and the `projection_params_match` freshness guard |
 | `vtscore/projection/service.py` | The state machine: `build_layout`, `fit_and_install_layout`, the subset fit and cull, `prep_subset_layout` (that subset fit started ahead of a Browse the user is likely to ask for, only on an otherwise idle server), and the meta / labels / tile payloads |
 | `vtscore/projection/similarity_order.py` | The 1-D order a Face dataset's example picker lists it in (look-alikes together): `fit_similarity_order`, `ordered_ids`, and `similarity_order_for`, which serves it from the context, else the container, else a fit it persists (#5465) |
+| `vtscore/projection/cluster_tree.py` | A dataset as a tree of groups: `fit_cluster_tree`, the `ClusterTree` / `ClusterNode` types - see [The tree of groups](#the-tree-of-groups) |
+| `vtscore/projection/cluster_service.py` | Its lifecycle: `ensure_cluster_tree` (fit after a layout), `cluster_tree_for` (what is served, never a fit), `request_cluster_tree` (what a view polls) |
 
 **Signposts** - the "street sign" naming layer.
 
@@ -400,6 +402,73 @@ are off).
 
 ---
 
+## The tree of groups
+
+`cluster_tree.py` reads a dataset as a tree instead of a map (#5850): the root
+holds a handful of groups, each group the groups inside it, and every split has
+an **Other**, the items in none of its sub-groups. It needs no text and no
+labels, so it works for any media type.
+
+```python
+from vtscore.projection.cluster_tree import fit_cluster_tree
+
+tree = fit_cluster_tree(matrix, ids, order=similarity_order, embedder="siglip")
+for group in tree.nodes[0].children:              # largest first
+    tree.nodes[group].count, tree.nodes[group].reps
+tree.other_count(0), tree.ungrouped_ids(0)        # in none of them
+tree.member_ids(group)                            # in 1-D order when given one
+```
+
+**The shape.** One permutation of the ids, plus nodes that each own a
+contiguous slice of it. Sub-groups are consecutive sub-slices and Other is the
+rest, so every split adds up by construction. `restricted_to(live_ids)` drops
+removed items without a fit: node ids and `tree_id` hold and the counts drop.
+
+**The fit.**
+
+1. Reduce to 5-D with a cosine UMAP and run Toponymy's
+   `build_raw_cluster_layers` there. A group holds at least
+   `max(10, n / 300)` items.
+2. Nest the layers, coarse to fine. A layer of two or three clusters opens the
+   tree only when at most 1% of its items' full-space neighbours are in another
+   cluster: the clusterer can cut any cloud in two, but a clean cut is real.
+3. Let the full space decide who belongs. A left-out item joins a sub-group when
+   more than half of its 15 nearest neighbours by cosine are in it. The search
+   compares every pair on a GPU, or on a CPU up to 50,000 items; above that it
+   is UMAP's approximate one.
+4. Pick up to 48 representatives per group. A group with sub-groups takes
+   theirs, in proportion to size.
+
+Fewer than 20 items, or no clusters found, gives a tree with only a root.
+Without `toponymy` installed the fit raises `ClusteringUnavailable`
+(`require_clusterer(n)` is the check on its own).
+
+**Why this method.** Five were tried on 5,000 COCO photos (val2017, SigLIP
+vectors, a minimum group of 17). "First screen" is the share of the dataset in
+no group at the top; "anywhere" is the share whose path ends in some Other.
+
+| Method | Groups, first screen | Other, first screen | Other, anywhere | Mean steps to an item's last stop |
+|---|---|---|---|---|
+| The coverage atlas (k-means, 3-way) | 3 | none | none | 5.9 |
+| k-means in the full space, misfits to Other | 8 | 12% | 38% | 2.2 |
+| Density clusters in the full space | 8 | 65% | 77% | 0.6 |
+| Density clusters on a 5-D reduction | 17 | 4% | 32% | 2.5 |
+| **Same, then the full-space neighbours decide who belongs** | 17 | **1.5%** | **23%** | 2.7 |
+
+Density clustering needs dense spots, and distances in 768-d are too even to
+have them. K-means cuts space into as many pieces as it is told to, whether or
+not the data has them. Two more seeds gave 16 and 18 groups, with 1.6% and 1.5%
+in Other on the first screen. That is one dataset, one embedder and one size.
+
+**The lifecycle** (`cluster_service.py`). `fit_and_install_layout` fits the tree
+last, once the layout is cached and saved, and best-effort: a failed fit is
+logged and the layout stands. A whole dataset's tree is kept in the container
+and a subset's in memory only. `request_cluster_tree(ctx)` answers `ready` (with
+the tree), `building` (the job and its progress, starting one if nothing is
+running), `error` (once, then the next ask starts over) or `unavailable`.
+
+---
+
 ## Persistence
 
 `persistence.py` holds the serialisation helpers only; the ZIP container
@@ -413,7 +482,9 @@ and judges whether what is already stored is still fresh
 The 1-D similarity order (`similarity_order.py`) is stored the same way, as
 the container's `similarity_order.json`: media ids only, served while it
 still names every current item (ids removed since are skipped) and re-fit
-once it misses one.
+once it misses one. So is the [tree of groups](#the-tree-of-groups), as
+`cluster_tree.json`: ids and positions, no vectors, served on the same terms and
+only for the embedder and method it was fit with.
 
 Signpost texts computed after the dataset pickle was written go in the
 container's `signpost_texts.json` (`container.append_signpost_texts`):

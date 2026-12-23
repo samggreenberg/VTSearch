@@ -81,7 +81,7 @@ The post-import pipeline, one module per stage, run in this order:
 | `clipper.py` | Clipper / converter chain, plus per-clip MD5 + embedding fixup |
 | `embedding.py` | Embed items the importer left unembedded |
 | `finalize.py` | Drop failed embeds, collapse duplicates, build the coverage atlas |
-| `projection.py` | Optional 2-D UMAP projection build + persist; a Face dataset's 1-D similarity order and its [people](#people) |
+| `projection.py` | Optional 2-D UMAP projection build + persist (with the [tree of groups](projection.md#the-tree-of-groups)); a Face dataset's 1-D similarity order and its [people](#people) |
 | `registry.py` | Save to the dataset registry, migrate the context id |
 
 `_common.py` holds shared constants and helpers; `_load_profiler.py` and
