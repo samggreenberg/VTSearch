@@ -2,6 +2,7 @@
 
 from vtsearch.routes.achievements import achievements_bp
 from vtsearch.routes.auth import auth_bp
+from vtsearch.routes.clusters import clusters_bp
 from vtsearch.routes.auth_huggingface import hf_auth_bp
 from vtsearch.routes.datasets import (
     datasets_listings_bp,
@@ -45,6 +46,7 @@ from vtsearch.routes.sorting import sorting_bp
 __all__ = [
     "achievements_bp",
     "auth_bp",
+    "clusters_bp",
     "hf_auth_bp",
     "datasets_listings_bp",
     "datasets_load_bp",

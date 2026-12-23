@@ -180,7 +180,7 @@ def _matrix_for(ctx: DatasetContext) -> tuple[list[int], np.ndarray] | None:
     return list(sorted_ids), matrix
 
 
-def _stored_order(ctx: DatasetContext, ids: list[int]) -> SimilarityOrder | None:
+def stored_similarity_order(ctx: DatasetContext, ids: list[int]) -> SimilarityOrder | None:
     """The order cached on *ctx* or persisted beside it, if it covers *ids*."""
     cached = ctx._similarity_order
     if cached is not None and cached.covers(ids):
@@ -234,12 +234,12 @@ def ensure_similarity_order(
     persisted.  One fit at a time per dataset: a second caller waits, then
     finds the first one's order.
     """
-    stored = _stored_order(ctx, sorted_ids)
+    stored = stored_similarity_order(ctx, sorted_ids)
     if stored is not None:
         return stored
     with _fit_lock(ctx.dataset_id):
         # Whoever held the lock may have just fit it.
-        stored = _stored_order(ctx, sorted_ids)
+        stored = stored_similarity_order(ctx, sorted_ids)
         if stored is not None:
             return stored
         from vtscore.projection.params import resolve_projection_params  # noqa: PLC0415
@@ -285,7 +285,7 @@ def similarity_order_for(
         return None
     sorted_ids, matrix = found
     if not fit or not wants_similarity_order(ctx):
-        return _stored_order(ctx, sorted_ids)
+        return stored_similarity_order(ctx, sorted_ids)
     return ensure_similarity_order(ctx, sorted_ids, matrix, on_progress=on_progress)
 
 
@@ -318,7 +318,7 @@ def request_similarity_order(ctx: DatasetContext) -> dict:
     if found is None:
         raise service.NothingToProject("This dataset has no embeddings to order by similarity.")
     sorted_ids, matrix = found
-    stored = _stored_order(ctx, sorted_ids)
+    stored = stored_similarity_order(ctx, sorted_ids)
     if stored is None and wants_similarity_order(ctx):
         stored = ensure_similarity_order(ctx, sorted_ids, matrix)
     if stored is not None:
@@ -372,5 +372,6 @@ __all__ = [
     "ordered_ids",
     "request_similarity_order",
     "similarity_order_for",
+    "stored_similarity_order",
     "wants_similarity_order",
 ]

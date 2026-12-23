@@ -312,8 +312,13 @@ def _no_signpost_pipeline(monkeypatch):
     glue itself is covered by ``tests_lib/projection`` with the fit seam
     stubbed, and the real library by the ``slow``-marked smoke test.  Tests
     that exercise the label-serving paths re-patch what they need.
+
+    The same builds find the dataset's groups with the same library's
+    clusterer (:mod:`vtscore.projection.cluster_tree`), so it is reported
+    missing too: a build of enough items to group skips the fit, and a smaller
+    one gets its one-node tree without it.
     """
-    from vtscore.projection import signpost_prep
+    from vtscore.projection import cluster_tree, signpost_prep
 
     # The build paths gate on require_signposting; the serve / signature paths
     # on the quiet probe.  Stub both off so every app-tier path skips prep
@@ -322,6 +327,7 @@ def _no_signpost_pipeline(monkeypatch):
     # the suite, since nothing is actually broken here.
     monkeypatch.setattr(signpost_prep, "signposting_available", lambda: False)
     monkeypatch.setattr(signpost_prep, "require_signposting", lambda: False)
+    monkeypatch.setattr(cluster_tree, "clustering_available", lambda: False)
 
 
 @pytest.fixture(autouse=True)
